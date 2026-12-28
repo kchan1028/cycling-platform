@@ -501,6 +501,8 @@ class Workout(models.Model):
     race_pacing_snapshot = models.JSONField(null=True, blank=True)
     # Copied from a session or pacing plan the app wrote, so its targets and notes may hold the rider's own numbers.
     from_plan = models.BooleanField(default=False)
+    # A withdrawal of consent took those numbers out, so the next one leaves what was typed since. Cleared if they return.
+    figures_removed = models.BooleanField(default=False)
     # Ids of the copy last sent to Garmin Connect, so a resend replaces it.
     garmin_workout_id=models.CharField(max_length=64,blank=True,default='')
     garmin_schedule_id=models.CharField(max_length=64,blank=True,default='')

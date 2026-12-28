@@ -264,6 +264,25 @@ class HealthWithdrawalTests(TestCase):
         self.withdraw()
         pacing.refresh_from_db()
         self.assertEqual(pacing.notes, 'Eat early.\nSam starts at 9.')
+        # Put back while consent was on, it goes again.
+        self.post('/api/account/health-consent/', {'consent': True})
+        put_back = self.client.patch(f'/api/workouts/{pacing.pk}/', {'notes': self.PACING + '\nEat early'}, content_type='application/json')
+        self.assertFalse(put_back.json()['figures_removed'])
+        self.withdraw()
+        pacing.refresh_from_db()
+        self.assertEqual(pacing.notes, 'Eat early')
+
+    def test_a_plans_wording_put_back_into_a_session_goes_at_the_next_withdrawal(self):
+        generate(self.athlete, self.start + timedelta(days=7))
+        session = self.athlete.workouts.filter(notes__contains='bpm (from your heart-rate zones)').first()
+        written = session.notes
+        self.withdraw()
+        self.post('/api/account/health-consent/', {'consent': True})
+        self.client.patch(f'/api/workouts/{session.pk}/', {'notes': written + '\nWith Sam'}, content_type='application/json')
+        self.withdraw()
+        session.refresh_from_db()
+        self.assertNotRegex(session.notes, r'bpm|293|\d W')
+        self.assertIn('With Sam', session.notes)
 
     def test_copies_of_what_a_plan_wrote_lose_the_figures_however_they_were_edited(self):
         generate(self.athlete, self.start + timedelta(days=7))
@@ -286,7 +305,7 @@ class HealthWithdrawalTests(TestCase):
             kept = json.dumps([item.structure, item.notes, getattr(item, 'assigned_snapshot', None), getattr(item, 'wahoo_sent_snapshot', None)])
             self.assertNotRegex(kept, r'bpm|293|\d W')
             self.assertTrue(item.structure['steps'])
-            self.assertFalse(item.from_plan)
+            self.assertTrue(item.figures_removed if item is copy else not item.from_plan)
         pacing.refresh_from_db()
         self.assertEqual((copy.notes, pacing.notes), ('Bring a jacket', 'Start easy'))
 
@@ -314,7 +333,7 @@ class HealthWithdrawalTests(TestCase):
                 return self.client.patch(f'/api/workouts/{pk}/', fields, content_type='application/json')
             now = self.client.get(f'/api/workouts/{pk}/').json()
             for stale in ({'notes': 'Hold 293 watts too'}, {'structure': draft['structure']}):
-                for sent in ({'from_plan': pk == copy['id']}, {'content_version': version}):
+                for sent in ({}, {'content_version': version}):
                     self.assertEqual(edit(**stale, **sent).status_code, 409)
             self.assertEqual(self.client.get(f'/api/workouts/{pk}/').json(), now)
             self.assertEqual(edit(notes=now['notes'], status='planned').status_code, 200)   # nothing new in it

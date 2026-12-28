@@ -13,7 +13,7 @@ from training.services import garmin
 from training.services.challenges import athlete_today
 from training.services.coaching import planner, sessions as lib
 from training.services.coaching.persist import athlete_state, refresh_targets, to_json
-from training.services.workout_block import written_by_plan
+from training.services.workout_block import written_by_plan, written_by_plan_details
 
 CONSENT_NEEDED = 'Turn on consent for training and heart-rate data in Privacy & data before adding your FTP or weight.'
 FIGURES_NEED_CONSENT = ('These notes or steps have heart-rate or FTP figures from your plan. Turn on consent for training and '
@@ -39,7 +39,6 @@ NOTE_FIGURES = re.compile(r'bpm \(from your heart-rate zones\)|from your (?:Prof
                           + PACING_SENTENCE.pattern)
 STEP_FIGURES = re.compile(r'\bRPE [^".]+\. (?:HR (?:<|\d+–)\d+ bpm\.|Power (?:<|\d+–)\d+ W \([^)]*% FTP\))|' + PACING_STEP.pattern)
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
-CLEANED = 'figures_removed'   # in a pacing workout's plan, so a later withdrawal doesn't take its notes for edited ones
 
 
 def forget_performance(athlete):
@@ -55,13 +54,14 @@ def forget_performance(athlete):
     athlete.past_goals.update(last_value=None)
     athlete.workouts.update(interval_result=None, race_pacing_snapshot=None)
     # Read before the targets are rebuilt, which writes a session's notes and steps afresh.
-    held = {w.pk: (w, _notes_without_figures(w.notes or '', w.plan or {})) for w in athlete.workouts.all()}
+    held = {w.pk: (w, _notes_without_figures(w.notes or '', w.plan or {}, w.figures_removed)) for w in athlete.workouts.all()}
     refresh_targets(athlete)   # sessions still to ride go by feel, and their Garmin copies follow
     for week in athlete.training_weeks.all():
         _forget_week(athlete, week)
     _forget_sessions(athlete, held)
     for saved in athlete.saved_workouts.filter(from_plan=True):
         _clean_copy(saved)
+        saved.from_plan = False   # an entry is only ever copied, and its copies hold none of the figures now
         saved.save(update_fields=['notes', 'structure', 'from_plan'])
 
 
@@ -96,9 +96,10 @@ def _forget_sessions(athlete, held):
                 plan['original'] = {**plan['original'], 'why': ''}
         elif plan.get('race_pacing_event'):
             workout.notes, workout.structure = cleaned_notes, _without_own_numbers(workout.structure)
-            plan[CLEANED] = True
-        elif workout.from_plan:
+            workout.figures_removed = True
+        elif workout.from_plan and not workout.figures_removed:
             _clean_copy(workout)
+            workout.figures_removed = True
         else:
             continue
         if workout.plan is not None:
@@ -109,7 +110,7 @@ def _forget_sessions(athlete, held):
         if workout.wahoo_sent_snapshot is not None:
             # The copy as sent held the same figures. An empty one still marks an upcoming copy as out of date.
             workout.wahoo_sent_snapshot = {} if upcoming else None
-        workout.save(update_fields=[*STEP_FIELDS, 'notes', 'plan', 'from_plan', 'assigned_snapshot', 'wahoo_sent_snapshot'])
+        workout.save(update_fields=[*STEP_FIELDS, 'notes', 'plan', 'figures_removed', 'assigned_snapshot', 'wahoo_sent_snapshot'])
         if upcoming and before != (workout.structure, workout.notes):
             garmin.mark_needs_sync(workout.pk)
             changed.append(workout)
@@ -135,10 +136,9 @@ def _clean_snapshot(workout, structure, notes):
 
 def _clean_copy(copy):
     """A calendar or library copy without a plan's own details. What the plan first wrote isn't kept with it, so its
-    notes count as edited. It then holds none of the rider's numbers, so a later withdrawal leaves it alone."""
+    notes count as edited."""
     copy.notes = _lines_without_numbers(copy.notes or '')
     copy.structure = _without_own_numbers(copy.structure)
-    copy.from_plan = False
 
 
 def on_create(athlete, data):
@@ -161,17 +161,15 @@ class StaleEdit(APIException):
 def on_edit(athlete, workout, data, request_data):
     """As on_create, for an edit of `workout`. While consent is off, new notes or steps for what a plan wrote must name
     the version they were written from (content_version): a form opened before the withdrawal can't, and is refused
-    rather than guessed at from its text. Such a form may also still call a workout a plan's copy after the
-    withdrawal cleaned it. A workout someone built needs no version, but one that is out of date is refused."""
+    rather than guessed at from its text. A workout someone built needs no version, but one that is out of date is refused."""
     version, holds = request_data.get('content_version'), _holds_figures(data.get('notes') or '', data.get('structure'))
-    planned = written_by_plan(workout)
-    needs_version = version is not None or planned or holds or request_data.get('from_plan') is True
+    needs_version = version is not None or holds or written_by_plan(workout)
     if (not athlete.has_health_consent and needs_version and version != content_version(workout)
             and any(field in data and data[field] != getattr(workout, field) for field in ('notes', 'structure'))):
         raise StaleEdit
     if holds and not athlete.has_health_consent:   # up to date, but it would put deleted figures back
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
-    return {'from_plan': True} if holds and not planned else {}
+    return {'from_plan': True, 'figures_removed': False} if holds else {}
 
 
 def content_version(workout):
@@ -188,12 +186,18 @@ def _holds_figures(notes, structure):
     return bool(NOTE_FIGURES.search(notes) or STEP_FIGURES.search(json.dumps(steps, ensure_ascii=False)) or (planned and own))
 
 
-def _notes_without_figures(notes, plan):
+def _notes_without_figures(notes, plan, removed_before=False):
     """The notes without the figures the plan wrote. Where its text stands as written, only that text changes. Once
     someone edited it, its figures can't be told from theirs, so every line with a number goes: a line without one
-    can't hold a figure. The privacy policies say so."""
+    can't hold a figure. The privacy policies say so. That goes too for the app's wording put back after an earlier
+    withdrawal (`removed_before`) took it out."""
+    notes = _without_plan_text(notes, plan, removed_before)
+    return _lines_without_numbers(notes) if written_by_plan_details(plan) and NOTE_FIGURES.search(notes) else notes
+
+
+def _without_plan_text(notes, plan, removed_before):
     if plan.get('race_pacing_event'):
-        if plan.get(CLEANED):
+        if removed_before:
             return notes
         cleaned, found = PACING_SENTENCE.subn('', notes)
         return (cleaned if found else _lines_without_numbers(notes)).strip()

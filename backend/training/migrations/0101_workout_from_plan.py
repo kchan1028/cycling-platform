@@ -49,6 +49,7 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.AddField('workout', 'from_plan', models.BooleanField(default=False)),
+        migrations.AddField('workout', 'figures_removed', models.BooleanField(default=False)),
         migrations.AddField('savedworkout', 'from_plan', models.BooleanField(default=False)),
         migrations.RunPython(mark_existing_copies, migrations.RunPython.noop),
     ]

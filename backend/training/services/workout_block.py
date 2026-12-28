@@ -142,8 +142,12 @@ def fingerprint(viewer_id, mode, start, end, new_start, workouts, prefs):
 
 def written_by_plan(workout):
     """Whether the app wrote the workout (a planned session or a race pacing plan) or it was copied from one."""
-    plan = workout.plan or {}
-    return bool(workout.from_plan or plan.get('session_type') or plan.get('race_pacing_event'))
+    return bool(workout.from_plan or written_by_plan_details(workout.plan or {}))
+
+
+def written_by_plan_details(plan):
+    """The same, by the details kept with the original."""
+    return bool(plan.get('session_type') or plan.get('race_pacing_event'))
 
 
 def copy_fields(workout, day, has_consent):
@@ -155,4 +159,5 @@ def copy_fields(workout, day, has_consent):
     return {'athlete_id': workout.athlete_id, 'scheduled_date': day, 'name': workout.name,
             'workout_type': workout.workout_type, 'duration_minutes': workout.duration_minutes,
             'target_intensity': workout.target_intensity, 'notes': workout.notes, 'structure': workout.structure,
-            'plan': plan_data, 'from_plan': has_consent and written_by_plan(workout), 'is_draft': workout.is_draft}
+            'plan': plan_data, 'from_plan': has_consent and written_by_plan(workout),
+            'figures_removed': workout.figures_removed, 'is_draft': workout.is_draft}

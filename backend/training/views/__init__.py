@@ -598,7 +598,7 @@ class WorkoutViewSet(OwnedViewSet):
             'notes': workout.notes,
             'structure': structure_of(normalized),
         })
-        saved = SavedWorkout.objects.create(athlete=athlete, from_plan=athlete.has_health_consent and written_by_plan(workout), **fields)
+        saved = SavedWorkout.objects.create(athlete=athlete, from_plan=athlete.has_health_consent and written_by_plan(workout) and not workout.figures_removed, **fields)
         return Response(SavedWorkoutSerializer(saved).data, status=201)
 
     def perform_create(self, serializer):
