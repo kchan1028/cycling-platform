@@ -343,8 +343,8 @@ class HealthWithdrawalTests(TestCase):
         count = lambda: (self.athlete.workouts.count(), self.athlete.saved_workouts.count())
         before = count()
         for path in ('/api/workouts/', '/api/workout-library/'):
-            for marked, status in ((True, 409), (False, 400)):   # refused, never saved with parts missing
-                self.assertEqual(self.post(path, {**draft, **day, 'from_plan': marked}).status_code, status)
+            for said, status in (({}, 409), ({'from_plan': False}, 409), ({'from_plan': False, 'consent_stamp': None}, 400)):
+                self.assertEqual(self.post(path, {**draft, **day, **said}).status_code, status)   # never saved with parts missing
             self.assertEqual(self.post(path, {**draft, **day, 'notes': 'Hold 293 watts', 'structure': None}).status_code, 409)
         # Only a target inside the repeat gives this one away.
         inner = json.loads(json.dumps(draft['structure']))
@@ -378,6 +378,14 @@ class HealthWithdrawalTests(TestCase):
         self.assertIn('Meet at 9', self.post('/api/workouts/', {**by_feel, **day}).json()['notes'])
         typed = {**day, 'name': 'Intervals', 'workout_type': 'Tempo', 'notes': '2 × 20 min @ 147–163 bpm\nMeet at 9'}
         self.assertEqual(self.post('/api/workouts/', typed).json()['notes'], typed['notes'])
+        # Nor in two halves: steps first, then the summary that goes with them.
+        aims = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': '', 'cadence': None, 'ramp': False,
+                                         'duration': {'type': 'time', 'seconds': 1200}, 'target': {'type': 'hr_bpm', 'low': 147, 'high': 163}}]}
+        half = self.post('/api/workouts/', {**typed, 'notes': '', 'structure': aims}).json()
+        path = f"/api/workouts/{half['id']}/"
+        second = self.client.patch(path, {'notes': typed['notes']}, content_type='application/json')
+        self.assertEqual((second.status_code, self.client.get(path).json()['notes']), (400, ''))
+        self.assertEqual(self.client.patch(path, {'notes': 'Meet at 9'}, content_type='application/json').status_code, 200)
         own = self.post('/api/workouts/', {**day, 'name': 'Mine', 'workout_type': 'Tempo', 'notes': 'Hold 270 W, 150 bpm'}).json()
         self.assertEqual(own['notes'], 'Hold 270 W, 150 bpm')   # what a rider types stays
         self.post('/api/account/health-consent/', {'consent': True})
@@ -385,7 +393,8 @@ class HealthWithdrawalTests(TestCase):
             for sent in ({}, {'content_version': version}):
                 late = self.client.patch(f'/api/workouts/{pk}/', {'notes': 'Hold 293 watts', **sent}, content_type='application/json')
                 self.assertEqual(late.status_code, 409)
-        self.assertEqual(self.post('/api/workouts/', {**draft, **day}).status_code, 409)   # nor a copy from before it
+        for marked in (True, False):   # nor a copy from before it, whatever it says it is
+            self.assertEqual(self.post('/api/workouts/', {**draft, **day, 'from_plan': marked}).status_code, 409)
 
     def test_workouts_the_rider_built_keep_everything(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': 'RPE 5–6/10.', 'cadence': None, 'ramp': False,

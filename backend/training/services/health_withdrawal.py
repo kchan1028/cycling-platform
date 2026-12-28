@@ -191,9 +191,11 @@ def on_create(athlete, data, request_data):
     """What a new workout or library entry needs besides what it was sent with, `athlete` being locked. A plan's copy
     from a form opened before a withdrawal would bring the figures back, so it's refused, also once consent is given
     again. Nothing is taken out of what was sent."""
-    if data.get('from_plan') and (not athlete.has_health_consent or request_data.get('consent_stamp') != consent_stamp(athlete)):
+    stamp, holds = request_data.get('consent_stamp'), _holds_figures(data.get('notes') or '', data.get('structure'))
+    # Figures sent without the mark may be typed, but not when they come with the stamp of an earlier consent.
+    if (data.get('from_plan') or (holds and stamp is not None)) and (not athlete.has_health_consent or stamp != consent_stamp(athlete)):
         raise StaleCopy
-    if not _holds_figures(data.get('notes') or '', data.get('structure')):
+    if not holds:
         return {}
     if not athlete.has_health_consent:
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
@@ -215,12 +217,14 @@ def on_edit(athlete, workout, data, request_data):
     they were written from (content_version), also once consent is given again: a form opened before the withdrawal
     can't, and is refused rather than guessed at from its text. Any other workout needs no version, but one that is
     sent has to match."""
-    version, holds = request_data.get('content_version'), _holds_figures(data.get('notes') or '', data.get('structure'))
+    version = request_data.get('content_version')
+    # Together, since each may be sent on its own.
+    notes, structure = data.get('notes', workout.notes) or '', data.get('structure', workout.structure)
     changed = any(field in data and data[field] != getattr(workout, field) for field in ('notes', 'structure'))
     if changed and (version is not None or workout.figures_removed) and version != content_version(workout):
         raise StaleEdit
-    holds = holds or (written_by_plan(workout) and bool(SUMMARY_FIGURE.search(data.get('notes') or '')))
-    if changed and holds and not athlete.has_health_consent:   # it would put deleted figures back
+    holds = changed and (_holds_figures(notes, structure) or bool(written_by_plan(workout) and SUMMARY_FIGURE.search(notes)))
+    if holds and not athlete.has_health_consent:   # it would put deleted figures back
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
     return {'from_plan': True, 'figures_removed': False} if holds else {}
 
