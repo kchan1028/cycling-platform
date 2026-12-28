@@ -1,5 +1,5 @@
 """A rider's own heart-rate zones, from the threshold heart rate they enter in Profile."""
-from datetime import timedelta
+from datetime import date, timedelta
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
@@ -7,7 +7,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from training.models import Activity, Athlete
-from training.services.coaching.persist import import_strava, zones_for
+from training.services.coaching.persist import athlete_state, generate, import_strava, zones_for
 from training.services.coaching.sessions import hr_range
 from training.services.ride_zones import heart_rate_zones
 from training.services.rider_heart_rate_zones import zones_from_threshold
@@ -190,6 +190,20 @@ class RiderHeartRateZonesTests(TestCase):
             self.save(threshold_hr=None)
             self.athlete.refresh_from_db()
             self.assertFalse(self.athlete.training_zones['hr_zones'])
+
+    def test_the_plan_uses_effort_when_there_are_not_five_zones(self):
+        user_zones = {'two': STRAVA[:1] + [[121, None]], 'four': [*STRAVA[:3], [166, None]],
+                      'six': [*STRAVA[:4], [181, 190], [191, None]], 'broken': ['x'] * 5}
+        for name, zones in user_zones.items():
+            with self.subTest(name):
+                self.save(threshold_hr=165)
+                import_strava(self.athlete, {'zones': {'hr_zones': zones}})
+                self.assertEqual(self.save(threshold_hr=None).status_code, 200)
+                self.athlete.refresh_from_db()
+                self.assertIsNone(zones_for(self.athlete).hr_zones)
+                state = athlete_state(self.athlete, date(2026, 10, 5))
+                self.assertEqual(state.target_mode, 'rpe')
+                generate(self.athlete, date(2026, 10, 5))
 
     def test_an_import_cannot_mark_zones_as_the_riders(self):
         for _ in range(2):   # a second import reads what the first one saved
