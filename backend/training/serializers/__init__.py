@@ -181,6 +181,12 @@ class WorkoutSerializer(serializers.ModelSerializer):
     fueling = serializers.SerializerMethodField()
     # How closely the ride followed the plan, {'state', 'reason'}, or null when there's nothing to judge yet.
     compliance = serializers.SerializerMethodField()
+    # Sent back with an edit of the notes or steps, which a plan's workout needs while training data consent is off.
+    content_version = serializers.SerializerMethodField()
+
+    def get_content_version(self, workout):
+        from training.services.health_withdrawal import content_version
+        return content_version(workout)
 
     def get_fueling(self, workout):
         return carb_target(workout.workout_type, workout.duration_minutes, workout.target_intensity)
@@ -223,9 +229,7 @@ class WorkoutSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         if self.instance is not None:
-            # Where a workout came from is set once, when it's added. A form still saying it's a plan's copy after a
-            # withdrawal cleaned that copy was opened before it (views/__init__.py:perform_update).
-            self.opened_as_copy = attrs.pop('from_plan', False)
+            attrs.pop('from_plan', None)   # where a workout came from is set once, when it's added
         return apply_structure_summary(attrs)
 
 

@@ -129,7 +129,6 @@ export default function Today({
       ...recommended,
       scheduled_date: scheduledDate,
       status: 'planned',
-      from_plan: true,
       // Keep the recommended plan's own structured notes (parsed back into
       // steps on export) so the workout stays exportable to a bike computer;
       // fall back to the coach's reasoning only if the plan has none.

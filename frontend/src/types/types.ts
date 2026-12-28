@@ -242,7 +242,7 @@ export interface Dashboard {
  athlete: Athlete;
  // has_load false: no ride with a training load, so nothing to work the numbers out from, so they aren't shown.
  state: {readiness: number; acute_load: number; chronic_load: number; form: number; has_load?: boolean};
- recommendation: {workout: Pick<Workout, 'name' | 'workout_type' | 'duration_minutes' | 'target_intensity' | 'notes' | 'structure'>; reasons: string[]};
+ recommendation: {workout: Pick<Workout, 'name' | 'workout_type' | 'duration_minutes' | 'target_intensity' | 'notes' | 'structure' | 'from_plan'>; reasons: string[]};
  upcoming: Workout[];
  announcements: CalendarEvent[];
 }

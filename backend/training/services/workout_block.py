@@ -146,12 +146,13 @@ def written_by_plan(workout):
     return bool(workout.from_plan or plan.get('session_type') or plan.get('race_pacing_event'))
 
 
-def copy_fields(workout, day):
-    """A new, unsent session with the same content as `workout` on `day`."""
+def copy_fields(workout, day, has_consent):
+    """A new, unsent session with the same content as `workout` on `day`. Without training data consent a plan holds
+    none of the rider's numbers, so its copy isn't marked as holding them."""
     plan_data = workout.plan
     if isinstance(plan_data, dict):
         plan_data = {k: v for k, v in plan_data.items() if k not in COPY_DROPS_PLAN_KEYS}
     return {'athlete_id': workout.athlete_id, 'scheduled_date': day, 'name': workout.name,
             'workout_type': workout.workout_type, 'duration_minutes': workout.duration_minutes,
             'target_intensity': workout.target_intensity, 'notes': workout.notes, 'structure': workout.structure,
-            'plan': plan_data, 'from_plan': written_by_plan(workout), 'is_draft': workout.is_draft}
+            'plan': plan_data, 'from_plan': has_consent and written_by_plan(workout), 'is_draft': workout.is_draft}

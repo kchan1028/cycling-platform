@@ -1,10 +1,12 @@
 """What withdrawing training data consent clears besides the rides and check-ins themselves
 (views/account.py:health_consent): FTP and weight with their history, tested critical power, and the figures worked
 out from rides or heart-rate zones that saved weeks and workouts keep. The workouts, dates and durations stay."""
+import hashlib
 import json
 import re
 
 from django.db import transaction
+from rest_framework.exceptions import APIException
 
 from training.models import Athlete
 from training.services import garmin
@@ -125,21 +127,49 @@ def _clean_copy(copy):
     copy.from_plan = False
 
 
-def clean_submitted(athlete, data, workout=None, opened_as_copy=False):
-    """What to save instead of a workout's submitted notes and steps while consent is off. A form or library draft
-    opened before the withdrawal still holds the plan's figures, and saving it would bring them back. An edit of
-    a `workout` the app wrote, or of what was a copy of one when the form opened, counts as holding them whatever its
-    text says. Lines already saved stay."""
-    if athlete.health_data_consent_at:
-        return {}
+def on_create(athlete, data):
+    """What to save instead of what a new workout or library entry was sent with, `athlete` being locked. One holding
+    the plan's figures is marked as its copy even if the request doesn't say so. While consent is off it can only come
+    from a form or library draft opened before the withdrawal, and saving that as it is would bring them back."""
     notes, structure = data.get('notes') or '', data.get('structure')
-    from_plan = workout and (written_by_plan(workout) or opened_as_copy)
-    if not (from_plan or data.get('from_plan') or NOTE_FIGURES.search(notes)
-            or STEP_FIGURES.search(json.dumps(structure, ensure_ascii=False))):
+    if not (data.get('from_plan') or _holds_figures(notes, structure)):
         return {}
-    kept = (workout.notes or '').split('\n') if workout else ()
-    cleaned = {'notes': _lines_without_numbers(notes, kept), 'structure': _without_own_numbers(structure), 'from_plan': False}
-    return {field: value for field, value in cleaned.items() if field in data}
+    if athlete.has_health_consent:
+        return {'from_plan': True}
+    return {'notes': _lines_without_numbers(notes), 'structure': _without_own_numbers(structure), 'from_plan': False}
+
+
+class StaleEdit(APIException):
+    status_code = 409
+    default_detail = 'This workout changed since you opened it. Reload the page and make your change again.'
+
+
+def on_edit(athlete, workout, data, request_data):
+    """As on_create, for an edit of `workout`. While consent is off, new notes or steps for what a plan wrote must name
+    the version they were written from (content_version): a form opened before the withdrawal can't, and is refused
+    rather than guessed at from its text. Such a form may also still call a workout a plan's copy after the
+    withdrawal cleaned it. A workout someone built needs no version, but one that is out of date is refused."""
+    version, holds = request_data.get('content_version'), _holds_figures(data.get('notes') or '', data.get('structure'))
+    planned = written_by_plan(workout)
+    needs_version = version is not None or planned or holds or request_data.get('from_plan') is True
+    if (not athlete.has_health_consent and needs_version and version != content_version(workout)
+            and any(field in data and data[field] != getattr(workout, field) for field in ('notes', 'structure'))):
+        raise StaleEdit
+    return {'from_plan': True} if holds and not planned else {}
+
+
+def content_version(workout):
+    """Identifies a workout's notes and steps as they are now."""
+    return hashlib.sha256(json.dumps([workout.notes, workout.structure], sort_keys=True).encode()).hexdigest()[:16]
+
+
+def _holds_figures(notes, structure):
+    """Whether notes or steps have the rider's figures in the app's own words, or the planner's steps with targets
+    in the rider's own numbers."""
+    steps = (structure or {}).get('steps') or []
+    planned = [step.get('instruction') for step in steps[:1] + steps[-1:]] == [lib.WARMUP_TEXT, lib.COOLDOWN_TEXT]
+    own = {(step.get('target') or {}).get('type') for step in steps[:1] + steps[-1:]} & set(OWN_NUMBERS)
+    return bool(NOTE_FIGURES.search(notes) or STEP_FIGURES.search(json.dumps(steps, ensure_ascii=False)) or (planned and own))
 
 
 def _notes_without_figures(notes, plan):
@@ -163,8 +193,8 @@ def _notes_without_figures(notes, plan):
     return _lines_without_numbers(notes) if edited else notes
 
 
-def _lines_without_numbers(notes, kept=()):
-    return '\n'.join(line for line in notes.split('\n') if line in kept or not re.search(r'\d', line))
+def _lines_without_numbers(notes):
+    return '\n'.join(line for line in notes.split('\n') if not re.search(r'\d', line))
 
 
 def _guidance(plan):

@@ -19,7 +19,7 @@ from training.serializers.workout_templates import (
     WorkoutTemplateGroupSerializer,
     WorkoutTemplateSerializer,
 )
-from training.services.health_withdrawal import clean_submitted
+from training.services.health_withdrawal import on_create
 from training.services.workout_import import MAX_FILE_BYTES, WorkoutImportError, read_workout_file
 
 class SavedWorkoutList(ListCreateAPIView):
@@ -31,7 +31,7 @@ class SavedWorkoutList(ListCreateAPIView):
     def perform_create(self, serializer):
         with transaction.atomic():   # the athlete row first, so a withdrawal is either before this or cleans it
             athlete = Athlete.objects.select_for_update().get(pk=current_athlete(self.request).pk)
-            serializer.save(athlete=athlete, **clean_submitted(athlete, serializer.validated_data))
+            serializer.save(athlete=athlete, **on_create(athlete, serializer.validated_data))
 
 
 @api_view(['POST'])

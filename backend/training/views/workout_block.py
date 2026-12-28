@@ -80,7 +80,7 @@ def _apply(request, athlete, coach):
                     garmin_service.mark_needs_sync(workout.pk)   # same transaction as the move
                 moved_ids.append(workout.pk)
             else:
-                copy = Workout(**block.copy_fields(workout, to))
+                copy = Workout(**block.copy_fields(workout, to, locked_athlete.has_health_consent))
                 if coach:
                     copy.assigned_by = coach
                     if not copy.is_draft:

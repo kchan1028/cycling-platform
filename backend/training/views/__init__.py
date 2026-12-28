@@ -31,7 +31,7 @@ from training.serializers import (
 )
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import SavedWorkoutSerializer
-from training.services.health_withdrawal import clean_submitted
+from training.services.health_withdrawal import on_create, on_edit
 from training.services import (
     duplicate_rides, garmin as garmin_service, interval_results, ride_data_status, saved_recordings,
 )
@@ -582,7 +582,7 @@ class WorkoutViewSet(OwnedViewSet):
     @transaction.atomic
     def save_to_library(self, request, pk=None):
         # Locked before the workout is read, so a withdrawal at the same moment can't leave its old figures here.
-        Athlete.objects.select_for_update().filter(pk=current_athlete(request).pk).first()
+        athlete = Athlete.objects.select_for_update().get(pk=current_athlete(request).pk)
         workout = self.get_object()
         normalized = normalize(
             name=workout.name,
@@ -598,7 +598,7 @@ class WorkoutViewSet(OwnedViewSet):
             'notes': workout.notes,
             'structure': structure_of(normalized),
         })
-        saved = SavedWorkout.objects.create(athlete=workout.athlete, from_plan=written_by_plan(workout), **fields)
+        saved = SavedWorkout.objects.create(athlete=athlete, from_plan=athlete.has_health_consent and written_by_plan(workout), **fields)
         return Response(SavedWorkoutSerializer(saved).data, status=201)
 
     def perform_create(self, serializer):
@@ -607,7 +607,7 @@ class WorkoutViewSet(OwnedViewSet):
             # Athlete row first, like every calendar change, so a coach publishing
             # a plan to this athlete sees the calendar either before or after this.
             athlete = Athlete.objects.select_for_update().filter(pk=athlete.pk).first() or athlete
-            serializer.save(athlete=athlete, **clean_submitted(athlete, serializer.validated_data),
+            serializer.save(athlete=athlete, **on_create(athlete, serializer.validated_data),
                             completion_confirmed=serializer.validated_data.get('status') == 'completed')
 
     def perform_update(self, serializer):
@@ -624,8 +624,8 @@ class WorkoutViewSet(OwnedViewSet):
                 raise NotFound('Workout not found')   # deleted while this edit was on its way
             before = garmin_service.garmin_snapshot(locked)
             serializer.instance = locked
-            cleaned = clean_submitted(athlete, serializer.validated_data, locked, serializer.opened_as_copy)
-            workout = serializer.save(athlete=athlete, **cleaned, **extra)
+            extra.update(on_edit(athlete, locked, serializer.validated_data, self.request.data))
+            workout = serializer.save(athlete=athlete, **extra)
             if garmin_service.garmin_snapshot(workout) != before:
                 garmin_service.mark_needs_sync(workout.pk)   # same transaction as the edit
         try:

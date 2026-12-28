@@ -253,7 +253,7 @@ class HealthWithdrawalTests(TestCase):
                                                   wahoo_workout_id='9', wahoo_sent_snapshot={'notes': session.notes})
         event_plan = Workout(athlete=self.athlete, scheduled_date=session.scheduled_date, name='Race pacing: Hill', workout_type='Race',
                              notes=self.PACING.replace('266 W', '266 watts') + '\nStart easy', plan={'race_pacing_event': 5})
-        pacing = Workout.objects.create(**copy_fields(event_plan, session.scheduled_date))
+        pacing = Workout.objects.create(**copy_fields(event_plan, session.scheduled_date, True))
         self.assertTrue(pacing.from_plan)
         self.withdraw()
         for item in (self.athlete.saved_workouts.get(), copy):
@@ -270,15 +270,11 @@ class HealthWithdrawalTests(TestCase):
         session = self.athlete.workouts.filter(notes__contains='bpm (from your heart-rate zones)').first()
         draft = self.post(f'/api/workouts/{session.pk}/save-to-library/', {}).json()
         day = {'scheduled_date': session.scheduled_date.isoformat()}
-        copy = self.post('/api/workouts/', {**draft, **day}).json()
+        # Marked as a plan's copy even when the request leaves that out, here only by its steps.
+        copy = self.post('/api/workouts/', {**draft, **day, 'from_plan': False, 'notes': 'Hold 293 watts'}).json()
         self.assertTrue(copy['from_plan'])
+        opened = {pk: self.client.get(f'/api/workouts/{pk}/').json()['content_version'] for pk in (session.pk, copy['id'])}
         self.withdraw()
-        def edit_copy(**fields):
-            return self.client.patch(f"/api/workouts/{copy['id']}/", fields, content_type='application/json').json()
-        stale = edit_copy(from_plan=True, notes='Hold 293 watts\nBring a jacket', structure=draft['structure'])
-        self.assertEqual((stale['notes'], stale['from_plan']), ('Bring a jacket', False))
-        self.assertNotIn('hr_bpm', json.dumps(stale['structure']))
-        self.assertEqual(edit_copy(from_plan=False, notes='Meet at 9')['notes'], 'Meet at 9')   # opened afterwards
         for path in ('/api/workouts/', '/api/workout-library/'):
             for marked in (True, False):
                 body = {**draft, **day, 'from_plan': marked, 'notes': draft['notes'] + '\nBring a jacket'}
@@ -287,16 +283,22 @@ class HealthWithdrawalTests(TestCase):
                 self.assertNotRegex(json.dumps(saved.json()), r'bpm|293|\d W')
                 self.assertIn('Bring a jacket', saved.json()['notes'])
                 self.assertFalse(saved.json()['from_plan'])
-        edited = self.client.patch(f'/api/workouts/{session.pk}/', {'notes': draft['notes'], 'structure': draft['structure']},
-                                   content_type='application/json')
-        self.assertEqual(edited.status_code, 200)
-        self.assertNotRegex(json.dumps([edited.json()['notes'], edited.json()['structure']]), r'bpm|293|\d W')
-        session.refresh_from_db()   # the original too, reworded, while what is saved now stays as it is
-        watts = json.loads(json.dumps(draft['structure']).replace('hr_bpm', 'power_watts'))
-        edited = self.client.patch(f'/api/workouts/{session.pk}/', {'notes': session.notes + '\nHold 293 watts\nWith Sam', 'structure': watts},
-                                   content_type='application/json').json()
-        self.assertEqual(edited['notes'], session.notes + '\nWith Sam')
-        self.assertNotIn('power_watts', json.dumps(edited['structure']))
+        # An edit of the plan's own session or of a copy: refused from a form opened before, kept in full from a fresh one.
+        for pk, version in opened.items():
+            def edit(**fields):
+                return self.client.patch(f'/api/workouts/{pk}/', fields, content_type='application/json')
+            now = self.client.get(f'/api/workouts/{pk}/').json()
+            for stale in ({'notes': 'Hold 293 watts too'}, {'structure': draft['structure']}):
+                for sent in ({'from_plan': pk == copy['id']}, {'content_version': version}):
+                    self.assertEqual(edit(**stale, **sent).status_code, 409)
+            self.assertEqual(self.client.get(f'/api/workouts/{pk}/').json(), now)
+            self.assertEqual(edit(notes=now['notes'], status='planned').status_code, 200)   # nothing new in it
+            fresh = edit(notes='Meet at 9\n' + now['notes'], content_version=now['content_version'])
+            self.assertEqual((fresh.status_code, fresh.json()['notes']), (200, ('Meet at 9\n' + now['notes']).strip()))
+        # A copy of a plan that is by feel now holds nothing of the rider's, so what is added to it stays.
+        by_feel = self.post(f'/api/workouts/{session.pk}/save-to-library/', {}).json()
+        self.assertFalse(by_feel['from_plan'])
+        self.assertIn('Meet at 9', self.post('/api/workouts/', {**by_feel, **day}).json()['notes'])
         own = self.post('/api/workouts/', {**day, 'name': 'Mine', 'workout_type': 'Tempo', 'notes': 'Hold 270 W, 150 bpm'}).json()
         self.assertEqual(own['notes'], 'Hold 270 W, 150 bpm')   # what a rider types stays
         self.post('/api/account/health-consent/', {'consent': True})
