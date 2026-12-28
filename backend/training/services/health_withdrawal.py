@@ -25,6 +25,15 @@ GUIDANCE_FIGURE = re.compile(r'\d (?:bpm|W)\b')
 PACING_SENTENCE = re.compile(r'Pacing plan for .*?: about \d+ min at \d+ W average, from CP \d+ W and W′ [\d.]+ kJ, '
                              r'keeping [\d.]+ kJ of W′ for the finish\.')
 
+# A race pacing step (services/race_pacing.py:pacing_structure): its watts and the time they'd take.
+PACING_STEP = re.compile(r'\d+ W on ([+-][\d.]+% for [\d.]+ km), about \d+ min')
+# Any figure left in a step the rider since edited.
+STEP_FIGURE = re.compile(r'(?:<\s*|\d+\s*[–-]\s*)?\d+\s*(?:W|watts?|bpm)\b', re.IGNORECASE)
+# Words that show a copy came from a plan, as a library entry or a pacing copy keeps no link to it.
+PLAN_STEP = re.compile('|'.join(rf'\bRPE {re.escape(rpe)}\.' for rpe in lib.RPE.values()))
+PLAN_NOTE = re.compile(r'^(?=.*\d).*from your (?:heart-rate zones|(?:Profile |This Week |Strava )?FTP\b)', re.MULTILINE)
+CLEANED = 'figures_removed'   # in a pacing workout's plan, so a later withdrawal doesn't take its notes for edited ones
+
 
 def forget_performance(athlete):
     """Clears all of it. Call in the withdrawal's transaction, with the athlete row locked and the rides, check-ins
@@ -39,11 +48,15 @@ def forget_performance(athlete):
     athlete.past_goals.update(last_value=None)
     athlete.workouts.update(interval_result=None, race_pacing_snapshot=None)
     # Read before the targets are rebuilt, which writes a session's notes afresh.
-    notes = {w.pk: _notes_without_figures(w.notes or '', w.plan) for w in athlete.workouts.filter(plan__isnull=False)}
+    notes = {w.pk: _notes_without_figures(w.notes or '', w.plan or {}) for w in athlete.workouts.all()}
     refresh_targets(athlete)   # sessions still to ride go by feel, and their Garmin copies follow
     for week in athlete.training_weeks.all():
         _forget_week(athlete, week)
     _forget_sessions(athlete, notes)
+    for saved in athlete.saved_workouts.all():
+        if _from_a_plan(saved.notes, saved.structure):
+            saved.notes, saved.structure = _copy_without_figures(saved.notes, saved.structure)
+            saved.save(update_fields=['notes', 'structure'])
 
 
 def _forget_week(athlete, week):
@@ -60,31 +73,57 @@ def _forget_week(athlete, week):
 
 def _forget_sessions(athlete, notes):
     """Generated sessions lose the reasons, guidance and targets taken from the rider's rides, zones and FTP; so do
-    race pacing workouts, whose watts come from critical power. Notes a rider or coach added stay, and their own
-    workouts are left alone."""
+    race pacing workouts, whose watts come from critical power, and copies of either. Notes a rider or coach added
+    stay, and workouts they built are left alone."""
     today, changed = athlete_today(athlete), []
-    for workout in athlete.workouts.select_for_update().filter(plan__isnull=False):
-        plan = dict(workout.plan)
-        pacing = bool(plan.get('race_pacing_event'))
-        if not pacing and not plan.get('session_type'):
-            continue
+    for workout in athlete.workouts.select_for_update():
+        plan = dict(workout.plan or {})
         before = (workout.structure, workout.notes)
-        workout.structure = _without_own_numbers(workout.structure)
-        workout.notes = notes[workout.pk]
-        if not pacing:
+        if plan.get('session_type'):
+            workout.notes, workout.structure = notes[workout.pk], _without_own_numbers(workout.structure)
             plan.update(why='', limiter='', limiter_how='', guidance=_guidance(plan))
             if plan.get('original'):
                 plan['original'] = {**plan['original'], 'why': ''}
-        workout.plan = plan
+        elif plan.get('race_pacing_event'):
+            workout.notes, workout.structure = notes[workout.pk], _without_own_numbers(workout.structure)
+            plan[CLEANED] = True
+        elif _from_a_plan(workout.notes, workout.structure):
+            workout.notes, workout.structure = _copy_without_figures(workout.notes, workout.structure)
+        else:
+            continue
+        if workout.plan is not None:
+            workout.plan = plan
+        if workout.assigned_snapshot:   # the session as a coach published it, with the same figures
+            workout.assigned_snapshot = {**workout.assigned_snapshot, 'structure': workout.structure, 'notes': workout.notes}
         upcoming = workout.scheduled_date >= today
         if workout.wahoo_sent_snapshot is not None:
             # The copy as sent held the same figures. An empty one still marks an upcoming copy as out of date.
             workout.wahoo_sent_snapshot = {} if upcoming else None
-        workout.save(update_fields=['structure', 'notes', 'plan', 'wahoo_sent_snapshot'])
+        workout.save(update_fields=['structure', 'notes', 'plan', 'assigned_snapshot', 'wahoo_sent_snapshot'])
         if upcoming and before != (workout.structure, workout.notes):
             garmin.mark_needs_sync(workout.pk)
             changed.append(workout)
     transaction.on_commit(lambda: [garmin.sync_change(workout) for workout in changed])
+
+
+def _from_a_plan(notes, structure):
+    """Whether a workout without a plan's own details was copied from one, and still holds the rider's numbers."""
+    text = '\n'.join(_instructions((structure or {}).get('steps') or []))
+    written = PLAN_STEP.search(text) or PACING_STEP.search(text)
+    return bool((written and _without_own_numbers(structure) != structure)
+                or PLAN_NOTE.search(notes or '') or PACING_SENTENCE.search(notes or ''))
+
+
+def _instructions(steps):
+    for step in steps:
+        yield step.get('instruction') or ''
+        yield from _instructions(step.get('steps') or [])
+
+
+def _copy_without_figures(notes, structure):
+    # What the plan first wrote isn't kept with a copy, so its notes are treated as edited.
+    cleaned, found = PACING_SENTENCE.subn('', notes or '')
+    return (cleaned if found else _lines_without_numbers(cleaned)).strip(), _without_own_numbers(structure)
 
 
 def _notes_without_figures(notes, plan):
@@ -92,6 +131,8 @@ def _notes_without_figures(notes, plan):
     someone edited it, its figures can't be told from theirs, so every line with a number goes: a line without one
     can't hold a figure. The privacy policies say so."""
     if plan.get('race_pacing_event'):
+        if plan.get(CLEANED):
+            return notes
         cleaned, found = PACING_SENTENCE.subn('', notes)
         return (cleaned if found else _lines_without_numbers(notes)).strip()
     if not plan.get('session_type'):
@@ -129,6 +170,7 @@ def _without_own_numbers(structure):
         if step.get('kind') == 'repeat':
             return {**step, 'steps': [clean(child) for child in step['steps']]}
         target = step.get('target') or {'type': 'none'}
-        return {**step, 'instruction': OWN_NUMBERS_TEXT.sub('', step.get('instruction') or ''),
+        text = PACING_STEP.sub(r'\1', OWN_NUMBERS_TEXT.sub('', step.get('instruction') or ''))
+        return {**step, 'instruction': STEP_FIGURE.sub('', text),
                 'target': {'type': 'none'} if target['type'] in OWN_NUMBERS else target}
     return {**structure, 'steps': [clean(step) for step in structure.get('steps') or []]}

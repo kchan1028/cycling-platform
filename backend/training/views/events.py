@@ -451,6 +451,8 @@ def race_pacing_workout(request, event_id):
         if created:
             workout = Workout.objects.create(athlete=event.athlete, plan={'race_pacing_event': event.id}, **fields)
         else:
+            # The plan too: after withdrawn consent it was marked as cleared of figures, which it has again.
+            fields['plan'] = {'race_pacing_event': event.id}
             for name, value in fields.items():
                 setattr(workout, name, value)
             # Only these fields: a full save could write stale Garmin ids over a concurrent send's.

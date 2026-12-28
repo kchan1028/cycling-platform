@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
-from training.models import Activity, Athlete, PastGoal, WeeklySummary, Workout
+from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySummary, Workout
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import _instruction
@@ -144,19 +144,45 @@ class HealthWithdrawalTests(TestCase):
         self.assertEqual(_notes_without_figures('20 min easy' + typed, by_feel), '20 min easy' + typed)
 
     def test_race_pacing_loses_its_watts_and_a_riders_own_workout_is_left_alone(self):
-        steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Climb', 'instruction': '', 'cadence': None, 'ramp': False,
+        steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Climb', 'instruction': '275 W on +4.0% for 0.9 km, about 3 min', 'cadence': None, 'ramp': False,
                                           'duration': {'type': 'distance', 'meters': 900},
                                           'target': {'type': 'power_watts', 'low': 270, 'high': 280}}]}
+        built = {**steps, 'steps': [{**steps['steps'][0], 'instruction': 'Hold 275 W'}]}
         day = self.today + timedelta(days=3)
         pacing = Workout.objects.create(athlete=self.athlete, scheduled_date=day, name='Race pacing: Hill', workout_type='Race',
                                         structure=steps, notes=self.PACING + ' Eat early.\nSam starts at 9.', plan={'race_pacing_event': 5},
                                         race_pacing_snapshot={'sections': [1]}, wahoo_workout_id='9', wahoo_sent_snapshot={'notes': 'CP 281 W'})
-        own = Workout.objects.create(athlete=self.athlete, scheduled_date=day, name='Mine', workout_type='Tempo', structure=steps, notes='Hold 270 W')
+        own = Workout.objects.create(athlete=self.athlete, scheduled_date=day, name='Mine', workout_type='Tempo', structure=built, notes='Hold 270 W')
         self.withdraw()
         pacing.refresh_from_db(); own.refresh_from_db()
         self.assertEqual((pacing.structure['steps'][0]['target'], pacing.notes, pacing.race_pacing_snapshot, pacing.wahoo_sent_snapshot),
                          ({'type': 'none'}, 'Eat early.\nSam starts at 9.', None, {}))
-        self.assertEqual((own.structure, own.notes), (steps, 'Hold 270 W'))
+        self.assertEqual(pacing.structure['steps'][0]['instruction'], '+4.0% for 0.9 km')
+        self.assertEqual((own.structure, own.notes), (built, 'Hold 270 W'))
+        self.post('/api/account/health-consent/', {'consent': True})   # and withdrawing again takes nothing more
+        self.withdraw()
+        pacing.refresh_from_db()
+        self.assertEqual(pacing.notes, 'Eat early.\nSam starts at 9.')
+
+    def test_copies_of_a_plans_session_lose_the_figures_too(self):
+        generate(self.athlete, self.start + timedelta(days=7))
+        session = self.athlete.workouts.filter(notes__contains='bpm (from your heart-rate zones)').first()
+        self.assertEqual(self.post(f'/api/workouts/{session.pk}/save-to-library/', {}).status_code, 201)
+        copy = Workout.objects.create(athlete=self.athlete, scheduled_date=session.scheduled_date, name='From library', workout_type='Tempo',
+                                      structure=session.structure, notes=session.notes + '\nBring a jacket',
+                                      assigned_snapshot={'date': '2026-12-30', 'structure': session.structure, 'notes': session.notes})
+        pacing = Workout.objects.create(athlete=self.athlete, scheduled_date=session.scheduled_date, name='Pacing copy', workout_type='Race',
+                                        notes=self.PACING + ' Eat early.', plan={})
+        built = SavedWorkout.objects.create(athlete=self.athlete, name='Mine', workout_type='Tempo', notes='Hold 270 W, 150 bpm')
+        self.withdraw()
+        for item in (self.athlete.saved_workouts.exclude(pk=built.pk).get(), copy):
+            item.refresh_from_db()
+            kept = json.dumps([item.structure, item.notes, getattr(item, 'assigned_snapshot', None)])
+            self.assertNotRegex(kept, r'bpm|293|\d W')
+            self.assertTrue(item.structure['steps'])
+        self.assertIn('Bring a jacket', copy.notes)
+        pacing.refresh_from_db(); built.refresh_from_db()
+        self.assertEqual((pacing.notes, built.notes), ('Eat early.', 'Hold 270 W, 150 bpm'))
 
     def test_ftp_and_weight_need_consent_to_be_saved_again(self):
         self.withdraw()
