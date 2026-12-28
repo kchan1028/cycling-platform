@@ -187,6 +187,8 @@ class HealthWithdrawalTests(TestCase):
                 ('Tempo', 'Power: 76–85% FTP (223–249 W) from your Profile FTP of 293 W', None, True),
                 ('Endurance ride', '', step('Steady; flat or rolling terrain. RPE 3–4/10. HR 121–135 bpm.'), True),
                 ('Climb', '', step('275 W on +4.0% for 0.9 km, about 3 min'), True),
+                ('Summary only', '2 × 20 min @ 147–163 bpm', None, True),
+                ('Own range', '140–150 bpm on climbs', None, False),
                 ('Race pacing: Hill', 'Hold 270 W', None, False),   # named by the rider: no plan on it
                 ('By heart rate', '', ends, True),
                 ('Own warm-up', 'Hold 270 W', step('Build gradually. RPE 2–3/10.'), False),
@@ -431,9 +433,10 @@ class HealthWithdrawalTests(TestCase):
         ctx = {'mode': 'hr', 'hr_zones': HR_ZONES}
         for session_type in SESSION_TYPES:
             summary = build(session_type, {}, ctx)[3]
-            self.assertEqual(bool(NOTE_FIGURES.search('Bring a jacket\n' + summary)), 'bpm' in summary, summary)
+            only_a_range = session_type in ('endurance', 'long_controlled')   # as a rider may write it
+            self.assertEqual(bool(NOTE_FIGURES.search('Bring a jacket\n' + summary)), 'bpm' in summary and not only_a_range, summary)
         self.assertTrue(NOTE_FIGURES.search(build('recovery', {'spin_ups': 3}, ctx)[3]))
-        for typed in ('Hold 270 W, 150 bpm', 'Stay at 140–150 bpm', '3 × 10 min easy'):
+        for typed in ('Hold 270 W, 150 bpm', 'Stay at 140–150 bpm', '140–150 bpm on climbs', '3 × 10 min easy'):
             self.assertFalse(NOTE_FIGURES.search(typed), typed)
 
     def test_a_rider_who_never_withdrew_edits_a_plan_without_a_version(self):

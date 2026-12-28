@@ -34,8 +34,9 @@ PACING_STEP = re.compile(r'\d+ W on ([+-][\d.]+% for [\d.]+ km), about \d+ min')
 BY_FEEL_SENTENCES = frozenset({*(f'RPE {rpe}.' for rpe in (*lib.RPE.values(), lib.TEST_RPE)), 'Spin 85–95 rpm, no efforts.',
                                'Your best even effort for 20 minutes: start a little conservative, finish strong.'})
 ROAD = re.compile(r'[+-][\d.]+% for [\d.]+ km')
-# A session's summary line by heart rate (coaching/sessions.py:build), such as '2 × 12 min @ 147–163 bpm' or '<121 bpm'.
-SUMMARY_FIGURE = r'^(?:Easy · |\d+ × [\d.]+ (?:min|s) [@·] (?:\d+–\d+ rpm · )?)?(?:<|\d+–)\d+ bpm\b'
+# A session's summary line by heart rate (coaching/sessions.py:build), such as '2 × 12 min @ 147–163 bpm' or 'Easy · <121 bpm'.
+# An endurance ride's is only the range, which a rider may well write, so alone it doesn't count.
+SUMMARY_FIGURE = r'^(?:Easy · |\d+ × [\d.]+ (?:min|s) [@·] (?:\d+–\d+ rpm · )?)(?:<|\d+–)\d+ bpm\b'
 # The rider's figures as the app words them in a session's or pacing plan's notes, and in a step's instruction.
 NOTE_FIGURES = re.compile(r'bpm \(from your heart-rate zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
                           + PACING_SENTENCE.pattern + '|' + SUMMARY_FIGURE, re.MULTILINE)

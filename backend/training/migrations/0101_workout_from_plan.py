@@ -5,7 +5,8 @@ from django.db import migrations, models
 
 # Sentences only the app writes, in full so that a rider's own "RPE 5–6/10" or "(80% FTP)" doesn't count.
 NOTE_WORDING = re.compile(r'bpm \(from your heart-rate zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
-                          r'Pacing plan for .*?: about \d+ min at \d+ W average')
+                          r'Pacing plan for .*?: about \d+ min at \d+ W average|'
+                          r'^(?:Easy · |\d+ × [\d.]+ (?:min|s) [@·] (?:\d+–\d+ rpm · )?)(?:<|\d+–)\d+ bpm\b', re.MULTILINE)
 STEP_WORDING = re.compile(r'\bRPE [^".]+\. (?:HR (?:<|\d+–)\d+ bpm\.|'
                           r'Power (?:<|\d+–)\d+ W \([^)]*% FTP\))|\d+ W on [+-][\d.]+% for [\d.]+ km, about \d+ min')
 
