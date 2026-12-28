@@ -18,6 +18,8 @@ from training.services.workout_block import written_by_plan, written_by_plan_det
 CONSENT_NEEDED = 'Turn on consent for training and heart-rate data in Privacy & data before adding your FTP or weight.'
 FIGURES_NEED_CONSENT = ('These notes or steps have heart-rate or FTP figures like those in your plan. Turn on consent for training and '
                         'heart-rate data in Privacy & data to save them.')
+SUMMARY_MAY_BE_OLD = ("The heart-rate range in these notes matches a step's target, like in a plan from before you withdrew consent. "
+                      'Take it out of the notes and save again. The step keeps its target.')
 DELETED = 'The riding data behind this plan was deleted when you withdrew consent.'
 # Targets that hold a rider's own numbers. A share of FTP or a zone number says nothing about the rider.
 OWN_NUMBERS = ('hr_bpm', 'power_watts')
@@ -281,11 +283,12 @@ def on_create(athlete, data, request_data):
         written and athlete.figure_deletions and athlete.has_health_consent)
     if copied and (not athlete.has_health_consent or stamp != consent_stamp(athlete)):
         raise StaleCopy
+    if holds and stamp is None and athlete.figure_deletions and athlete.has_health_consent:
+        raise StaleCopy(SUMMARY_MAY_BE_OLD)   # typed or not can't be told, and the steps say the same without it
     if holds and not athlete.has_health_consent:
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
     # Even if the request doesn't say so: a stamp is only ever offered with a plan's copy.
-    # Nor can a summary beside its target be told from one deleted earlier, so it's saved, but goes next time.
-    return {'from_plan': True} if written or stamp is not None or (holds and athlete.figure_deletions) else {}
+    return {'from_plan': True} if written or stamp is not None else {}
 
 
 class StaleCopy(APIException):
@@ -315,7 +318,8 @@ def on_edit(athlete, workout, data, request_data):
     added = changed and _summary_beside_its_target(notes, structure) - _summary_beside_its_target(workout.notes or '', workout.structure)
     if changed and not athlete.has_health_consent and (written or added):
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
-    return {'from_plan': True, 'figures_removed': False} if written else {}
+    # Nor can an added summary be told from one deleted earlier, so it's saved, but goes with the next withdrawal.
+    return {'from_plan': True, 'figures_removed': False} if written or (added and athlete.figure_deletions) else {}
 
 
 def content_version(workout, athlete):

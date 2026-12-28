@@ -527,18 +527,26 @@ class HealthWithdrawalTests(TestCase):
         # Clean now, so a copy of it isn't marked.
         self.assertFalse(self.post(f'/api/workouts/{event_plan.pk}/save-to-library/', {}).json()['from_plan'])
 
-    def test_a_summary_beside_its_target_goes_next_time_once_figures_were_deleted(self):
+    def test_a_summary_beside_its_target_once_figures_were_deleted(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': '', 'cadence': None, 'ramp': False,
                                           'duration': {'type': 'time', 'seconds': 1200}, 'target': {'type': 'hr_bpm', 'low': 147, 'high': 163}}]}
         self.withdraw()
         self.post('/api/account/health-consent/', {'consent': True})
-        sent = {'name': 'Mine', 'workout_type': 'Tempo', 'scheduled_date': self.today.isoformat(), 'structure': steps,
-                'notes': '2 × 20 min @ 147–163 bpm\nEat early'}
-        for path in ('/api/workouts/', '/api/workout-library/'):
-            self.assertTrue(self.post(path, sent).json()['from_plan'])
+        sent = {'name': 'Mine', 'workout_type': 'Tempo', 'scheduled_date': self.today.isoformat(), 'structure': steps}
+        notes = '2 × 20 min @ 147–163 bpm\nEat early'
+        for path in ('/api/workouts/', '/api/workout-library/'):   # it may be from an old form
+            refused = self.post(path, {**sent, 'notes': notes})
+            self.assertEqual(refused.status_code, 409)
+            self.assertIn('Take it out of the notes', refused.json()['detail'])
+        own = self.post('/api/workouts/', {**sent, 'notes': 'Eat early'})   # as it tells the rider to
+        self.assertEqual((own.status_code, own.json()['from_plan']), (201, False))
+        # Added in an edit of what is there now, it goes with the next withdrawal.
+        edited = self.client.patch(f"/api/workouts/{own.json()['id']}/", {'notes': notes, 'content_version': own.json()['content_version']},
+                                   content_type='application/json').json()
+        self.assertEqual((edited['notes'], edited['from_plan']), (notes, True))
         self.withdraw()
-        for item in (self.athlete.workouts.get(), self.athlete.saved_workouts.get()):
-            self.assertEqual((item.notes, item.structure['steps'][0]['target']), ('Eat early', {'type': 'none'}))
+        item = self.athlete.workouts.get()
+        self.assertEqual((item.notes, item.structure['steps'][0]['target']), ('Eat early', {'type': 'none'}))
 
     def test_the_guidances_ftp_is_known_by_its_full_name_too(self):
         plan = {'session_type': 'tempo', 'params': {}, 'guidance': {'summary': '2 × 12 min @ 76–90% FTP', 'power': 'Power: 223–264 W (from your Profile FTP of 293 W)'}}
