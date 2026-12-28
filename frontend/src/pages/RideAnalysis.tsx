@@ -24,6 +24,7 @@ import RideComparisonPanel from '../components/RideComparison';
 import RideHighlights from '../components/RideHighlights';
 import RideClimbEfforts from '../components/RideClimbEfforts';
 import {scanRideClimbs} from '../api/climbs';
+import PedalQuadrants from '../components/PedalQuadrants';
 import RideTimeInZones from '../components/RideTimeInZones';
 import RepeatRideComparison from '../components/RepeatRideComparison';
 import RideDragTest from '../components/RideDragTest';
@@ -344,6 +345,11 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
    </section>
 
    {zones && <RideTimeInZones power={zones.power} heartRate={zones.heart_rate} coachView={coachView}/>}
+
+   {/* After the recording is read: opening a ride is what saves its torque and cadence when they are missing.
+       The panel shows nothing for a ride recorded without both. */}
+   {analysis && ride.avg_power_source !== 'estimated' &&
+    <PedalQuadrants key={refreshRevision} athleteId={athleteId} activityId={rideId}/>}
 
    {decoupling && <section className="ride-analysis-panel" aria-labelledby="ride-decoupling">
     <h2 id="ride-decoupling">Aerobic decoupling</h2>

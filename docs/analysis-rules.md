@@ -167,6 +167,17 @@ Used by `services/fueling_fade.py`; shown in the Fueling card on Lab.
 
 The 90-minute minimum ride length comes from the requirement, and the 12-month window is `RETENTION_MONTHS`. The split is the whole grams an hour that divides the rides most evenly. Decoupling is the per-ride value saved for aerobic progress.
 
+## Torque and cadence (`pedal_quadrants`)
+
+Used by `services/pedal_quadrants.py`; shown on Training Analysis and on each ride's page. Pedalling time is split into four by two lines that cross at threshold power ridden at the rider's usual cadence: the torque that takes, and that cadence.
+
+| Value | Current | What it does |
+| --- | --- | --- |
+| `QUADRANT_CADENCE_DAYS` | 90 days | The usual cadence is the middle value, by time, of all pedalling in this many days up to the ride, or up to today for a block. |
+| `QUADRANT_CADENCE_MIN_RIDES` | 5 rides | Rides with power and cadence needed in those days. With fewer, no split is shown, so a ride is never judged only against itself. |
+
+Threshold power is the FTP confirmed for the ride's day, or for today for a block of weeks. Torque is power divided by pedalling speed. Coasting doesn't count.
+
 ## Heat and altitude (`ride_environment`)
 
 Used by `services/ride_environment.py`; shown in the Environment card on Lab. Outdoor rides are split into warmer and cooler, and into higher and lower, and each side's average power at the same heart rate, and Efficiency Factor, is compared.
