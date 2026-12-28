@@ -404,12 +404,27 @@ test('another recording of the ride does not show passes from its own one, and g
  await expect(card.getByText('CdA 0.331 m²')).toBeVisible();
  await card.getByRole('combobox', {name: 'Position on pair 1'}).fill('Aero bars');
  await loadFitFile(page);
- await expect(card.getByRole('note')).toContainText('worked out from another recording');
- await expect(card.getByRole('button')).toHaveCount(0);   // nothing to focus, edit or save
+ await expect(card.getByRole('note')).toContainText('go back to the ride’s own recording');
+ await expect(card.getByRole('button')).toHaveText(['Refresh analysis']);   // nothing to focus, edit or save
  await expect(card.getByRole('combobox')).toHaveCount(0);
  await page.getByRole('button', {name: 'Use Strava instead'}).click();
  await expect(card.getByText('CdA 0.331 m²')).toBeVisible();
  await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toHaveValue('Aero bars');
+});
+
+test('an analysis that could not be saved can be refreshed to show the drag test', async ({page}) => {
+ let analyses = 0;
+ await stub(page, () => ({json: result({saved: true, pairs: [{...pair(0, 0.331), setup: 'Hoods'}]})}));
+ await page.route('http://localhost:8000/api/activities/31/timeline/', async route => {
+  analyses += 1;
+  await route.fulfill({json: {...timeline, drag_passes: analyses === 1 ? null : [[20, 580]]}});
+ });
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ await expect(card.getByRole('note')).toContainText('Refresh the analysis');
+ await card.getByRole('button', {name: 'Refresh analysis'}).click();
+ await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toHaveValue('Hoods');
+ expect(analyses).toBe(2);
 });
 
 test('another recording says nothing about drag on a ride that has no test', async ({page}) => {
@@ -420,7 +435,7 @@ test('another recording says nothing about drag on a ride that has no test', asy
  await page.goto(baseURL + '/activities/31');
  await (await reply).finished();
  await expect(page.getByText('Analysis from Strava streams')).toBeVisible();
- await expect(page.getByText(/worked out from another recording|Out-and-back passes/)).toHaveCount(0);
+ await expect(page.getByText(/comes from another analysis|Out-and-back passes/)).toHaveCount(0);
  expect(reads).toBe(1);
 });
 
@@ -471,7 +486,9 @@ test('a ride without a confirmed weight says so instead of giving a drag area', 
 test('an ordinary ride shows no drag test, and one that only turned round a closed note', async ({page}) => {
  let pairs: Pair[] = [];
  await stub(page, () => ({json: result({pairs})}));
+ const reply = page.waitForResponse('**/activities/31/drag-test/');
  await page.goto(baseURL + '/activities/31');
+ await (await reply).finished();
  await expect(page.getByRole('heading', {name: 'Best efforts'})).toBeVisible();
  await expect(page.getByText(/drag test/i)).toHaveCount(1);   // the ride's own name
  pairs = [pair(0, null, 'slow')];
@@ -528,12 +545,16 @@ test('wind along the road uses miles when that is the rider’s unit', async ({p
 
 test('a coach does not get the drag test on an athlete’s ride', async ({page}) => {
  await stub(page, () => ({json: result()}), {json: {tests: [], rule_confirmed: false}}, {role: 'coach'});
+ const asked: string[] = [];
+ page.on('request', request => { if (request.url().includes('/drag-test')) asked.push(request.url()); });
  await page.goto(baseURL + '/coaching/7/rides/31');
  await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeVisible();
+ await expect(page.getByText('Analysis from Strava streams')).toBeVisible();   // the recording has arrived, when a rider's page would ask
  // The ride's own title is also "Drag test"; the form is the level-2 heading and its fields.
  await expect(page.getByRole('heading', {level: 2, name: 'Drag test'})).toHaveCount(0);
  await expect(page.getByText('You rode the same road both ways')).toHaveCount(0);
  await expect(page.getByRole('combobox', {name: 'Position on pair 1'})).toHaveCount(0);
+ expect(asked).toEqual([]);
 });
 
 test('Lab shows the latest test, earlier ones, and how to do one, on a phone too @smoke', async ({page}, testInfo) => {

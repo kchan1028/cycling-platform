@@ -75,10 +75,12 @@ export default function RideDragTest({rideId, recording, outdated, onFocus, onRe
   <p role="alert">Couldn’t check this ride for a drag test.</p>
   <button type="button" className="outline" onClick={() => setAttempt(value => value + 1)}>Try again</button>
  </section>;
- // Not saved: another file is open, and the passes are times in the ride's own recording.
+ // This analysis wasn't saved, because another file is open or because saving it was refused, so the passes aren't its own.
  if (recording.drag_passes === null) return result && (result.saved || result.pairs.some(pair => pair.problem === null))
   ? <section className="ride-analysis-panel" aria-label="Drag test">
-   <p role="note">This ride’s drag test was worked out from another recording of it, not the one open here. Open that recording to see it.</p>
+   <p role="note">This ride’s drag test comes from another analysis, so it can’t be shown with this one. Refresh the analysis, or if you
+    opened another file, go back to the ride’s own recording.</p>
+   <button type="button" className="outline" onClick={onRefresh}>Refresh analysis</button>
   </section> : null;
  if (result && loaded && passesOf(result) !== loaded.passes) return <section className="ride-analysis-panel" aria-label="Drag test">
   <p role="alert">{status} This ride was analysed again somewhere else, and its out-and-back passes changed. Refresh the analysis to see them.</p>
