@@ -394,6 +394,12 @@ def _notes_without_figures(notes, plan):
         NOTE_FRAGMENT.search(notes) or PLAN_SUMMARY.search(notes) or _guidance_missing(plan) or _repeats_guidance(notes, plan)) else notes
 
 
+def _plain_numbers(text):
+    """The text with each number written one way, to compare: 281.0 and 281,0 as 281, 19.40 and 19,4 as 19.4."""
+    text = re.sub(r'(?<=\d),(?=\d{1,2}(?!\d))', '.', text)
+    return re.sub(r'(?<=\d)(?:\.0+|(\.\d*[1-9])0+)(?![\d.]*\d)', lambda number: number[1] or '', text)
+
+
 def _guidance_missing(plan):
     return plan.get('session_type') not in (None, 'rest', 'strength') and not plan.get('guidance')
 
@@ -401,11 +407,12 @@ def _guidance_missing(plan):
 def _repeats_guidance(notes, plan):
     """Whether the notes have both ends of a range in the session's guidance, or its FTP beside a name for it, however
     it's put and wherever it breaks."""
+    notes = _plain_numbers(notes)
     written = ' '.join(value for value in (plan.get('guidance') or {}).values() if isinstance(value, str))
     if plan.get('session_type'):
         for by_feel in _guidance(plan).values():   # just put in by the cleaning, which says "No FTP set" itself
             if isinstance(by_feel, str) and by_feel:
-                notes = notes.replace(by_feel, ' 0 ')   # a number, so that what stands around it isn't read as one
+                notes = notes.replace(_plain_numbers(by_feel), ' 0 ')   # a number, so that what stands around it isn't read as one
     pairs = [(rf'(?<!\d){low}(?!\d)', rf'(?<!\d){high}(?!\d)') for low, high in re.findall(r'(\d+)–(\d+) (?:bpm|W)\b', written)]
     pairs += [(rf'<\s*{high}(?!\d)',) for high in re.findall(r'<(\d+) (?:bpm|W)\b', written)]
     pairs += [(r'\b(?:f\.?t\.?p\b|threshold)', rf'(?<!\d){ftp}(?!\d)') for ftp in re.findall(r'FTP of (\d+) W\b', written)]
@@ -421,9 +428,10 @@ def _without_plan_text(notes, plan):
         cleaned, found = PACING_SENTENCE.subn('', notes)
         # A shortened copy beside it is known by the numbers.
         watts = {value for sentence in PACING_SENTENCE.finditer(notes) for value in re.findall(r'(\d+) W\b', sentence[0])}
-        energy = {value for sentence in PACING_SENTENCE.finditer(notes) for value in re.findall(r'([\d.]+) kJ', sentence[0])}
-        repeated = any(re.search(rf'(?<![\d.]){value}(?![\d.]*\d)', cleaned) for value in watts) or any(
-            re.search(rf'(?<![\d.]){re.escape(value)}' + (r'(?!\d)' if '.' in value else r'\s*(?:kj|kilojoule)'), cleaned, re.IGNORECASE)
+        energy = {value for sentence in PACING_SENTENCE.finditer(notes) for value in re.findall(r'([\d.]+) kJ', _plain_numbers(sentence[0]))}
+        typed = _plain_numbers(cleaned)
+        repeated = any(re.search(rf'(?<![\d.]){value}(?![\d.]*\d)', typed) for value in watts) or any(
+            re.search(rf'(?<![\d.]){re.escape(value)}' + (r'(?!\d)' if '.' in value else r'\s*(?:kj|kilojoule)'), typed, re.IGNORECASE)
             for value in energy)   # a whole number may be anything without its unit
         return (cleaned if found and not repeated else _lines_without_numbers(cleaned)).strip()
     if not plan.get('session_type'):
