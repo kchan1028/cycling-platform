@@ -342,8 +342,9 @@ def on_edit(athlete, workout, data, request_data):
     added = changed and _summary_beside_its_target(notes, structure) - _summary_beside_its_target(workout.notes or '', workout.structure)
     if changed and not athlete.has_health_consent and (written or added):
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
-    # Nor can an added summary be told from one deleted earlier, so it's saved, but goes with the next withdrawal.
-    return {'from_plan': True, 'figures_removed': False} if written or (added and athlete.figure_deletions) else {}
+    if added and athlete.figure_deletions and not written:   # as in on_create: neither kept for good nor marked as the plan's
+        raise StaleEdit(SUMMARY_MAY_BE_OLD)
+    return {'from_plan': True, 'figures_removed': False} if written else {}
 
 
 def content_version(workout, athlete):
@@ -364,7 +365,9 @@ def _object(value):
 
 
 def _only(item, *keys):
-    return {key: item[key] for key in keys if key in item}
+    """These fields of an object, where they hold what they should: a number, or for the ones in words a text."""
+    return {key: item[key] for key in keys if key in item and (
+        item[key] is None or isinstance(item[key], str if key in ('kind', 'label', 'type') else (int, float)))}
 
 
 def _holds_figures(notes, structure):
@@ -485,7 +488,9 @@ def _without_own_numbers(structure):
         if step.get('kind') == 'repeat':
             return {**_only(step, 'kind', 'count'), 'steps': [clean(child) for child in _objects(step.get('steps'))]}
         target, instruction = _only(_object(step.get('target')), 'type', 'low', 'high', 'zone'), step.get('instruction')
-        step = _only(step, 'kind', 'label', 'duration', 'cadence', 'ramp')
+        nested = {key: _only(step[key], *fields) for key, fields in (('duration', ('type', 'seconds', 'meters')), ('cadence', ('low', 'high')))
+                  if isinstance(step.get(key), dict)}
+        step = {**({'cadence': None} if 'cadence' in step else {}), **_only(step, 'kind', 'label', 'ramp'), **nested}
         if LABEL_FIGURE.search(str(step.get('label') or '')):
             step = {**step, 'label': ''}
         return {**step, 'instruction': _by_feel(instruction) if isinstance(instruction, str) else '',

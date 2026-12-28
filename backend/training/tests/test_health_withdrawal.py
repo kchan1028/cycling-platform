@@ -569,13 +569,15 @@ class HealthWithdrawalTests(TestCase):
     def test_nothing_but_what_steps_are_made_of_stays_in_old_ones(self):
         inner = {'kind': 'work', 'label': 'Climb', 'target': {'type': 'power_watts', 'low': 270, 'high': 280}}
         steps = {'version': 1, 'note': '293 W', 'steps': [
-            {'kind': 'work', 'label': 'Main', 'ramp': False, 'steps': [{**inner, 'steps': [inner]}], 'power': 293, 'target': {'type': 'power_zone', 'zone': 3, 'watts': 270}}]}
+            {'kind': 'work', 'label': 'Main', 'ramp': False, 'steps': [{**inner, 'steps': [inner]}], 'power': 293, 'cadence': {'low': 85, 'high': 95, 'hr': 150},
+             'duration': {'type': 'time', 'seconds': 1200, 'ftp': 293, 'meters': 'at 293 W'}, 'target': {'type': 'power_zone', 'zone': 3, 'watts': 270}}]}
         plan = {'session_type': 'tempo', 'params': {}, 'guidance': {'summary': 'Tempo'}}
         Workout.objects.create(athlete=self.athlete, scheduled_date=self.today - timedelta(days=3), name='Old', structure=steps, plan=plan)
         self.assertTrue(_holds_any(self.athlete.workouts.get()))
         self.withdraw()
         self.assertEqual(self.athlete.workouts.get().structure, {'version': 1, 'steps': [
-            {'kind': 'work', 'label': 'Main', 'ramp': False, 'instruction': '', 'target': {'type': 'power_zone', 'zone': 3}}]})
+            {'kind': 'work', 'label': 'Main', 'ramp': False, 'instruction': '', 'cadence': {'low': 85, 'high': 95},
+             'duration': {'type': 'time', 'seconds': 1200}, 'target': {'type': 'power_zone', 'zone': 3}}]})
 
     def test_reasons_taken_from_rides_are_found_and_others_are_not(self):
         self.athlete.activities.all().delete()
@@ -627,13 +629,14 @@ class HealthWithdrawalTests(TestCase):
             self.assertIn('Take it out of the notes', refused.json()['detail'])
         own = self.post('/api/workouts/', {**sent, 'notes': 'Eat early'})   # as it tells the rider to
         self.assertEqual((own.status_code, own.json()['from_plan']), (201, False))
-        # Added in an edit of what is there now, it goes with the next withdrawal.
-        edited = self.client.patch(f"/api/workouts/{own.json()['id']}/", {'notes': notes, 'content_version': own.json()['content_version']},
-                                   content_type='application/json').json()
-        self.assertEqual((edited['notes'], edited['from_plan']), (notes, True))
+        # Nor added in an edit, so that the workout stays the rider's own.
+        refused = self.client.patch(f"/api/workouts/{own.json()['id']}/", {'notes': notes, 'content_version': own.json()['content_version']},
+                                   content_type='application/json')
+        self.assertEqual(refused.status_code, 409)
+        self.assertIn('Take it out of the notes', refused.json()['detail'])
         self.withdraw()
         item = self.athlete.workouts.get()
-        self.assertEqual((item.notes, item.structure['steps'][0]['target']), ('Eat early', {'type': 'none'}))
+        self.assertEqual((item.notes, item.structure['steps'][0]['target']['low'], item.from_plan), ('Eat early', 147, False))
 
     def test_the_guidances_ftp_is_known_by_its_full_name_too(self):
         plan = {'session_type': 'tempo', 'params': {}, 'guidance': {'summary': '2 × 12 min @ 76–90% FTP', 'power': 'Power: 223–264 W (from your Profile FTP of 293 W)'}}
