@@ -9,8 +9,6 @@ const CONTACT_EMAIL: string | undefined = env.VITE_CONTACT_EMAIL;
 const ADS_ENABLED = Boolean(env.VITE_ADSENSE_CLIENT);
 const GA_ENABLED = Boolean(env.VITE_GA_MEASUREMENT_ID);
 const ERROR_REPORTS_ENABLED = Boolean(env.VITE_SENTRY_DSN);
-// The services whose access tokens we hold, as the policy lists them.
-const TOKENS = [STRAVA_ENABLED && 'Strava', GARMIN_ENABLED && 'Garmin', WAHOO_ENABLED && 'Wahoo'].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/, ' and ');
 // Those a rider can't connect yet, and the ways to bring rides in.
 const DEVICES_OFF = [!GARMIN_ENABLED && 'Garmin', !WAHOO_ENABLED && 'Wahoo'].filter(Boolean).join(' and ');
 const RIDE_SOURCES = [STRAVA_ENABLED && 'Strava', WAHOO_ENABLED && 'Wahoo'].filter(Boolean).join(', ');
@@ -255,6 +253,7 @@ export function PrivacyPage() {
     {STRAVA_ENABLED && <li><strong>Strava</strong>, only if you connect it.</li>}
     {GARMIN_ENABLED && <li><strong>Garmin</strong>, only if you connect it, and only for workouts you send.</li>}
     {WAHOO_ENABLED && <li><strong>Wahoo</strong>, only if you connect it, for workouts you send and rides you import.</li>}
+    {DEVICES_OFF && <li><strong>{DEVICES_OFF}</strong>, only if you connected an account while that was on offer, for updates to and removals of workouts you’ve already sent, until you disconnect it.</li>}
     {GA_ENABLED && <li><strong>Google Analytics</strong> measures visits to the public pages.</li>}
     {ADS_ENABLED && <li><strong>Google AdSense</strong> serves ads on public pages (see “Advertising”).</li>}
    </ul>
@@ -318,7 +317,7 @@ export function PrivacyPage() {
 
    <h2>Security</h2>
    <p>
-    Connections use HTTPS, passwords are hashed, {TOKENS && `${TOKENS} tokens are encrypted, `}and sign-in attempts are rate-limited. If a breach affects your
+    Connections use HTTPS, passwords are hashed, access tokens for services you connect are encrypted, and sign-in attempts are rate-limited. If a breach affects your
     data, we’ll notify you and the relevant regulators as the law requires.
    </p>
 
@@ -326,7 +325,7 @@ export function PrivacyPage() {
    <ul>
     <li><strong>Access and portability:</strong> download your account data under Privacy &amp; data in My profile. Contact us for a copy of anything the download leaves out, such as a coach’s private notes about you.</li>
     <li><strong>Correction:</strong> edit your profile and training data in the app.</li>
-    <li><strong>Deletion:</strong> delete your account in My profile. It’s removed immediately{TOKENS && `, and our access to ${TOKENS} is revoked`}.</li>
+    <li><strong>Deletion:</strong> delete your account in My profile. It’s removed immediately, and our access to any service you’ve connected is ended.</li>
     <li><strong>Withdraw consent:</strong> in My profile, at any time.</li>
     <li><strong>Objection and restriction:</strong> contact us.</li>
    </ul>
@@ -372,6 +371,7 @@ export function HealthDataPage() {
     <li>Coaches you have accepted. They see your check-in answers but not the note you write with them.</li>
     <li>Anyone you give a link to a shared ride or monthly recap.</li>
     {DEVICES_OFFERED && <li>{DEVICES_OFFERED}, if you connect it, for each workout you send: its power and heart-rate targets and any notes on it{WAHOO_ENABLED && ', and for Wahoo your FTP if you’ve confirmed it'}.</li>}
+    {DEVICES_OFF && <li>{DEVICES_OFF}, only if you connected an account while that was on offer: updates to workouts you’ve already sent, with their targets and notes, until you disconnect it.</li>}
     <li>Our service providers, which process it on our instructions: Supabase (database hosting), our application hosting provider and our email provider, when an email to you or your coach includes training details. If you turn on browser alerts, your browser’s push service delivers them encrypted.</li>
    </ul>
    <h2>Consent</h2>

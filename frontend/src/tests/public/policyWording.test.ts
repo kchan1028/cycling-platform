@@ -27,7 +27,7 @@ test('once they work, the same pages describe them and none says "not available 
  for (const path of SAYS_SO) assert.match(text(render(path)), /If you connect Garmin or Wahoo, you can send a workout straight/, path);
  for (const {path} of PAGES) assert.ok(!text(render(path)).includes(NOT_YET), path);
  assert.match(text(render('/privacy/')), /Connecting Garmin is optional.*Connecting Wahoo is optional/);
- assert.match(text(render('/privacy/')), /Strava, Garmin and Wahoo tokens are encrypted/);
+ assert.match(text(render('/privacy/')), /access tokens for services you connect are encrypted/);
 });
 
 test('the policy covers check-ins, coaching, emails, alerts and browser storage', async () => {
@@ -58,7 +58,6 @@ test('with only one of them on, the policy covers that one and says the other is
  for (const fact of WAHOO_FACTS) { assert.match(text(wahoo), fact); assert.doesNotMatch(text(garmin), fact); }
  assert.match(text(garmin), /Connecting Wahoo is not available yet\. Unless you connected an account while that was on offer, we don\u2019t receive data from it/);
  assert.match(text(wahoo), /Connecting Garmin is not available yet\. Unless you connected an account while that was on offer, we don\u2019t receive data from it/);
- assert.match(text(garmin), /Garmin tokens are encrypted/);
  assert.match(text((await wahooOnly)('/health-data-privacy/')), /If you connect Wahoo and import rides, we keep completed cycling summaries, including available power, heart rate and cadence averages/);
  for (const off of [await garminOnly, await launch]) assert.match(text(off('/health-data-privacy/')), /Connecting Wahoo is not available yet\. If you connected it while that was on offer, we keep the completed cycling summaries you imported, including available power, heart rate and cadence averages, until you disconnect it/);
  assert.match(text((await wahooOnly)('/about/')), /Importing rides from Garmin is not available yet\. Import rides from Wahoo or a FIT file/);
@@ -90,4 +89,12 @@ test('the policies say what outlasts a withdrawal, a disconnect and a coach, and
  assert.match(text((await full)('/health-data-privacy/')), /Garmin or Wahoo, if you connect it, for each workout you send.*for Wahoo your FTP/);
  assert.doesNotMatch(text((await garminOnly)('/health-data-privacy/')), /for Wahoo your FTP/);
  assert.doesNotMatch(text((await launch)('/health-data-privacy/')), /for each workout you send/);
+});
+
+test('a service that is off is still named as a recipient for riders who connected it earlier', async () => {
+ for (const [render, off] of [[await launch, 'Garmin and Wahoo'], [await garminOnly, 'Wahoo'], [await wahooOnly, 'Garmin']] as const) {
+  assert.match(text(render('/privacy/')), new RegExp(`${off} , only if you connected an account while that was on offer, for updates to and removals of workouts you\u2019ve already sent, until you disconnect it`));
+  assert.match(text(render('/health-data-privacy/')), new RegExp(`${off}, only if you connected an account while that was on offer: updates to workouts you\u2019ve already sent, with their targets and notes, until you disconnect it`));
+ }
+ for (const path of ['/privacy/', '/health-data-privacy/']) assert.doesNotMatch(text((await full)(path)), /only if you connected an account while/);
 });
