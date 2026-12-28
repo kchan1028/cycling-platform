@@ -13,15 +13,18 @@
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import net from 'node:net';
+import os from 'node:os';
 import path from 'node:path';
 
 const backendDir = path.resolve(process.cwd(), 'backend');
 const PASSWORD = 'Cycle-hr-zones-9';
 const WEEK = '2027-01-04';
 const GAP = 'No heart-rate zones, so HR targets are not used. Add your threshold heart rate in Profile to get them.';
-const FROM_ZONES = /(?:<\d+|\d+\u2013\d+) bpm \(from your heart-rate zones\)/;
+// The plan's heart-rate ranges for a threshold of 165, one per kind of ride.
+const FOR_165 = ['<133', '<141', '134\u2013142', '134\u2013158', '138\u2013154', '149\u2013158', '154\u2013164']
+ .map(bpm => `${bpm} bpm (from your heart-rate zones)`);
 const OWN = [
  {zone: 'Z1', min: 0, max: 133}, {zone: 'Z2', min: 134, max: 148}, {zone: 'Z3', min: 149, max: 164},
  {zone: 'Z4', min: 165, max: 174}, {zone: 'Z5', min: 175, max: null},
@@ -29,6 +32,7 @@ const OWN = [
 const STRAVA = [[0, 120], [121, 150], [151, 165], [166, 180], [181, null]];
 const NEWER = [[0, 125], [121, 150], [151, 165], [166, 180], [181, null]];
 const TWO = [[0, 120], [121, null]];
+const SIX = [[0, 120], [121, 150], [151, 165], [166, 180], [181, 190], [191, null]];
 const START = {longest_minutes: 90, rides_per_week: 3, ride_minutes: 60};
 
 type Account = {ctx: APIRequestContext; email: string; id: number};
@@ -37,7 +41,7 @@ type Session = {session_type?: string; workout_type?: string; guidance?: {hr?: s
 
 let server: ChildProcess | undefined;
 let baseURL = '';
-let dbFile = '';
+let tempDir = '';   // private to this run: exports and the database
 let serverEnv: NodeJS.ProcessEnv = {};
 let activityId = 800000;
 const contexts: APIRequestContext[] = [];
@@ -133,12 +137,12 @@ async function saveThreshold(account: Account, threshold: number | null): Promis
  return saved.body.heart_rate_zones;
 }
 
-function zonesOf(bounds: number[][]): {zone: string; min: number; max: number | null}[] {
- return bounds.map(([min, max], index) => ({zone: `Z${index + 1}`, min, max}));
+function zonesOf(bounds: (number | null)[][]): {zone: string; min: number; max: number | null}[] {
+ return bounds.map(([min, max], index) => ({zone: `Z${index + 1}`, min: min as number, max}));
 }
 
 function exportFile(zones: Record<string, unknown> | undefined, id: number): string {
- const file = path.join('/tmp', `hr-zones-export-${process.pid}-${id}.json`);
+ const file = path.join(tempDir, `export-${id}.json`);
  writeFileSync(file, JSON.stringify({
   pulled_at: '2026-10-05',
   ...(zones ? {zones} : {}),
@@ -189,7 +193,7 @@ test.beforeAll(async () => {
  test.setTimeout(180_000);
  const port = await freePort();
  baseURL = `http://127.0.0.1:${port}`;
- dbFile = path.join('/tmp', `hr-zones-plan-${process.pid}.sqlite3`);
+ tempDir = mkdtempSync(path.join(os.tmpdir(), 'rider-heart-rate-plan-'));
  const python = djangoPython();
  serverEnv = {
   ...process.env,
@@ -197,7 +201,7 @@ test.beforeAll(async () => {
   DJANGO_SSL_REDIRECT: 'false',
   DJANGO_ALLOWED_HOSTS: '127.0.0.1,localhost',
   DATABASE_SSL_REQUIRE: 'false',
-  DATABASE_URL: `sqlite:///${dbFile}`,
+  DATABASE_URL: `sqlite:///${path.join(tempDir, 'db.sqlite3')}`,
   FRONTEND_URL: baseURL,
   EMAIL_BACKEND: 'django.core.mail.backends.locmem.EmailBackend',
  };
@@ -225,9 +229,7 @@ test.beforeAll(async () => {
 
 test.afterAll(() => {
  server?.kill('SIGTERM');
- if (dbFile) {
-  for (const suffix of ['', '-journal', '-wal', '-shm']) rmSync(dbFile + suffix, {force: true});
- }
+ if (tempDir) rmSync(tempDir, {recursive: true, force: true});
 });
 
 test.afterEach(async () => {
@@ -245,16 +247,18 @@ test('a threshold of 165 saves five zones and the plan targets heart rate from t
  expect(week.analysis.data_gaps).not.toContain(GAP);
  const planned = rides(week);
  expect(planned.length).toBeGreaterThan(0);
- expect(planned.some(session => FROM_ZONES.test(session.guidance?.hr || '')), JSON.stringify(planned.map(session => session.guidance?.hr))).toBe(true);
- expect(planned.some(session => session.guidance?.primary === 'Heart rate')).toBe(true);
+ for (const session of planned) {
+  expect(FOR_165, session.session_type).toContain(session.guidance?.hr);
+  expect(session.guidance?.primary, session.session_type).toBe('Heart rate');
+ }
 });
 
-test('two Strava zones stay on the profile and the plan is by effort @smoke', async () => {
- const rider = await register('Bea');
- expect(importExport(rider.email, {hr_zones: TWO, hr_zone_source: 'custom'})).toContain('Imported 1 new');
+for (const [count, zones] of [['two', TWO], ['six', SIX]] as const) test(`${count} Strava zones stay on the profile and the plan is by effort @smoke`, async () => {
+ const rider = await register(`Bea-${count}`);
+ expect(importExport(rider.email, {hr_zones: zones, hr_zone_source: 'custom'})).toContain('Imported 1 new');
  const profile = await athlete(rider);
  expect(profile.heart_rate_zones).toEqual({
-  source: 'strava', threshold_hr: null, zones: zonesOf(TWO), confirmed: false,
+  source: 'strava', threshold_hr: null, zones: zonesOf(zones), confirmed: false,
  });
 
  const week = await generate(rider);
@@ -337,28 +341,35 @@ test('a disconnect keeps the rider\'s zones, and an import that already loaded t
   'from training.services.strava import purge_strava_data',
   'athlete = get_user_model().objects.get(email=os.environ["RIDER_EMAIL"]).athlete',
   'payload = json.loads(os.environ["EXPORT_JSON"])',
+  'saved = lambda: Athlete.objects.values("ftp", "weight_kg", "training_zones").get(pk=athlete.pk)',
   'early = Athlete.objects.get(pk=athlete.pk)',
   'Athlete.objects.filter(pk=athlete.pk).update(health_data_consent_at=None)',
+  'before = saved()',
   'try:',
   '    import_strava(early, payload)',
   '    print("CONSENT IMPORTED")',
   'except ImportRefused as exc:',
   '    print("CONSENT REFUSED", exc)',
+  'print("CONSENT UNCHANGED", saved() == before and not athlete.activities.exists())',
   'Athlete.objects.filter(pk=athlete.pk).update(health_data_consent_at=timezone.now(), strava_athlete_id=77)',
   'early = Athlete.objects.get(pk=athlete.pk)',
   'purge_strava_data(Athlete.objects.get(pk=athlete.pk))',
+  'before = saved()',
   'try:',
   '    import_strava(early, payload)',
   '    print("DISCONNECT IMPORTED")',
   'except ImportRefused as exc:',
   '    print("DISCONNECT REFUSED", exc)',
+  'print("DISCONNECT UNCHANGED", saved() == before and not athlete.activities.exists())',
  ].join('\n')], {...serverEnv, RIDER_EMAIL: rider.email, EXPORT_JSON: payload});
  expect(out).toContain('CONSENT REFUSED');
  expect(out).toContain('has not consented');
  expect(out).not.toContain('CONSENT IMPORTED');
+ expect(out).toContain('CONSENT UNCHANGED True');
  expect(out).toContain('DISCONNECT REFUSED');
  expect(out).toContain('disconnected Strava');
  expect(out).not.toContain('DISCONNECT IMPORTED');
+ expect(out).toContain('DISCONNECT UNCHANGED True');
  expect(await activities(rider)).toEqual([]);
  // The disconnect in the shell removed Strava's data and left the zones the rider entered.
  expect((await athlete(rider)).heart_rate_zones).toMatchObject({source: 'rider', threshold_hr: 165, zones: OWN});
