@@ -6,13 +6,21 @@ from django.db import migrations, models
 # Sentences only the app writes, in full so that a rider's own "RPE 5–6/10" or "(80% FTP)" doesn't count.
 NOTE_WORDING = re.compile(r'bpm \(from your heart-rate zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
                           r'Pacing plan for .*?: about \d+ min at \d+ W average')
-STEP_WORDING = re.compile(r'\bBuild gradually\. RPE 2–3/10\.|\bRPE [^".]+\. (?:HR (?:<|\d+–)\d+ bpm\.|'
+STEP_WORDING = re.compile(r'\bRPE [^".]+\. (?:HR (?:<|\d+–)\d+ bpm\.|'
                           r'Power (?:<|\d+–)\d+ W \([^)]*% FTP\))|\d+ W on [+-][\d.]+% for [\d.]+ km, about \d+ min')
+
+# The first and last step the planner gives its rides (a recovery spin has neither), as (kind, label, instruction).
+PLANNER_ENDS = [('warmup', 'Warm-up', 'Build gradually. RPE 2–3/10.'), ('cooldown', 'Cool-down', 'Spin easy.')]
 
 
 def _written_by_app(version):
     """Whether these notes and steps (a workout, or a kept copy of one) hold the app's own sentences."""
-    steps = json.dumps(version.get('structure'), ensure_ascii=False)
+    structure = version.get('structure') or {}
+    steps = structure.get('steps') or []
+    ends = [(step.get('kind'), step.get('label'), step.get('instruction')) for step in (steps[:1] + steps[-1:])]
+    if ends == PLANNER_ENDS:
+        return True
+    steps = json.dumps(structure, ensure_ascii=False)
     return bool(NOTE_WORDING.search(version.get('notes') or '') or STEP_WORDING.search(steps))
 
 

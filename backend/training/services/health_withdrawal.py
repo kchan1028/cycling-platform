@@ -124,13 +124,14 @@ def _clean_copy(copy):
     copy.from_plan = False
 
 
-def clean_submitted(athlete, data):
+def clean_submitted(athlete, data, stale_copy=False):
     """What to save instead of a workout's submitted notes and steps while consent is off. A form or library draft
-    opened before the withdrawal still holds the plan's figures, and saving it would bring them back."""
+    opened before the withdrawal still holds the plan's figures, and saving it would bring them back. `stale_copy` says
+    an edit came from such a form, whatever its text now says."""
     if athlete.health_data_consent_at:
         return {}
     notes, structure = data.get('notes') or '', data.get('structure')
-    if not (data.get('from_plan') or NOTE_FIGURES.search(notes)
+    if not (stale_copy or data.get('from_plan') or NOTE_FIGURES.search(notes)
             or STEP_FIGURES.search(json.dumps(structure, ensure_ascii=False))):
         return {}
     cleaned = {'notes': _lines_without_numbers(notes), 'structure': _without_own_numbers(structure), 'from_plan': False}

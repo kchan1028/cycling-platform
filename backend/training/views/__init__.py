@@ -624,7 +624,8 @@ class WorkoutViewSet(OwnedViewSet):
                 raise NotFound('Workout not found')   # deleted while this edit was on its way
             before = garmin_service.garmin_snapshot(locked)
             serializer.instance = locked
-            workout = serializer.save(athlete=athlete, **clean_submitted(athlete, serializer.validated_data), **extra)
+            stale_copy = serializer.opened_as_copy and not locked.from_plan
+            workout = serializer.save(athlete=athlete, **clean_submitted(athlete, serializer.validated_data, stale_copy), **extra)
             if garmin_service.garmin_snapshot(workout) != before:
                 garmin_service.mark_needs_sync(workout.pk)   # same transaction as the edit
         try:

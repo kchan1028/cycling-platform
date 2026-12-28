@@ -223,7 +223,9 @@ class WorkoutSerializer(serializers.ModelSerializer):
 
     def validate(self, attrs):
         if self.instance is not None:
-            attrs.pop('from_plan', None)   # where a workout came from is set once, when it's added
+            # Where a workout came from is set once, when it's added. A form still saying it's a plan's copy after a
+            # withdrawal cleaned that copy was opened before it (views/__init__.py:perform_update).
+            self.opened_as_copy = attrs.pop('from_plan', False)
         return apply_structure_summary(attrs)
 
 

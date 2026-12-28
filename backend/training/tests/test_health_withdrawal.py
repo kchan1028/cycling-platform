@@ -153,12 +153,16 @@ class HealthWithdrawalTests(TestCase):
 
     def test_copies_made_before_the_mark_existed_are_found_by_the_apps_wording(self):
         step = lambda text: {'version': 1, 'steps': [{'kind': 'repeat', 'count': 2, 'steps': [{'kind': 'work', 'instruction': text}]}]}
+        ends = {'version': 1, 'steps': [
+            {'kind': 'warmup', 'label': 'Warm-up', 'instruction': 'Build gradually. RPE 2–3/10.', 'target': {'type': 'hr_bpm', 'low': 0, 'high': 128}},
+            {'kind': 'cooldown', 'label': 'Cool-down', 'instruction': 'Spin easy.', 'target': {'type': 'hr_bpm', 'low': 0, 'high': 121}}]}
         rows = [('Tempo 2 × 12 min', 'HR: 147–163 bpm (from your heart-rate zones)', None, True),
                 ('Tempo', 'Power: 76–85% FTP (223–249 W) from your Profile FTP of 293 W', None, True),
                 ('Endurance ride', '', step('Steady; flat or rolling terrain. RPE 3–4/10. HR 121–135 bpm.'), True),
                 ('Climb', '', step('275 W on +4.0% for 0.9 km, about 3 min'), True),
                 ('Race pacing: Hill', 'Hold 270 W', None, False),   # named by the rider: no plan on it
-                ('By heart rate', '', step('Build gradually. RPE 2–3/10.'), True),
+                ('By heart rate', '', ends, True),
+                ('Own warm-up', 'Hold 270 W', step('Build gradually. RPE 2–3/10.'), False),
                 ('Rated', 'RPE 5–6/10, HR 140–150 bpm. Around 250 W (80% FTP)', step('RPE 5–6/10.'), False),
                 ('Mine', 'Hold 270 W, 150 bpm', step('Hold 270 W'), False)]
         for name, notes, structure, _ in rows:
@@ -266,7 +270,15 @@ class HealthWithdrawalTests(TestCase):
         session = self.athlete.workouts.filter(notes__contains='bpm (from your heart-rate zones)').first()
         draft = self.post(f'/api/workouts/{session.pk}/save-to-library/', {}).json()
         day = {'scheduled_date': session.scheduled_date.isoformat()}
+        copy = self.post('/api/workouts/', {**draft, **day}).json()
+        self.assertTrue(copy['from_plan'])
         self.withdraw()
+        def edit_copy(**fields):
+            return self.client.patch(f"/api/workouts/{copy['id']}/", fields, content_type='application/json').json()
+        stale = edit_copy(from_plan=True, notes='Hold 293 watts\nBring a jacket', structure=draft['structure'])
+        self.assertEqual((stale['notes'], stale['from_plan']), ('Bring a jacket', False))
+        self.assertNotIn('hr_bpm', json.dumps(stale['structure']))
+        self.assertEqual(edit_copy(from_plan=False, notes='Meet at 9')['notes'], 'Meet at 9')   # opened afterwards
         for path in ('/api/workouts/', '/api/workout-library/'):
             for marked in (True, False):
                 body = {**draft, **day, 'from_plan': marked, 'notes': draft['notes'] + '\nBring a jacket'}
