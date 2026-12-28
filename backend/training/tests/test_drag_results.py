@@ -129,6 +129,30 @@ class DragTestApiTests(TestCase):
         names = [pair['setup'] for pair in self.client.get(self.url()).json()['pairs']]
         self.assertEqual(names, [None, 'Tops', 'hoods', 'Aero'])
 
+    def test_a_pair_that_matches_two_saved_names_takes_the_one_entered_last(self):
+        def analysed_again(seconds):
+            moved = {key: self.runs[0][key] + seconds for key in ('start_seconds', 'end_seconds')}
+            Activity.objects.filter(pk=self.activity.pk).update(best_efforts={'drag_runs': [{**self.runs[0], **moved}, *self.runs[1:]]})
+            return moved
+
+        def name():
+            return self.client.get(self.url()).json()['pairs'][0]['setup']
+
+        def save(pair, position):
+            response = self.client.put(self.url(), {'setups': [{**pair, 'name': position}]}, content_type='application/json')
+            self.assertEqual(response.status_code, 200)
+
+        save(analysed_again(0), 'Hoods')
+        moved = analysed_again(20)
+        self.assertIsNone(name())
+        save(moved, 'Aero')
+        between = analysed_again(10)   # near enough to both
+        self.assertEqual(name(), 'Aero')
+        save(between, '')              # clears both, so the older name can't come back
+        for seconds in (10, 0, 20):
+            analysed_again(seconds)
+            self.assertIsNone(name())
+
     def test_whatever_is_left_out_keeps_its_saved_value(self):
         self.put(bike_kg=8.2, crr=0.004)
         first = {key: self.runs[0][key] for key in ('start_seconds', 'end_seconds')}

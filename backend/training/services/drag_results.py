@@ -32,14 +32,15 @@ def _same_pair(run, setup):
 
 def with_names(setups, sent):
     """The saved names with the ones sent put in: a blank clears its pair's name, and a pair that wasn't sent keeps its
-    name, since a sensor correction may have left it out of the page the rider saved from."""
+    name, since a sensor correction may have left it out of the page the rider saved from. The latest names go last."""
     kept = [setup for setup in setups if not any(_same_pair(pair, setup) for pair in sent)]
     return kept + [dict(pair) for pair in sent if pair['name']]
 
 
 def _name(run, setups):
-    """The name of the saved pair ridden at the same time as this one."""
-    return next((setup['name'] for setup in setups if _same_pair(run, setup)), None)
+    """The name of the saved pair ridden at the same time as this one. When new analyses moved a pair far enough to be named
+    twice and then back between the two, both match, and the name the rider entered last is the one they meant."""
+    return next((setup['name'] for setup in reversed(setups) if _same_pair(run, setup)), None)
 
 
 def _positions(pairs):
