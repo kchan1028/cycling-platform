@@ -7,6 +7,7 @@ import {isCyclingRide} from '../utils/rideFormat';
 import ChartHeading from './ChartHeading';
 import {weekRidesFinding} from '../utils/chartFindings';
 import './weeklyRideSummary.css';
+import {STRAVA_ENABLED} from '../features';
 
 type Props = {
  activities: Ride[];
@@ -105,7 +106,7 @@ export default function WeeklyRideSummary({activities, status, onRetry}: Props) 
       Review ride <ArrowRight size={16} aria-hidden="true"/>
      </Link>
     </div> : <div className="weekly-rides-latest">
-     <p>Sync Strava or import a FIT recording to see your rides here.</p>
+     <p>{STRAVA_ENABLED ? 'Sync Strava or import' : 'Import'} a FIT recording to see your rides here.</p>
      <Link to="/activities" className="weekly-rides-link">Open Activities <ArrowRight size={16} aria-hidden="true"/></Link>
     </div>}
    </div>}

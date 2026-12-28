@@ -2,6 +2,7 @@ import React, {useEffect, useId, useState} from 'react';
 import {getWeeklyIntensity, type IntensityLevel, type IntensityWeek} from '../api/trends';
 import {TexturePatterns, textureFill as fill, textureSwatch as swatch, type Textured} from './chartTextures';
 import './weeklyIntensity.css';
+import {STRAVA_ENABLED} from '../features';
 
 // Validated for the dark panel (#121823): lightness band, chroma, colour-blind and normal-vision separation, 3:1 contrast.
 // Each level has its own texture as well as its colour (easy solid, moderate striped, hard
@@ -25,7 +26,7 @@ export function intensityFinding(weeks: IntensityWeek[]): {title: string; detail
  const complete = weeks.slice(0, -1);
  const recent = complete.slice(-4), before = complete.slice(-8, -4);
  const ridden = (list: IntensityWeek[]) => list.reduce((sum, week) => sum + total(week.ridden), 0);
- if (!ridden(weeks)) return {title: 'No rides in the last 12 weeks', detail: 'Import rides from Strava or upload FIT files on Activities to see your riding by intensity.'};
+ if (!ridden(weeks)) return {title: 'No rides in the last 12 weeks', detail: `${STRAVA_ENABLED ? 'Import rides from Strava or upload' : 'Upload'} FIT files on Activities to see your riding by intensity.`};
  if (!ridden(recent)) return {title: 'No rides in the last 4 complete weeks', detail: 'Earlier weeks are in the chart below.'};
  const perWeek = ridden(recent) / Math.max(recent.length, 1);
  const sum = (level: IntensityLevel) => recent.reduce((total, week) => total + week.ridden[level], 0);
@@ -138,7 +139,7 @@ export default function WeeklyIntensity({className = '', refresh, week}: {classN
    <li><span className="intensity-legend-planned" aria-hidden="true"/>Planned (paler bar beside each week)</li>
   </ul>
   <IntensityChart weeks={data.weeks} current={current?.week_start ?? ''} currentLabel={currentLabel}/>
-  {unrated && <p className="intensity-detail">Not rated: rides without Strava relative effort, heart rate or power, or with no FTP or heart-rate zones to compare against.</p>}
+  {unrated && <p className="intensity-detail">Not rated: rides without {STRAVA_ENABLED && 'Strava relative effort, '}heart rate or power, or with no FTP or heart-rate zones to compare against.</p>}
   <details className="intensity-table">
    <summary>Show the numbers</summary>
    <table>

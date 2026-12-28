@@ -5,6 +5,7 @@ import {
  addBike, addPart, getBikes, getStravaGear, removeBike, removePart, replacePart, updateBike, updatePartLimits, PART_KINDS,
  type Bike, type BikePart, type NewPart, type PartKind, type StravaGear,
 } from '../api/bikes';
+import {STRAVA_ENABLED} from '../features';
 
 const kindLabel = (kind: PartKind) => PART_KINDS.find(k => k.value === kind)?.label ?? kind;
 const STATUS: Record<BikePart['status'], string> = {ok: 'OK', near: 'Near its limit', over: 'Past its limit', no_limit: 'No limit set', replaced: 'Replaced'};
@@ -182,7 +183,7 @@ export default function BikesPanel() {
  return (
   <section id="bikes" tabIndex={-1} className="profile-panel bikes-panel" aria-labelledby="bikes-heading">
    <h2 id="bikes-heading">Bikes and parts</h2>
-   <p>Rides count for the bike you choose on the ride, else the bike linked to their Strava gear, else your default bike.</p>
+   <p>Rides count for the bike you choose on the ride, else {STRAVA_ENABLED && 'the bike linked to their Strava gear, else '}your default bike.</p>
    {warnings.length > 0 && <ul className="bike-warnings" role="status">{warnings.map(w => <li key={w}>{w}</li>)}</ul>}
    {bikes === null && !loadError && <p>Loading…</p>}
    {/* A failed read isn't urgent (the rest of Profile still works): shown quietly, unlike a failed change. */}

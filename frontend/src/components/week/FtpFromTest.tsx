@@ -2,6 +2,7 @@ import type {TrainingWeekResponse} from '../../types/types';
 import React, {useState} from 'react';
 import {proposePlanFtp, setPlanFtp} from '../../api/trainingWeek';
 import {shortDate} from './weekFormat';
+import {STRAVA_ENABLED} from '../../features';
 
 // After a ridden FTP test: offers the FTP it points to (95% of its
 // 20-minute power) as the rider's This Week FTP. Saving doesn't rebuild the
@@ -20,7 +21,7 @@ export default function FtpFromTest({data, disabled, onBusy, onSaved}: {
  if (proposal && (!test || proposal.watts === test.watts)) {
   return <p className="wk-box" role="status" style={{marginTop: 16}}>
    {proposal.watts === null
-    ? 'You asked your coach to go back to your Strava or profile FTP. It changes once they approve it.'
+    ? `You asked your coach to go back to your ${STRAVA_ENABLED ? 'Strava or profile' : 'profile'} FTP. It changes once they approve it.`
     : `You sent ${proposal.watts} W${proposal.source === 'test' && proposal.date ? ` from your FTP test on ${shortDate(proposal.date)}` : ''} to your coach. It becomes your FTP once they approve it.`}
   </p>;
  }

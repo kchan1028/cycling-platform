@@ -6,6 +6,7 @@ import {getMonthlyRecap, type MonthlyRecap} from '../api/trends';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
 import LoadProblem from '../components/LoadProblem';
 import './monthlyRecap.css';
+import {STRAVA_ENABLED} from '../features';
 
 // The earliest month the recap covers (the API refuses earlier ones).
 const FIRST_MONTH = '2000-01';
@@ -110,7 +111,7 @@ export default function MonthlyRecapPage() {
     <h2 id="recap-bests">{recap.has_earlier_power ? 'New power bests' : 'Power marks'}</h2>
     {recap.unanalyzed_rides > 0 && <p className="recap-pending">{recap.unanalyzed_rides} Strava ride{recap.unanalyzed_rides === 1 ? ' hasn’t' : 's haven’t'} been
      analysed for power yet, so these may change. <Link to="/performance/trends">Open Performance Trends</Link> to analyse {recap.unanalyzed_rides === 1 ? 'it' : 'them'}.</p>}
-    {recap.new_bests.length === 0 ? <p>No new power bests this month. Bests count rides with power from Strava or FIT files.</p> : <>
+    {recap.new_bests.length === 0 ? <p>No new power bests this month. Bests count rides with power from {STRAVA_ENABLED && 'Strava or '}FIT files.</p> : <>
      {!recap.has_earlier_power && <p>Your first month with power: these set the marks to beat.</p>}
      <ul className="recap-bests">{recap.new_bests.map(best => <li key={best.seconds}>
       <strong>{DURATION_LABEL[best.seconds]}: {best.watts} W</strong>
@@ -142,7 +143,7 @@ export default function MonthlyRecapPage() {
     <button type="button" onClick={() => void share()}><Share2 size={16} aria-hidden="true"/> Share recap</button>
     {shared && <p role="status">{shared}</p>}
     <ShareLinkButton month={recap.month}/>
-    <p className="share-link-note">A public recap counts only rides uploaded as FIT files or from Wahoo: Strava’s terms don’t allow showing Strava data to other people.</p>
+    <p className="share-link-note">A public recap counts only rides uploaded as FIT files or from Wahoo{STRAVA_ENABLED && ': Strava’s terms don’t allow showing Strava data to other people'}.</p>
    </section>
   </>}
  </section>;

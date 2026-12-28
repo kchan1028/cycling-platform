@@ -37,6 +37,7 @@ import './rideAnalysis.css';
 import AnalysisLineChart from '../components/AnalysisLineChart';
 import ChartHeading from '../components/ChartHeading';
 import {wPrimeFinding, wPrimePastFinding} from '../utils/chartFindings';
+import {STRAVA_ENABLED} from '../features';
 
 // Asks for a ride's climb scan at most this many times per visit, this far apart after the first.
 const CLIMB_SCAN_TRIES = 3;
@@ -284,7 +285,7 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
        setRideBike(rideId, chosen).then(({bike}) => setRide(previous => previous && {...previous, bike}))
         .catch(error => setBikeError(error.message)).finally(() => setBikeSaving(false));
       }}>
-       <option value="">By Strava gear, else your default bike</option>
+       <option value="">{STRAVA_ENABLED ? 'By Strava gear, else your default bike' : 'Your default bike'}</option>
        {bikes.filter(bike => !bike.retired || bike.id === ride.bike).map(bike => <option key={bike.id} value={bike.id}>{bike.name}</option>)}
       </select></label>
      {bikeError && <span role="alert" className="ride-analysis-error"> {bikeError}</span>}</p>}
@@ -328,7 +329,7 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
        Keep this FIT file with the ride</button> It’s stored privately, so analysis reopens from it without uploading it again.</p>
     ))}
     {keepState.msg && <p role={keepState.ok ? 'status' : 'alert'} className={keepState.ok ? 'ride-saved-recording' : 'ride-analysis-error'}>{keepState.msg}</p>}
-    {coachView ? !fromStrava && <p>Only rides imported from Strava have a timeline you can open. The athlete can load a FIT file on their own ride page.</p> :
+    {coachView ? !fromStrava && <p>{STRAVA_ENABLED ? 'Only rides imported from Strava have a timeline you can open.' : 'You can’t open this ride’s timeline.'} The athlete can load a FIT file on their own ride page.</p> :
     <details className="ride-timeline-fit" open={askedForFit || (!fromStrava && !recording)}>
      <summary>Load route and timeline from a FIT file</summary>
      <form onSubmit={event => {event.preventDefault(); if (file) void loadTimeline(file);}}>

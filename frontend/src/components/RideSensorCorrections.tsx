@@ -3,6 +3,7 @@ import {excludeSensor, getSensorCorrections, restoreSensor, type IntervalSensor,
  type SensorCorrectionStatus} from '../api/rideAnalysis';
 import {elapsedTime, parseElapsedTime} from '../utils/rideFormat';
 import type {TimelineRange} from './RideTimeline';
+import {STRAVA_ENABLED} from '../features';
 
 const LABELS = {power: 'Power', heart_rate: 'Heart rate', cadence: 'Cadence'};
 const UNITS = {power: 'W', heart_rate: 'bpm', cadence: 'rpm'};
@@ -97,7 +98,7 @@ export default function RideSensorCorrections({rideId, data, range, pending, out
      setEnd(elapsedTime(Math.min(elapsed, Math.ceil(range.end))));
     }}>Use visible range</button>}
    </div>
-  </form> : <p>Load a Strava or FIT timeline to add an exclusion.</p>}
+  </form> : <p>Load a {STRAVA_ENABLED && 'Strava or '}FIT timeline to add an exclusion.</p>}
   {averages && <>
    <h4>Corrected sensor averages</h4>
    <dl className="ride-recorded-metrics">
