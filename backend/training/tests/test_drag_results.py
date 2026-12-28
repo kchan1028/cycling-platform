@@ -137,6 +137,18 @@ class DragTestApiTests(TestCase):
             result = self.client.put(self.url(), body, content_type='application/json').json()
             self.assertEqual((result['inputs']['bike_kg'], result['inputs']['crr']), inputs)
             self.assertEqual([pair['setup'] for pair in result['pairs']], [name, 'Aero', 'hoods', 'Aero'])
+        self.put(shown={'bike_kg': 12, 'crr': 0.01}, bike_kg=9.5, crr=0.004)   # a saved ride ignores what the page showed
+        self.assertEqual(self.client.get(self.url()).json()['inputs'], {'rider_kg': 71, 'bike_kg': 9.5, 'crr': 0.004})
+        body = {'shown': {'bike_kg': 12, 'crr': 0.01}, 'setups': []}
+        self.client.put(self.url(), body, content_type='application/json')
+        self.assertEqual(self.client.get(self.url()).json()['inputs'], {'rider_kg': 71, 'bike_kg': 9.5, 'crr': 0.004})
+        # A first save uses what the page showed, even if another ride has been saved since.
+        fresh = self.ride(days=-2)
+        body = {'crr': 0.006, 'shown': {'bike_kg': 7.7, 'crr': 0.005}, 'setups': []}
+        result = self.client.put(self.url(fresh), body, content_type='application/json').json()
+        self.assertEqual((result['inputs']['bike_kg'], result['inputs']['crr']), (7.7, 0.006))
+        self.assertEqual(self.put(shown={'bike_kg': 'NaN', 'crr': 0.005}).status_code, 400)
+        fresh.delete()
         # A first save without them starts from the last bike, as the page shows.
         DragTest.objects.update(crr=0.0045)
         other = self.ride(days=-1)

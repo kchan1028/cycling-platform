@@ -109,6 +109,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
   // Only what changed, so this page can't undo a change saved from another one.
   void act('save', () => saveDragTest(rideId, {
    ...(isChanged('bike') && {bike_kg: Number(draft.bike)}), ...(isChanged('crr') && {crr: Number(draft.crr)}),
+   shown: {bike_kg: inputs.bike_kg, crr: inputs.crr},
    setups: nameable.filter(pair => isChanged(pairKey(pair))).map(pair => ({start_seconds: pair.start_seconds, end_seconds: pair.end_seconds, name: draft[pairKey(pair)].trim()}))}), 'Saved.');
  };
 

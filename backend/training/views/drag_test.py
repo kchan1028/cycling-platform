@@ -21,15 +21,23 @@ class SetupInput(serializers.Serializer):
     name = serializers.CharField(max_length=MAX_NAME, allow_blank=True)
 
 
-class DragTestInput(serializers.Serializer):
-    # The same limits as a race course's pacing inputs. One left out keeps its saved value.
+class BikeInput(serializers.Serializer):
+    # The same limits as a race course's pacing inputs.
     bike_kg = serializers.FloatField(min_value=4, max_value=30, required=False)
     crr = serializers.FloatField(min_value=0.002, max_value=0.015, required=False)
-    setups = SetupInput(many=True)
 
     def validate(self, attrs):
         if not all(isfinite(attrs[key]) for key in ('bike_kg', 'crr') if key in attrs):   # NaN passes the limits above
             raise ValidationError('Send bike_kg and crr as numbers.')
+        return attrs
+
+
+class DragTestInput(BikeInput):
+    shown = BikeInput(required=False)   # what the page showed unedited: used only when nothing is saved for the ride yet
+    setups = SetupInput(many=True)
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
         starts = [setup['start_seconds'] for setup in attrs['setups']]
         if len(starts) != len(set(starts)):
             raise ValidationError('Name each pair once.')
@@ -61,7 +69,8 @@ def ride_drag_test(request, activity_id):
         if any((setup['start_seconds'], setup['end_seconds']) not in runs for setup in fields['setups']):
             raise ValidationError('The ride was analysed again and its passes changed. Reload the page and try again.')
         before = DragTest.objects.filter(activity=locked).first()
-        inputs = {'bike_kg': before.bike_kg, 'crr': before.crr} if before else previous_inputs(locked)
+        inputs = {'bike_kg': before.bike_kg, 'crr': before.crr} if before else {
+            **previous_inputs(locked), **fields.get('shown', {})}
         inputs.update({key: fields[key] for key in inputs if key in fields})
         test, _ = DragTest.objects.update_or_create(
             activity=locked, defaults={**inputs, 'setups': with_names(before.setups if before else [], fields['setups'])})
