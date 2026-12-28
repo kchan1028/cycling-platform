@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from training.models import Activity, Athlete
 from training.services import analysis_rules as rules
+from training.services.drag_results import analysis_id
 from training.services.drag_test import drag_area, drag_runs, run_density
 from training.services.race_pacing import DRIVETRAIN_EFFICIENCY, GRAVITY, air_density
 from training.services.sensor_corrections import CACHE_KEYS
@@ -648,40 +649,46 @@ class SavedWithTheRideTests(DatabaseTestCase):
         run, = saved['drag_runs']
         self.assertAlmostEqual(drag_area(run, MASS, CRR)['cda'], 0.27, delta=0.005)
         self.assertNotIn('_drag_runs', reply)
-        # The timeline names the passes it saved, and the drag test read next has the same ones.
-        pairs = self.client.get(f'/api/activities/{Activity.objects.get().pk}/drag-test/').json()['pairs']
-        self.assertEqual(reply['drag_passes'], [[pair['start_seconds'], pair['end_seconds']] for pair in pairs])
-        self.assertEqual(len(pairs), 1)
+        # The drag test read next is known to come from this analysis.
+        result = self.client.get(f'/api/activities/{Activity.objects.get().pk}/drag-test/').json()
+        self.assertEqual(len(result['pairs']), 1)
+        self.assertEqual(reply['drag_analysis'], result['analysis'])
 
-    def test_the_timeline_names_only_passes_it_saved(self, fetch):
-        _, reply = self.open_ride(fetch, ride(passes=1))
-        self.assertEqual(reply['drag_passes'], [])
+    def test_the_timeline_names_its_analysis_only_when_it_was_saved(self, fetch):
+        _, reply = self.open_ride(fetch, ride(passes=1))   # no passes is an answer too
         activity = Activity.objects.get()
+        self.assertEqual(reply['drag_analysis'], self.client.get(f'/api/activities/{activity.pk}/drag-test/').json()['analysis'])
         Activity.objects.filter(pk=activity.pk).update(best_efforts=None)   # not analysed yet, so nothing is saved
         reply = self.client.post(f'/api/activities/{activity.pk}/timeline/', {'source': 'strava'}).json()
-        self.assertIsNone(reply['drag_passes'])
+        self.assertIsNone(reply['drag_analysis'])
 
     @patch('training.views.save_timeline_records', return_value=False)
-    def test_the_timeline_names_no_passes_when_saving_them_was_refused(self, _, fetch):
+    def test_the_timeline_names_no_analysis_when_saving_it_was_refused(self, _, fetch):
         _, reply = self.open_ride(fetch, ride())
-        self.assertIsNone(reply['drag_passes'])
+        self.assertIsNone(reply['drag_analysis'])
 
-    def test_the_timeline_of_a_corrected_recording_names_its_passes(self, fetch):
+    def test_excluding_power_is_another_analysis_though_the_pair_keeps_its_times(self, fetch):
         _, before = self.open_ride(fetch, ride())
         activity = Activity.objects.get()
-        correction = before['sensor_correction']
+        correction, named = before['sensor_correction'], before['drag_analysis']
+        times = [(run['start_seconds'], run['end_seconds']) for run in activity.best_efforts['drag_runs']]
         for sensor, problem in (('cadence', None), ('power', 'gaps')):   # without power the pair is found, but can't be used
             with self.subTest(sensor):
                 reply = self.client.post(f'/api/activities/{activity.pk}/sensor-corrections/', {
-                    'recording_key': correction['recording_key'], 'recording_token': correction['recording_token'], 'sensor': sensor, 'start': 0, 'end': None,
-                    'revision': correction['revision']}, content_type='application/json')
+                    'recording_key': correction['recording_key'], 'recording_token': correction['recording_token'],
+                    'sensor': sensor, 'start': 0, 'end': None, 'revision': correction['revision']}, content_type='application/json')
                 self.assertLess(reply.status_code, 300, reply.content)
                 after = self.client.post(f'/api/activities/{activity.pk}/timeline/', {'source': 'strava'}).json()
                 correction = after['sensor_correction']
-                self.assertEqual(after['drag_passes'], before['drag_passes'])
-                pairs = self.client.get(f'/api/activities/{activity.pk}/drag-test/').json()['pairs']
-                self.assertEqual([[pair['start_seconds'], pair['end_seconds']] for pair in pairs], before['drag_passes'])
-                self.assertEqual([pair['problem'] for pair in pairs], [problem])
+                result = self.client.get(f'/api/activities/{activity.pk}/drag-test/').json()
+                self.assertEqual(after['drag_analysis'], result['analysis'])
+                self.assertEqual([(pair['start_seconds'], pair['end_seconds']) for pair in result['pairs']], times)
+                self.assertEqual([pair['problem'] for pair in result['pairs']], [problem])
+                self.assertEqual(result['analysis'] == named, sensor == 'cadence')   # cadence says nothing about drag
+
+    def test_an_analysis_keeps_its_name_however_the_database_writes_numbers(self, _):
+        self.assertEqual(analysis_id([{'rise': -0.0, 'ends': (5, 2.0)}]), analysis_id([{'ends': [5.0, 2], 'rise': 0}]))
+        self.assertNotEqual(analysis_id([{'rise': 1}]), analysis_id([{'rise': 1.5}]))
 
     def test_rides_whose_power_says_nothing_about_drag_and_rides_without_pairs_save_none(self, fetch):
         for name, samples, fields in (('indoor', ride(), {'is_indoor': True}), ('virtual', ride(), {'sport_type': 'VirtualRide'}),

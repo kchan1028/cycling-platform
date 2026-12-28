@@ -135,8 +135,8 @@ export type RacePacingReviewData =
     sections: RacePacingReviewSection[]};
 
 export interface RideTimelineData {
- // Start and end of each out-and-back pair this analysis saved for the drag test; null when it wasn't saved.
- drag_passes?: [number, number][] | null;
+ // Matches the drag test's `analysis` when that was worked out from this one; null when this one wasn't saved.
+ drag_analysis?: string | null;
  suggested_intervals?: SuggestedRideInterval[];
  race_pacing_review?: RacePacingReviewData | null;
  distance?: RideDistanceTrace | null;

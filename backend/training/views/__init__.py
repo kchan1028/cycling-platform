@@ -43,6 +43,7 @@ from training.services.coaching.types import RIDE_SPORTS
 from training.services.analysis_queue import enqueue as enqueue_ride_analysis, refresh_after_match
 from training.services.effort_backfill import STREAM_KEYS, ZONES_DENIED, ZONES_REFRESHED
 from training.services.fueling import ride_fueling
+from training.services.drag_results import analysis_id
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
@@ -142,9 +143,9 @@ def timeline_response(ride, data=None, workout_start=None):
         saved = canonical_recording(ride, correction_analysis[0])
     elif data is None or (ride.source_file_sha256 and hashlib.sha256(data).hexdigest() == ride.source_file_sha256):
         saved = save_timeline_records(ride, zone_records, consent_at)
-    # When each saved out-and-back pass pair starts and ends, so the page can tell whether the drag test it then reads is
-    # from this analysis or a later one. None when this analysis wasn't saved, as for another uploaded file.
-    timeline['drag_passes'] = [[run['start_seconds'], run['end_seconds']] for run in zone_records['drag_runs'] or []] if saved else None
+    # The drag test read next carries the same id unless it comes from another analysis. None when this analysis wasn't
+    # saved, as for another uploaded file.
+    timeline['drag_analysis'] = analysis_id(zone_records['drag_runs'] or []) if saved else None
     own_recording = data is None or bool(ride.source_file_sha256 and hashlib.sha256(data).hexdigest() == ride.source_file_sha256)
     if workout is not None and own_recording:
         # The time in target the page shows, kept for the calendars' compliance (only from the ride's own recording).

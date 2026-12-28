@@ -2,6 +2,8 @@
 
 Everything is worked out when it is read, from the passes saved with the ride (services/drag_test.py) and what the rider
 entered, so a corrected weight, tyre or name shows at once."""
+import hashlib
+import json
 from math import sqrt
 
 from training.models.drag_test import DEFAULT_BIKE_KG, DEFAULT_CRR
@@ -22,6 +24,18 @@ def saved_runs(ride):
     if not can_test_drag(ride):
         return []
     return (ride.best_efforts or {}).get('drag_runs') or [] if isinstance(ride.best_efforts, dict) else []
+
+
+def analysis_id(runs):
+    """Names an analysis by everything it found in the passes, so the ride page can tell whether the drag test it reads
+    belongs to the timeline it shows. Numbers are written one way, since a database may give 0.0 back for -0.0."""
+    def plain(value):
+        if isinstance(value, dict):
+            return {key: plain(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [plain(item) for item in value]
+        return float(value) + 0.0 if isinstance(value, (int, float)) and not isinstance(value, bool) else value
+    return hashlib.sha256(json.dumps(plain(runs), sort_keys=True).encode()).hexdigest()[:16]
 
 
 def _same_pair(run, setup):
@@ -93,8 +107,8 @@ def drag_result(ride, test, weight_on=None, confirmed=None):
     `confirmed` are passed when many tests are read, so each isn't looked up again for every test."""
     rider_kg = (weight_on or effort_weight(ride.athlete))(ride.started_at)
     inputs = {'bike_kg': test.bike_kg, 'crr': test.crr} if test else previous_inputs(ride)
-    pairs = []
-    for run in saved_runs(ride):
+    pairs, runs = [], saved_runs(ride)
+    for run in runs:
         answer = {'cda': None, 'wind_ms': None, 'problem': run['problem']}
         if run['problem'] is None and rider_kg:
             answer = drag_area(run, rider_kg + inputs['bike_kg'], inputs['crr'])
@@ -106,6 +120,7 @@ def drag_result(ride, test, weight_on=None, confirmed=None):
         return None if value is None else round(value, places)
     return {
         'saved': test is not None,
+        'analysis': analysis_id(runs),
         'inputs': {'rider_kg': rider_kg, **inputs},
         'pairs': [{**pair, 'cda': rounded(pair['cda'], 3), 'wind_ms': rounded(pair['wind_ms'], 1)} for pair in pairs],
         'positions': [{'name': position['name'], 'pairs': len(position['values']), 'cda': round(position['cda'], 3),

@@ -29,15 +29,13 @@ const unsaved = (edits: Edits, saved: Fields): Edits => Object.fromEntries(Objec
  .filter(([field, {text, from}]) => !same(field, text, from) && !(field in saved && same(field, text, saved[field]))));
 const inside = (text: string, low: number, high: number) => text.trim() !== '' && Number(text) >= low && Number(text) <= high;
 
-type Recording = {drag_passes?: [number, number][] | null};
-// The latest reply for a recording, and the `passes` that belong to it: the ones its analysis saved, or those of the first
-// reply if the timeline doesn't say. A reply with other passes comes from an analysis made elsewhere, such as in another tab, and its times don't
-// fit the recording shown here.
-type Loaded = {result: DragResult; recording: Recording; passes: string};
-const passesOf = (result: DragResult) => result.pairs.map(pairKey).join();
+type Recording = {drag_analysis?: string | null};
+// The latest reply for a recording, and the `analysis` that recording belongs to (the first reply's, if the timeline doesn't say).
+// A reply from another one, made in another tab for example, may have other passes or judge them differently, so it doesn't fit
+// the recording shown here.
+type Loaded = {result: DragResult; recording: Recording; analysis?: string};
 const receive = (reply: DragResult, recording: Recording) => (current: Loaded | null): Loaded => ({
- result: reply, recording, passes: recording.drag_passes?.map(([start, end]) => `${start}-${end}`).join()
-  ?? (current?.recording === recording ? current.passes : passesOf(reply))});
+ result: reply, recording, analysis: recording.drag_analysis ?? (current?.recording === recording ? current.analysis : reply.analysis)});
 
 // Out-and-back passes found on the rider's own ride: they name the position used on each pair, and see the drag area.
 // `recording` changes each time the ride is analysed, which is when its passes are found. Until the
@@ -76,14 +74,14 @@ export default function RideDragTest({rideId, recording, outdated, onFocus, onRe
   <button type="button" className="outline" onClick={() => setAttempt(value => value + 1)}>Try again</button>
  </section>;
  // This analysis wasn't saved, because another file is open or because saving it was refused, so the passes aren't its own.
- if (recording.drag_passes === null) return result && (result.saved || result.pairs.some(pair => pair.problem === null))
+ if (recording.drag_analysis === null) return result && (result.saved || result.pairs.some(pair => pair.problem === null))
   ? <section className="ride-analysis-panel" aria-label="Drag test">
    <p role="note">This ride’s drag test comes from another analysis, so it can’t be shown with this one. Refresh the analysis, or if you
     opened another file, go back to the ride’s own recording.</p>
    <button type="button" className="outline" onClick={onRefresh}>Refresh analysis</button>
   </section> : null;
- if (result && loaded && passesOf(result) !== loaded.passes) return <section className="ride-analysis-panel" aria-label="Drag test">
-  <p role="alert">{status} This ride was analysed again somewhere else, and its out-and-back passes changed. Refresh the analysis to see them.</p>
+ if (result && loaded && result.analysis !== loaded.analysis) return <section className="ride-analysis-panel" aria-label="Drag test">
+  <p role="alert">{status} This ride was analysed again somewhere else, so its drag test may have changed. Refresh the analysis to see it.</p>
   <button type="button" className="outline" onClick={onRefresh}>Refresh analysis</button>
  </section>;
  if (!result || (!result.pairs.length && !result.saved)) return null;

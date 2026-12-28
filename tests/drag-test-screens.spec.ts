@@ -29,8 +29,9 @@ const rule = {min_pass_metres: 800, min_speed_kmh: 25, max_wind_ms: 4, min_pairs
 type Pair = {start_seconds: number; end_seconds: number; setup: string | null; cda: number | null; wind_ms: number | null; problem: string | null};
 const pair = (index: number, cda: number | null, problem: string | null = null): Pair => ({
  start_seconds: index * 600 + 20, end_seconds: index * 600 + 580, setup: null, cda, wind_ms: cda === null ? null : 1.5, problem});
-const result = (changes: object = {}) => ({
- saved: false, inputs: {rider_kg: 71, bike_kg: 9, crr: 0.005} as {rider_kg: number | null; bike_kg: number; crr: number},
+const analysisOf = (pairs: Pair[]) => pairs.map(item => `${item.start_seconds}-${item.end_seconds}`).join();
+const result = (changes: {pairs?: Pair[]; [field: string]: unknown} = {}) => ({
+ saved: false, analysis: analysisOf(changes.pairs ?? [0, 1, 2, 3].map(index => pair(index, null))), inputs: {rider_kg: 71, bike_kg: 9, crr: 0.005} as {rider_kg: number | null; bike_kg: number; crr: number},
  pairs: [pair(0, 0.331), pair(1, 0.301), pair(2, 0.333), pair(3, null, 'uneven')], positions: [], comparisons: [],
  rule_confirmed: false, rule, ...changes});
 const positions = [{name: 'Aero bars', pairs: 2, cda: 0.301, low: 0.3, high: 0.302}, {name: 'Hoods', pairs: 2, cda: 0.332, low: 0.331, high: 0.333}];
@@ -380,7 +381,7 @@ test('passes from a later analysis are not shown on the first load either', asyn
  await stub(page, () => ({json: result({pairs: [pair(4, 0.305)]})}));   // another tab analysed the ride after this timeline
  await page.route('http://localhost:8000/api/activities/31/timeline/', async route => {
   analyses += 1;
-  await route.fulfill({json: {...timeline, drag_passes: analyses === 1 ? [[20, 580]] : [[2420, 2980]]}});
+  await route.fulfill({json: {...timeline, drag_analysis: analyses === 1 ? '20-580' : '2420-2980'}});
  });
  await page.goto(baseURL + '/activities/31');
  const card = page.getByRole('region', {name: 'Drag test'});
@@ -392,12 +393,26 @@ test('passes from a later analysis are not shown on the first load either', asyn
  expect(analyses).toBe(2);
 });
 
+test('a pair another analysis judged differently is not shown, though its times are the same', async ({page}) => {
+ let corrected = false;
+ await stub(page, method => {
+  if (method === 'PUT') corrected = true;   // power was excluded in another tab before this save
+  return {json: corrected ? result({saved: true, analysis: 'without power', pairs: [pair(0, null, 'gaps')]}) : result({pairs: [pair(0, 0.331)]})};
+ });
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ await card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'}).fill('8.5');
+ await card.getByRole('button', {name: 'Save'}).click();
+ await expect(card.getByRole('alert')).toContainText('Saved. This ride was analysed again somewhere else');
+ await expect(card.getByText('Part of the recording is missing.')).toHaveCount(0);
+});
+
 test('another recording of the ride does not show passes from its own one, and going back does', async ({page}) => {
  const hoods = result({saved: true, pairs: [{...pair(0, 0.331), setup: 'Hoods'}]});
  await stub(page, () => ({json: hoods}));
  await page.route('http://localhost:8000/api/activities/31/timeline/', async route => {
   const uploaded = (route.request().postData() ?? '').includes('ride.fit');
-  await route.fulfill({json: {...timeline, drag_passes: uploaded ? null : [[20, 580]]}});
+  await route.fulfill({json: {...timeline, drag_analysis: uploaded ? null : '20-580'}});
  });
  await page.goto(baseURL + '/activities/31');
  const card = page.getByRole('region', {name: 'Drag test'});
@@ -417,7 +432,7 @@ test('an analysis that could not be saved can be refreshed to show the drag test
  await stub(page, () => ({json: result({saved: true, pairs: [{...pair(0, 0.331), setup: 'Hoods'}]})}));
  await page.route('http://localhost:8000/api/activities/31/timeline/', async route => {
   analyses += 1;
-  await route.fulfill({json: {...timeline, drag_passes: analyses === 1 ? null : [[20, 580]]}});
+  await route.fulfill({json: {...timeline, drag_analysis: analyses === 1 ? null : '20-580'}});
  });
  await page.goto(baseURL + '/activities/31');
  const card = page.getByRole('region', {name: 'Drag test'});
@@ -430,7 +445,7 @@ test('an analysis that could not be saved can be refreshed to show the drag test
 test('another recording says nothing about drag on a ride that has no test', async ({page}) => {
  let reads = 0;
  await stub(page, () => { reads += 1; return {json: result({pairs: [pair(0, null, 'slow')]})}; });
- await page.route('http://localhost:8000/api/activities/31/timeline/', route => route.fulfill({json: {...timeline, drag_passes: null}}));
+ await page.route('http://localhost:8000/api/activities/31/timeline/', route => route.fulfill({json: {...timeline, drag_analysis: null}}));
  const reply = page.waitForResponse('**/activities/31/drag-test/');
  await page.goto(baseURL + '/activities/31');
  await (await reply).finished();

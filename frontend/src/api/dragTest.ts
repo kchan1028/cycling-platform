@@ -11,7 +11,7 @@ export interface DragPosition {name: string; pairs: number; cda: number; low: nu
 export interface DragComparison {lower: string; higher: string; cda: number; pct: number; status: 'lower' | 'unclear' | 'too_few'}
 export interface DragInputs {rider_kg: number | null; bike_kg: number; crr: number}
 export interface DragResult {
- saved: boolean; inputs: DragInputs; pairs: DragPair[]; positions: DragPosition[]; comparisons: DragComparison[];
+ saved: boolean; analysis?: string; inputs: DragInputs; pairs: DragPair[]; positions: DragPosition[]; comparisons: DragComparison[];
  rule_confirmed: boolean;
  rule: {min_pass_metres: number; min_speed_kmh: number; max_wind_ms: number; min_pairs: number; change_pct: number};
 }
