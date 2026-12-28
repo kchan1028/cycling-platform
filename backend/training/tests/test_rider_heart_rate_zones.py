@@ -171,6 +171,26 @@ class RiderHeartRateZonesTests(TestCase):
             ride.refresh_from_db()
             self.assertEqual(ride.best_efforts, {'kept': 1})
 
+    def test_an_import_without_heart_rate_zones_keeps_stravas_saved_ones(self):
+        saved = {'hr_zones': STRAVA, 'hr_zone_source': 'custom'}
+        for threshold in (None, 165):   # Strava's zones in use, then held behind the rider's
+            for export in ({}, {'zones': {'ftp': 250}}):
+                with self.subTest(threshold=threshold, export=export):
+                    self.save(threshold_hr=None)
+                    import_strava(self.athlete, {'zones': saved})
+                    self.save(threshold_hr=threshold)
+                    import_strava(self.athlete, export)
+                    self.save(threshold_hr=None)
+                    self.athlete.refresh_from_db()
+                    self.assertEqual({key: self.athlete.training_zones[key] for key in saved}, saved)
+        for cleared in (None, []):
+            import_strava(self.athlete, {'zones': saved})
+            self.save(threshold_hr=165)
+            import_strava(self.athlete, {'zones': {'hr_zones': cleared}})
+            self.save(threshold_hr=None)
+            self.athlete.refresh_from_db()
+            self.assertFalse(self.athlete.training_zones['hr_zones'])
+
     def test_an_import_cannot_mark_zones_as_the_riders(self):
         for _ in range(2):   # a second import reads what the first one saved
             import_strava(self.athlete, {'zones': {'hr_zones': STRAVA, 'hr_zone_source': 'rider', 'threshold_hr': 165}})

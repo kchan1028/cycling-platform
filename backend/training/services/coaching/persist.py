@@ -736,12 +736,14 @@ def import_strava(athlete, payload):
         raise ImportRefused('The rider has not consented to training and heart-rate data, or changed that consent '
                             'during the import. Nothing was imported.')
     zones = payload.get('zones') or {}
-    zone_source = zones.get('hr_zone_source', '')
+    # An export without hr_zones says nothing about them, so Strava's saved ones stay; null or [] clears them.
+    from_strava = zones if 'hr_zones' in zones else with_threshold(athlete.training_zones, None) or {}
+    zone_source = from_strava.get('hr_zone_source', '')
     strava_zones = {
         'source': 'strava', 'fetched_on': payload.get('pulled_at'), 'ftp': zones.get('ftp'),
         'ftp_is_estimated': zones.get('ftp_is_estimated'), 'ftp_unchanged_since': zones.get('ftp_unchanged_since'),
         # Only Profile marks zones as the rider's own.
-        'hr_zone_source': '' if zone_source == RIDER else zone_source, 'hr_zones': zones.get('hr_zones'),
+        'hr_zone_source': '' if zone_source == RIDER else zone_source, 'hr_zones': from_strava.get('hr_zones'),
     }
     fields = ['training_zones']
     profile = payload.get('athlete') or {}
