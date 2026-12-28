@@ -64,9 +64,9 @@ def forget_performance(athlete):
         setattr(athlete, field, Athlete._meta.get_field(field).default)
     for field in ('plan_ftp', 'ftp_proposal', 'tested_power_model', 'power_model_proposal'):
         setattr(athlete, field, None)
-    athlete.figures_removed = True   # what is saved from now on names its consent (check_consent)
+    athlete.figure_deletions += 1   # what is saved from now on names its consent (check_consent)
     athlete.save(update_fields=['ftp', 'weight_kg', 'performance_data_confirmed', 'plan_ftp', 'ftp_proposal',
-                                'tested_power_model', 'power_model_proposal', 'figures_removed'])
+                                'tested_power_model', 'power_model_proposal', 'figure_deletions'])
     athlete.settings_history.all().delete()   # after the save, which records what it changed
     athlete.past_goals.update(last_value=None)
     athlete.workouts.update(interval_result=None, race_pacing_snapshot=None)
@@ -247,7 +247,7 @@ def check_consent(athlete, request_data):
     deleted one back, also once consent is given again. `athlete` is locked. A rider who never withdrew needs no
     stamp, but one that is sent has to match."""
     stamp = request_data.get('consent_stamp')
-    if (stamp is not None or athlete.figures_removed) and stamp != consent_stamp(athlete):
+    if (stamp is not None or athlete.figure_deletions) and stamp != consent_stamp(athlete):
         raise StalePage
 
 
@@ -263,10 +263,10 @@ def on_create(athlete, data, request_data):
     notes, structure = data.get('notes') or '', data.get('structure')
     stamp, written = request_data.get('consent_stamp'), _holds_figures(notes, structure)
     holds = written or _summary_beside_its_target(notes, structure)
-    # Figures sent without the mark may be typed, but not when they come with the stamp of an earlier consent, nor in
-    # the app's own words with no stamp once a withdrawal deleted them (an older page sends neither).
-    copied = data.get('from_plan') or (holds and stamp is not None) or (
-        written and athlete.figures_removed and athlete.has_health_consent)
+    # Without the mark, what is sent may be typed, but not when it comes with the stamp of an earlier consent, however
+    # it reads now, nor in the app's own words with no stamp once a withdrawal deleted them (an older page sends neither).
+    copied = data.get('from_plan') or stamp is not None or (
+        written and athlete.figure_deletions and athlete.has_health_consent)
     if copied and (not athlete.has_health_consent or stamp != consent_stamp(athlete)):
         raise StaleCopy
     if holds and not athlete.has_health_consent:
@@ -293,7 +293,7 @@ def on_edit(athlete, workout, data, request_data):
     # Together, since each may be sent on its own.
     notes, structure = data.get('notes', workout.notes) or '', data.get('structure', workout.structure)
     changed = any(field in data and data[field] != getattr(workout, field) for field in ('notes', 'structure'))
-    if changed and (version is not None or athlete.figures_removed) and version != content_version(workout, athlete):
+    if changed and (version is not None or athlete.figure_deletions) and version != content_version(workout, athlete):
         raise StaleEdit
     written = changed and (_holds_figures(notes, structure) or bool(written_by_plan(workout) and SUMMARY_FIGURE.search(notes)))
     # It would put deleted figures back.
@@ -304,8 +304,10 @@ def on_edit(athlete, workout, data, request_data):
 
 def content_version(workout, athlete):
     """Identifies a workout's notes and steps as they are now, and the consent they are read under: a withdrawal can
-    leave them unchanged, and a form opened before it is out of date all the same."""
-    return hashlib.sha256(json.dumps([workout.notes, workout.structure, consent_stamp(athlete)], sort_keys=True).encode()).hexdigest()[:16]
+    leave them unchanged, and a form opened before it is out of date all the same. The stamp alone would repeat, being
+    null whenever consent is off."""
+    read = [workout.notes, workout.structure, consent_stamp(athlete), athlete.figure_deletions]
+    return hashlib.sha256(json.dumps(read, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def _holds_figures(notes, structure):

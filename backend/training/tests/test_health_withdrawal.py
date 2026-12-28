@@ -417,7 +417,8 @@ class HealthWithdrawalTests(TestCase):
                 self.assertEqual(late.status_code, 409)
         unstamped = {key: value for key, value in draft.items() if key not in ('from_plan', 'consent_stamp')}
         for path in ('/api/workouts/', '/api/workout-library/'):   # nor a copy from before it, whatever it says it is
-            for copied in ({**draft, 'from_plan': True}, {**draft, 'from_plan': False}, unstamped):
+            reworded = {**draft, 'from_plan': False, 'notes': 'Hold 293 watts', 'structure': None}
+            for copied in ({**draft, 'from_plan': True}, {**draft, 'from_plan': False}, unstamped, reworded):
                 self.assertEqual(self.post(path, {**copied, **day}).status_code, 409)
         self.assertEqual(self.post('/api/workouts/', typed).status_code, 201)   # typing needs no stamp
 
@@ -448,6 +449,14 @@ class HealthWithdrawalTests(TestCase):
         self.assertEqual(edit(own['content_version']), 409)
         self.assertEqual(self.client.get(path).json()['notes'], 'Meet at 9')
         self.assertEqual(edit(self.client.get(path).json()['content_version']), 200)
+        # Consent off, on and off again: the workout reads the same, the version doesn't repeat.
+        self.withdraw()
+        while_off = self.client.get(path).json()
+        self.post('/api/account/health-consent/', {'consent': True})
+        self.withdraw()
+        self.assertEqual(self.client.get(path).json()['notes'], while_off['notes'])
+        late = self.client.patch(path, {'notes': 'Hold 291 watts', 'content_version': while_off['content_version']}, content_type='application/json')
+        self.assertEqual(late.status_code, 409)
 
     def test_a_riders_own_summary_beside_the_same_target_is_kept(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': 'Hold 150', 'cadence': None, 'ramp': False,

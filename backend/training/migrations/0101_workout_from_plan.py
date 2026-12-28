@@ -57,7 +57,7 @@ class Migration(migrations.Migration):
     dependencies = [('training', '0100_strava_purged_at')]
 
     operations = [
-        migrations.AddField('athlete', 'figures_removed', models.BooleanField(default=False)),
+        migrations.AddField('athlete', 'figure_deletions', models.PositiveIntegerField(default=0)),
         migrations.AddField('workout', 'from_plan', models.BooleanField(default=False)),
         migrations.AddField('workout', 'figures_removed', models.BooleanField(default=False)),
         migrations.AddField('savedworkout', 'from_plan', models.BooleanField(default=False)),
