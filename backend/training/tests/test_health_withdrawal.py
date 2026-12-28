@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
 
-from training.models import Activity, Athlete, PastGoal, Workout
+from training.models import Activity, Athlete, PastGoal, WeeklySummary, Workout
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import _instruction
@@ -56,6 +56,13 @@ class HealthWithdrawalTests(TestCase):
         self.assertFalse(self.athlete.settings_history.exists())
         past = self.athlete.past_goals.get()                        # the goal the rider chose stays
         self.assertEqual((past.target, past.last_value), (310, None))
+
+    def test_only_the_riders_own_weekly_summaries_go(self):
+        other = Athlete.objects.create(name='Other', health_data_consent_at=timezone.now())
+        for athlete in (self.athlete, other):
+            WeeklySummary.objects.create(athlete=athlete, week_start=self.start, content={'ridden_minutes': 412})
+        self.withdraw()
+        self.assertEqual(list(WeeklySummary.objects.values_list('athlete', flat=True)), [other.pk])
 
     def test_plans_and_workouts_stay_without_the_riders_figures(self):
         old_start = self.start - timedelta(days=14)

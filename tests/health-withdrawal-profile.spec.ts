@@ -99,7 +99,7 @@ for (const ftp of [262, 250]) {
 
   await page.getByRole('button', {name: 'Withdraw consent'}).click();
   await expect(ftpField).toBeDisabled();
-  expect(warning).toContain('permanently deletes your rides, FTP, weight, heart-rate zones, readiness history and check-ins');
+  expect(warning).toContain('permanently deletes your rides, FTP, weight, heart-rate zones, readiness history, weekly summaries and check-ins');
   await expect(ftpField).toHaveValue('');
   await expect(weight).toBeDisabled();
   await expect(weight).toHaveValue('');

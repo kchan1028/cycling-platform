@@ -9,7 +9,7 @@
 | FIT files waiting in a zip import | Read, consent withdrawn or account deletion | `services/fit_archive.py`; `account/health-consent/` |
 | Share links (with the route, if the rider included it) | The rider removes it, the ride is deleted, consent is withdrawn or the account is deleted | `ShareLink`; `account/health-consent/` |
 | Coaching messages and team announcements | Either side ends the coaching link (announcements: the coach's account is deleted), or either account is deleted | Database cascade from the coach-athlete link |
-| Weekly summaries | Eight weeks, or account deletion | `send_weekly_summaries --execute` |
+| Weekly summaries | Eight weeks, consent withdrawn or account deletion | `send_weekly_summaries --execute`; `account/health-consent/` |
 | Browser alert subscriptions (address and secret key encrypted; the public key isn't secret) | The rider turns alerts off, the browser's push service reports it expired, or account deletion | `MessagePushSubscription`; `send_message_push` |
 | Figures worked out from rides: zones and ride figures in weekly plans, the power test model, planned vs actual interval results | Consent withdrawal or account deletion; disconnecting Strava leaves them | `services/health_withdrawal.py` (called by `account/health-consent/`), which clears `TrainingWeek.analysis`, `Athlete.tested_power_model` and `Workout.interval_result`; targets a rider or coach typed into a workout stay |
 | Garmin or Wahoo workouts waiting to be removed there (the account's ID and the workout's) | Removed there, or account deletion; disconnecting leaves them, for a reconnect to the same account | `PendingGarminDeletion`, `PendingWahooDeletion` |

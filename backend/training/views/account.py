@@ -82,7 +82,7 @@ def delete_account(request):
 @api_view(['POST'])
 def health_consent(request):
     """{"consent": true} records explicit consent; false withdraws it, which
-    disconnects Strava and deletes activities, the readiness history, daily check-ins, FTP and weight with their
+    disconnects Strava and deletes activities, the readiness history, daily check-ins, weekly summaries, FTP and weight with their
     history, and the figures saved plans and workouts took from them."""
     athlete = current_athlete(request)
     if request.data.get('consent') is True:
@@ -102,6 +102,7 @@ def health_consent(request):
             athlete.activities.all().delete()
             athlete.daily_states.all().delete()
             athlete.check_ins.all().delete()
+            athlete.weekly_summaries.all().delete()
             coach_follow_up.forget_health_reviews(athlete)
             health_withdrawal.forget_performance(athlete)
             athlete.heart_rate_zone_history.all().delete()   # last: saving the athlete records its zones
