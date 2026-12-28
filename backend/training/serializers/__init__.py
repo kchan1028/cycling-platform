@@ -222,6 +222,8 @@ class WorkoutSerializer(serializers.ModelSerializer):
         return clean_structure(value)
 
     def validate(self, attrs):
+        if self.instance is not None:
+            attrs.pop('from_plan', None)   # where a workout came from is set once, when it's added
         return apply_structure_summary(attrs)
 
 

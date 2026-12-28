@@ -8,7 +8,7 @@ from training.serializers import apply_structure_summary, clean_structure
 class SavedWorkoutSerializer(serializers.ModelSerializer):
     class Meta:
         model = SavedWorkout
-        fields = ['id', 'name', 'workout_type', 'duration_minutes', 'target_intensity', 'notes', 'structure']
+        fields = ['id', 'name', 'workout_type', 'duration_minutes', 'target_intensity', 'notes', 'structure', 'from_plan']
 
     def validate_structure(self, value):
         return clean_structure(value)

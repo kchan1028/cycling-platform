@@ -43,6 +43,7 @@ from training.services.coaching.types import RIDE_SPORTS
 from training.services.analysis_queue import enqueue as enqueue_ride_analysis, refresh_after_match
 from training.services.effort_backfill import STREAM_KEYS, ZONES_DENIED, ZONES_REFRESHED
 from training.services.fueling import ride_fueling
+from training.services.workout_block import written_by_plan
 from training.services.drag_results import analysis_id
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
@@ -593,7 +594,7 @@ class WorkoutViewSet(OwnedViewSet):
             'notes': workout.notes,
             'structure': structure_of(normalized),
         })
-        saved = SavedWorkout.objects.create(athlete=workout.athlete, **fields)
+        saved = SavedWorkout.objects.create(athlete=workout.athlete, from_plan=written_by_plan(workout), **fields)
         return Response(SavedWorkoutSerializer(saved).data, status=201)
 
     def perform_create(self, serializer):

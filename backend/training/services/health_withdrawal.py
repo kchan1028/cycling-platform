@@ -29,9 +29,6 @@ PACING_SENTENCE = re.compile(r'Pacing plan for .*?: about \d+ min at \d+ W avera
 PACING_STEP = re.compile(r'\d+ W on ([+-][\d.]+% for [\d.]+ km), about \d+ min')
 # Any figure left in a step the rider since edited.
 STEP_FIGURE = re.compile(r'(?:<\s*|\d+\s*[–-]\s*)?\d+\s*(?:W|watts?|bpm)\b', re.IGNORECASE)
-# Words that show a copy came from a plan, as a library entry or a pacing copy keeps no link to it.
-PLAN_STEP = re.compile('|'.join(rf'\bRPE {re.escape(rpe)}\.' for rpe in lib.RPE.values()))
-PLAN_NOTE = re.compile(r'^(?=.*\d).*from your (?:heart-rate zones|(?:Profile |This Week |Strava )?FTP\b)', re.MULTILINE)
 CLEANED = 'figures_removed'   # in a pacing workout's plan, so a later withdrawal doesn't take its notes for edited ones
 
 
@@ -53,10 +50,9 @@ def forget_performance(athlete):
     for week in athlete.training_weeks.all():
         _forget_week(athlete, week)
     _forget_sessions(athlete, notes)
-    for saved in athlete.saved_workouts.all():
-        if _from_a_plan(saved.notes, saved.structure):
-            saved.notes, saved.structure = _copy_without_figures(saved.notes, saved.structure)
-            saved.save(update_fields=['notes', 'structure'])
+    for saved in athlete.saved_workouts.filter(from_plan=True):
+        _clean_copy(saved)
+        saved.save(update_fields=['notes', 'structure', 'from_plan'])
 
 
 def _forget_week(athlete, week):
@@ -87,8 +83,8 @@ def _forget_sessions(athlete, notes):
         elif plan.get('race_pacing_event'):
             workout.notes, workout.structure = notes[workout.pk], _without_own_numbers(workout.structure)
             plan[CLEANED] = True
-        elif _from_a_plan(workout.notes, workout.structure):
-            workout.notes, workout.structure = _copy_without_figures(workout.notes, workout.structure)
+        elif workout.from_plan:
+            _clean_copy(workout)
         else:
             continue
         if workout.plan is not None:
@@ -99,31 +95,19 @@ def _forget_sessions(athlete, notes):
         if workout.wahoo_sent_snapshot is not None:
             # The copy as sent held the same figures. An empty one still marks an upcoming copy as out of date.
             workout.wahoo_sent_snapshot = {} if upcoming else None
-        workout.save(update_fields=['structure', 'notes', 'plan', 'assigned_snapshot', 'wahoo_sent_snapshot'])
+        workout.save(update_fields=['structure', 'notes', 'plan', 'from_plan', 'assigned_snapshot', 'wahoo_sent_snapshot'])
         if upcoming and before != (workout.structure, workout.notes):
             garmin.mark_needs_sync(workout.pk)
             changed.append(workout)
     transaction.on_commit(lambda: [garmin.sync_change(workout) for workout in changed])
 
 
-def _from_a_plan(notes, structure):
-    """Whether a workout without a plan's own details was copied from one, and still holds the rider's numbers."""
-    text = '\n'.join(_instructions((structure or {}).get('steps') or []))
-    written = PLAN_STEP.search(text) or PACING_STEP.search(text)
-    return bool((written and _without_own_numbers(structure) != structure)
-                or PLAN_NOTE.search(notes or '') or PACING_SENTENCE.search(notes or ''))
-
-
-def _instructions(steps):
-    for step in steps:
-        yield step.get('instruction') or ''
-        yield from _instructions(step.get('steps') or [])
-
-
-def _copy_without_figures(notes, structure):
-    # What the plan first wrote isn't kept with a copy, so its notes are treated as edited.
-    cleaned, found = PACING_SENTENCE.subn('', notes or '')
-    return (cleaned if found else _lines_without_numbers(cleaned)).strip(), _without_own_numbers(structure)
+def _clean_copy(copy):
+    """A calendar or library copy without a plan's own details. What the plan first wrote isn't kept with it, so its
+    notes count as edited. It then holds none of the rider's numbers, so a later withdrawal leaves it alone."""
+    copy.notes = _lines_without_numbers(copy.notes or '')
+    copy.structure = _without_own_numbers(copy.structure)
+    copy.from_plan = False
 
 
 def _notes_without_figures(notes, plan):

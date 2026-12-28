@@ -32,6 +32,7 @@ import {createEvent, deleteEvent, getEvents, joinEvent, leaveEvent, updateEvent,
 import './workoutLibrary.css';
 
 export interface NewWorkoutDraft {
+ from_plan?: boolean;
  name: string;
  scheduled_date: string;
  workout_type: string;
@@ -405,6 +406,7 @@ export default function CalendarPage({
    target_intensity: saved.target_intensity,
    notes: saved.notes,
    structure: saved.structure,
+   from_plan: saved.from_plan,   // kept with the copy, so withdrawing consent clears its figures too
   }));
   setDraftFeedback(null);
   setShowLibrary(false);
@@ -659,6 +661,7 @@ export default function CalendarPage({
            target_intensity: tmpl.target_intensity,
            notes: tmpl.notes,
            structure: tmpl.structure || prev.structure || defaultStructure(),
+           from_plan: tmpl.structure ? false : prev.from_plan,
           }));
          }
         }}

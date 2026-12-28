@@ -499,6 +499,8 @@ class Workout(models.Model):
     plan=models.JSONField(null=True,blank=True)
     # Private course geometry and targets saved for comparison with the completed ride.
     race_pacing_snapshot = models.JSONField(null=True, blank=True)
+    # Copied from a session or pacing plan the app wrote, so its targets and notes may hold the rider's own numbers.
+    from_plan = models.BooleanField(default=False)
     # Ids of the copy last sent to Garmin Connect, so a resend replaces it.
     garmin_workout_id=models.CharField(max_length=64,blank=True,default='')
     garmin_schedule_id=models.CharField(max_length=64,blank=True,default='')
@@ -528,6 +530,7 @@ class SavedWorkout(models.Model):
     target_intensity = models.FloatField(default=.65)
     notes = models.TextField(blank=True)
     structure = models.JSONField(null=True, blank=True)
+    from_plan = models.BooleanField(default=False)   # as on Workout
 
     class Meta:
         ordering = ['name', 'id']
