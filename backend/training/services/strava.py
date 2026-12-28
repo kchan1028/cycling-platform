@@ -543,9 +543,10 @@ def _rides_with_strava_zones(athlete):
     for ride_id, started_at, efforts in athlete.activities.filter(best_efforts__has_key='heart_rate_zones').values_list(
             'pk', 'started_at', 'best_efforts'):
         in_force = next((row for row in reversed(history) if row.effective_at is None or row.effective_at <= started_at), None)
-        if in_force and in_force.rider_entered:
+        record = efforts['heart_rate_zones']
+        if in_force and in_force.rider_entered and isinstance(record, dict):   # any other shape goes
             zones = [[zone['min'], zone['max']] for zone in parse_heart_rate_zones(in_force.zones)]
-            if zones and (efforts['heart_rate_zones'] or {}).get('bounds') == zones:
+            if zones and record.get('bounds') == zones:
                 continue
         found.append((ride_id, efforts))
     return found

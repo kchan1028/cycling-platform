@@ -160,6 +160,17 @@ class RiderHeartRateZonesTests(TestCase):
         self.assertNotIn('heart_rate_zones', stravas.best_efforts)
         self.assertIn('heart_rate_zones', riders.best_efforts)
 
+    def test_an_unreadable_zone_record_is_dropped_and_never_blocks_a_disconnect(self):
+        self.save(threshold_hr=165)
+        rides = [self.ride(None, days_ago=0) for _ in range(4)]
+        for ride, record in zip(rides, (['x'], 'x', None, {})):
+            Activity.objects.filter(pk=ride.pk).update(best_efforts={'heart_rate_zones': record, 'kept': 1})
+        self.athlete.refresh_from_db()
+        purge_strava_data(self.athlete)
+        for ride in rides:
+            ride.refresh_from_db()
+            self.assertEqual(ride.best_efforts, {'kept': 1})
+
     def test_an_import_cannot_mark_zones_as_the_riders(self):
         for _ in range(2):   # a second import reads what the first one saved
             import_strava(self.athlete, {'zones': {'hr_zones': STRAVA, 'hr_zone_source': 'rider', 'threshold_hr': 165}})
