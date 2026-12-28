@@ -541,6 +541,27 @@ class HealthWithdrawalTests(TestCase):
             self.assertEqual((session.name, session.figures_removed), (name, True))
             self.post('/api/account/health-consent/', {'consent': True})
 
+    def test_an_edited_duration_type_and_intensity_stay(self):
+        generate(self.athlete, self.start + timedelta(days=7))
+        session = self.athlete.workouts.filter(notes__contains='bpm (from your heart-rate zones)').first()
+        edited = {'workout_type': 'Group ride', 'duration_minutes': 77, 'target_intensity': .61}
+        Workout.objects.filter(pk=session.pk).update(**edited)
+        self.withdraw()
+        session.refresh_from_db()
+        self.assertEqual({field: getattr(session, field) for field in edited}, edited)
+        self.assertNotIn('hr_bpm', json.dumps(session.structure))
+
+    def test_an_old_repeats_own_figures_go_with_those_of_its_steps(self):
+        heart_rate = {'type': 'hr_bpm', 'low': 147, 'high': 163}
+        steps = {'version': 1, 'steps': [{'kind': 'repeat', 'count': 3, 'instruction': 'Hold 293 W', 'target': heart_rate, 'steps': [
+            {'kind': 'work', 'label': 'Tempo 155 bpm', 'instruction': 'Smooth', 'target': {'type': 'none'}}, {'kind': 'recovery', 'label': 'Easy 5', 'target': heart_rate}]}]}
+        copy = Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Copy', structure=steps, from_plan=True)
+        self.withdraw()
+        copy.refresh_from_db()
+        self.assertEqual(copy.structure['steps'], [{'kind': 'repeat', 'count': 3, 'steps': [
+            {'kind': 'work', 'label': '', 'instruction': 'Smooth', 'target': {'type': 'none'}},
+            {'kind': 'recovery', 'label': 'Easy 5', 'instruction': '', 'target': {'type': 'none'}}]}])
+
     def test_reasons_taken_from_rides_are_found_and_others_are_not(self):
         self.athlete.activities.all().delete()
         Athlete.objects.filter(pk=self.athlete.pk).update(training_zones=None, health_data_consent_at=None)

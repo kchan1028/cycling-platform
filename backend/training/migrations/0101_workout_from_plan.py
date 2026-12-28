@@ -35,7 +35,7 @@ def _written_by_app(version):
     structure = version.get('structure') or {}
     steps = _objects(_object(structure).get('steps'))
     ends = [(step.get('kind'), step.get('label'), step.get('instruction')) for step in (steps[:1] + steps[-1:])]
-    targets = [_object(step.get('target')) for outer in steps for step in (_objects(outer.get('steps')) or [outer])]
+    targets = [_object(step.get('target')) for outer in steps for step in (outer, *_objects(outer.get('steps')))]
     if ends == PLANNER_ENDS and any(target.get('type') in ('hr_bpm', 'power_watts') for target in targets):
         return True   # by feel or share of FTP they hold nothing of the rider's
     steps = json.dumps(structure, ensure_ascii=False)

@@ -76,6 +76,7 @@ RIDELESS_WHY = re.compile('|'.join((
     r'[^.]* of steady aerobic riding keeps your weekday routine going \(0 weekday riding days in the last 4 weeks\) without adding a hard day\.',
     r"Intensity exposure: unknown — No rides in the last 14 days\. This is the week's structured session\.",
     r'Strava shows no strength sessions in the last 8 weeks, so this starts light\.\D*')))
+LABEL_FIGURE = re.compile(r'\d\s*(?:bpm|w|watts?)\b', re.IGNORECASE)   # in a step's name, where only a person puts one
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
@@ -218,8 +219,9 @@ def _forget_sessions(athlete, held):
                 workout.save(update_fields=['name', *STEP_FIELDS, 'notes', 'plan', 'figures_removed'])
             continue
         if plan.get('session_type'):
-            if not _steps_as_planned(old):   # steps someone changed stay theirs; the rebuild wrote over them
-                for field in STEP_FIELDS:
+            # What someone changed stays theirs; the rebuild wrote over it. The rest holds no figures, so it can stay too.
+            for field in STEP_FIELDS:
+                if field != 'structure' or not _steps_as_planned(old):
                     setattr(workout, field, getattr(old, field))
             workout.notes, workout.structure = cleaned_notes, _without_own_numbers(workout.structure)
             plan.update(why='', limiter='', limiter_how='', guidance=_guidance(plan))
@@ -380,7 +382,7 @@ def _summary_beside_its_target(notes, structure):
 
 def _targets(structure):
     steps = _objects(_object(structure).get('steps'))   # repeats go one level deep
-    return [_object(step.get('target')) for outer in steps for step in (_objects(outer.get('steps')) or [outer])]
+    return [_object(step.get('target')) for outer in steps for step in (outer, *_objects(outer.get('steps')))]
 
 
 def _notes_without_figures(notes, plan):
@@ -471,8 +473,12 @@ def _without_own_numbers(structure):
 
     def clean(step):
         if step.get('kind') == 'repeat':
-            return {**step, 'steps': [clean(child) for child in _objects(step.get('steps'))]}
+            # Only what a repeat is made of: an old one can have a target or an instruction of its own.
+            return {**{key: step[key] for key in ('kind', 'count') if key in step},
+                    'steps': [clean(child) for child in _objects(step.get('steps'))]}
         target, instruction = _object(step.get('target')), step.get('instruction')
+        if LABEL_FIGURE.search(str(step.get('label') or '')):
+            step = {**step, 'label': ''}
         return {**step, 'instruction': _by_feel(instruction) if isinstance(instruction, str) else '',
                 'target': {'type': 'none'} if target.get('type', 'none') in (*OWN_NUMBERS, 'none') else target}
     return {**structure, 'steps': [clean(step) for step in _objects(structure.get('steps'))]}
