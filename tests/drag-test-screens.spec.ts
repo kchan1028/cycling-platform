@@ -392,6 +392,38 @@ test('passes from a later analysis are not shown on the first load either', asyn
  expect(analyses).toBe(2);
 });
 
+test('another recording of the ride does not show passes from its own one, and going back does', async ({page}) => {
+ const hoods = result({saved: true, pairs: [{...pair(0, 0.331), setup: 'Hoods'}]});
+ await stub(page, () => ({json: hoods}));
+ await page.route('http://localhost:8000/api/activities/31/timeline/', async route => {
+  const uploaded = (route.request().postData() ?? '').includes('ride.fit');
+  await route.fulfill({json: {...timeline, drag_passes: uploaded ? null : [[20, 580]]}});
+ });
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ await expect(card.getByText('CdA 0.331 m²')).toBeVisible();
+ await card.getByRole('combobox', {name: 'Position on pair 1'}).fill('Aero bars');
+ await loadFitFile(page);
+ await expect(card.getByRole('note')).toContainText('worked out from another recording');
+ await expect(card.getByRole('button')).toHaveCount(0);   // nothing to focus, edit or save
+ await expect(card.getByRole('combobox')).toHaveCount(0);
+ await page.getByRole('button', {name: 'Use Strava instead'}).click();
+ await expect(card.getByText('CdA 0.331 m²')).toBeVisible();
+ await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toHaveValue('Aero bars');
+});
+
+test('another recording says nothing about drag on a ride that has no test', async ({page}) => {
+ let reads = 0;
+ await stub(page, () => { reads += 1; return {json: result({pairs: [pair(0, null, 'slow')]})}; });
+ await page.route('http://localhost:8000/api/activities/31/timeline/', route => route.fulfill({json: {...timeline, drag_passes: null}}));
+ const reply = page.waitForResponse('**/activities/31/drag-test/');
+ await page.goto(baseURL + '/activities/31');
+ await (await reply).finished();
+ await expect(page.getByText('Analysis from Strava streams')).toBeVisible();
+ await expect(page.getByText(/worked out from another recording|Out-and-back passes/)).toHaveCount(0);
+ expect(reads).toBe(1);
+});
+
 test('a named pair that can no longer be used keeps its name when something else is saved', async ({page}) => {
  const saves: any[] = [];
  const reply = result({saved: true, pairs: [{...pair(0, 0.331), setup: 'Hoods'}, {...pair(1, null, 'gaps'), setup: 'Aero bars'}]});

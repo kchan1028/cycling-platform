@@ -30,8 +30,8 @@ const unsaved = (edits: Edits, saved: Fields): Edits => Object.fromEntries(Objec
 const inside = (text: string, low: number, high: number) => text.trim() !== '' && Number(text) >= low && Number(text) <= high;
 
 type Recording = {drag_passes?: [number, number][] | null};
-// The latest reply for a recording, and the `passes` that belong to it: the ones its analysis saved, or when it saved none, those
-// of the first reply. A reply with other passes comes from an analysis made elsewhere, such as in another tab, and its times don't
+// The latest reply for a recording, and the `passes` that belong to it: the ones its analysis saved, or those of the first
+// reply if the timeline doesn't say. A reply with other passes comes from an analysis made elsewhere, such as in another tab, and its times don't
 // fit the recording shown here.
 type Loaded = {result: DragResult; recording: Recording; passes: string};
 const passesOf = (result: DragResult) => result.pairs.map(pairKey).join();
@@ -75,6 +75,11 @@ export default function RideDragTest({rideId, recording, outdated, onFocus, onRe
   <p role="alert">Couldn’t check this ride for a drag test.</p>
   <button type="button" className="outline" onClick={() => setAttempt(value => value + 1)}>Try again</button>
  </section>;
+ // Not saved: another file is open, and the passes are times in the ride's own recording.
+ if (recording.drag_passes === null) return result && (result.saved || result.pairs.some(pair => pair.problem === null))
+  ? <section className="ride-analysis-panel" aria-label="Drag test">
+   <p role="note">This ride’s drag test was worked out from another recording of it, not the one open here. Open that recording to see it.</p>
+  </section> : null;
  if (result && loaded && passesOf(result) !== loaded.passes) return <section className="ride-analysis-panel" aria-label="Drag test">
   <p role="alert">{status} This ride was analysed again somewhere else, and its out-and-back passes changed. Refresh the analysis to see them.</p>
   <button type="button" className="outline" onClick={onRefresh}>Refresh analysis</button>

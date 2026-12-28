@@ -661,6 +661,11 @@ class SavedWithTheRideTests(DatabaseTestCase):
         reply = self.client.post(f'/api/activities/{activity.pk}/timeline/', {'source': 'strava'}).json()
         self.assertIsNone(reply['drag_passes'])
 
+    @patch('training.views.save_timeline_records', return_value=False)
+    def test_the_timeline_names_no_passes_when_saving_them_was_refused(self, _, fetch):
+        _, reply = self.open_ride(fetch, ride())
+        self.assertIsNone(reply['drag_passes'])
+
     def test_the_timeline_of_a_corrected_recording_names_its_passes(self, fetch):
         _, before = self.open_ride(fetch, ride())
         activity = Activity.objects.get()
