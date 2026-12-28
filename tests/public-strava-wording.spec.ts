@@ -147,7 +147,7 @@ test('with Strava off, the policies describe an uploaded ride and do not say we 
  await expect(page.locator('body')).not.toContainText(/strava/i);
 
  await open(page, offURL, '/health-data-privacy/');
- await expect(page.getByText('From you (profile, workouts, and rides you upload as FIT files). From an uploaded ride we keep a summary and the figures worked out from it. We keep the file itself, with its GPS route and second-by-second heart rate and power, only if you choose to keep it.')).toBeVisible();
+ await expect(page.getByText('From you (profile, workouts, daily check-ins, and rides you upload as FIT files) and from a coach you’ve accepted. From an uploaded ride we keep a summary and the figures worked out from it. We keep the file itself, with its GPS route and second-by-second heart rate and power, only if you choose to keep it.')).toBeVisible();
  await expect(page.getByText('That deletes your rides, heart-rate zones, readiness history, daily check-ins and share links.')).toBeVisible();
  await expect(page.getByText('never the GPS track')).toHaveCount(0);
  await expect(page.locator('body')).not.toContainText(/strava/i);
