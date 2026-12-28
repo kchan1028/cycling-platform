@@ -94,10 +94,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
    // A read that overlapped this change may hold what was there before it, or newer passes than this reply: drop it and
    // read once more.
    if (read.current !== settled) { read.current?.controller.abort(); setAttempt(value => value + 1); }
-   setLoaded({result: next, recording}); setStatus(done);
-   // Removing the names keeps the bike and tyres on the screen, for the rider to save again with new names.
-   const now = savedFields(next);
-   setEdits(kind === 'save' ? {} : Object.fromEntries(['bike', 'crr'].map(field => [field, {text: draft[field], from: now[field]}])));
+   setLoaded({result: next, recording}); setEdits({}); setStatus(done);
   } catch (error) { setStatus(error.message); } finally { setBusy(''); }
  }
  const save = (event: React.FormEvent) => {
@@ -145,7 +142,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
     <div className="session-feel-actions">
      <BusyButton type="submit" aria-busy={busy === 'save'} disabled={!changed || !bikeValid || !crrValid || !nameable.length}>Save</BusyButton>
      {result.saved && <button type="button" className="session-feel-clear"
-      onClick={() => void act('remove', () => removeDragTest(rideId), 'Names removed.')}>Remove names</button>}
+      onClick={() => void act('remove', () => removeDragTest(rideId), 'Names and bike details removed.')}>Remove names and bike details</button>}
      <p aria-live="polite">{status}</p>
     </div>
    </fieldset>

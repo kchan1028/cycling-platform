@@ -133,7 +133,7 @@ test('the rider names the position on each pair and sees which had less drag @sm
  await expect(card.getByRole('combobox', {name: 'Position on pair 4'})).toHaveCount(0);
  const save = card.getByRole('button', {name: 'Save'});
  await expect(save).toBeDisabled();
- await expect(card.getByRole('button', {name: 'Remove names'})).toHaveCount(0);
+ await expect(card.getByRole('button', {name: 'Remove names and bike details'})).toHaveCount(0);
  await card.getByRole('combobox', {name: 'Position on pair 1'}).fill('Hoods');
  await card.getByRole('combobox', {name: 'Position on pair 2'}).fill(' Aero bars ');
  await card.getByRole('combobox', {name: 'Position on pair 3'}).fill('Hoods');
@@ -294,18 +294,18 @@ test('a named pair that can no longer be used keeps its name when something else
  expect(saves[0].setups.map((setup: {name: string}) => setup.name)).toEqual(['Hoods', 'Aero bars']);
 });
 
-test('names can be removed', async ({page}) => {
+test('names and bike details can be removed', async ({page}) => {
  await stub(page, method => ({json: method === 'DELETE' ? result() : result({saved: true, positions, comparisons,
   inputs: {rider_kg: 71, bike_kg: 9, crr: 0.004},
   pairs: [{...pair(0, 0.331), setup: 'Hoods'}]})}));
  await page.goto(baseURL + '/activities/31');
  await page.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'}).fill('8.5');
- await page.getByRole('button', {name: 'Remove names'}).click();
+ await page.getByRole('button', {name: 'Remove names and bike details'}).click();
  const card = page.getByRole('region', {name: 'Drag test'});
- await expect(card.getByText('Names removed.')).toBeVisible();
- // The bike and tyres stay as they were on the screen, saved or not.
- await expect(card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'})).toHaveValue('8.5');
- await expect(card.getByRole('textbox', {name: 'Rolling resistance (Crr)'})).toHaveValue('0.004');
+ await expect(card.getByText('Names and bike details removed.')).toBeVisible();
+ // The button says it removes the bike details too, so the form is back to where a new test starts.
+ await expect(card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'})).toHaveValue('9');
+ await expect(card.getByRole('textbox', {name: 'Rolling resistance (Crr)'})).toHaveValue('0.005');
  await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toHaveValue('');
 });
 
@@ -600,10 +600,10 @@ test('a failed removal keeps the names and says why', async ({page}) => {
  await page.goto(baseURL + '/activities/31');
  const card = page.getByRole('region', {name: 'Drag test'});
  await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toHaveValue('Hoods');
- await card.getByRole('button', {name: 'Remove names'}).click();
+ await card.getByRole('button', {name: 'Remove names and bike details'}).click();
  await expect(card.getByText('Reload the page and try again.')).toBeVisible();
  await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toHaveValue('Hoods');
- await expect(card.getByRole('button', {name: 'Remove names'})).toBeEnabled();
+ await expect(card.getByRole('button', {name: 'Remove names and bike details'})).toBeEnabled();
  expect(deletes).toBe(1);
 });
 
@@ -724,8 +724,8 @@ test('a saved test whose pairs can no longer be named still offers removal, and 
  await card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'}).fill('8.5');
  await expect(card.getByRole('button', {name: 'Save'})).toBeDisabled();
  expect(saves).toEqual([]);
- await card.getByRole('button', {name: 'Remove names'}).click();
- await expect(card.getByText('Names removed.')).toBeVisible();
+ await card.getByRole('button', {name: 'Remove names and bike details'}).click();
+ await expect(card.getByText('Names and bike details removed.')).toBeVisible();
  await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toBeVisible();
 });
 
