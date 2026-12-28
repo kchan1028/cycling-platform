@@ -102,6 +102,39 @@ class RiderHeartRateZonesTests(TestCase):
         self.assertNotIn('heart_rate_zones', old.best_efforts)
         self.assertIn('heart_rate_zones', own.best_efforts)
 
+    def test_a_disconnect_or_import_that_loaded_the_rider_earlier_uses_the_zones_saved_since(self):
+        early = Athlete.objects.get(pk=self.athlete.pk)
+        self.save(threshold_hr=165)
+        purge_strava_data(early)
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.training_zones['threshold_hr'], 165)
+        early = Athlete.objects.get(pk=self.athlete.pk)
+        self.save(threshold_hr=None)
+        import_strava(early, {'zones': {'hr_zones': STRAVA}})
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.training_zones['hr_zones'], STRAVA)
+        self.assertNotIn('threshold_hr', self.athlete.training_zones)
+
+    def test_an_import_cannot_mark_zones_as_the_riders(self):
+        for _ in range(2):   # a second import reads what the first one saved
+            import_strava(self.athlete, {'zones': {'hr_zones': STRAVA, 'hr_zone_source': 'rider', 'threshold_hr': 165}})
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.training_zones['hr_zone_source'], '')
+        self.assertFalse(self.athlete.heart_rate_zone_history.filter(rider_entered=True).exists())
+        purge_strava_data(self.athlete)
+        self.athlete.refresh_from_db()
+        self.assertIsNone(self.athlete.training_zones)
+
+    def test_a_rider_marker_without_a_usable_threshold_never_blocks_deletion(self):
+        for extra in ({}, {'threshold_hr': None}, {'threshold_hr': '165'}, {'threshold_hr': 5}):
+            with self.subTest(extra):
+                Athlete.objects.filter(pk=self.athlete.pk).update(
+                    training_zones={'hr_zones': STRAVA, 'hr_zone_source': 'rider', **extra})
+                self.athlete.refresh_from_db()
+                purge_strava_data(self.athlete)
+                self.athlete.refresh_from_db()
+                self.assertIsNone(self.athlete.training_zones)
+
     def test_removed_zones_stay_removed_after_a_strava_disconnect(self):
         self.save(threshold_hr=165)
         self.save(threshold_hr=None)

@@ -16,7 +16,7 @@ from training.services.challenges import athlete_today, athlete_zone
 from training.services.check_in_flags import RETURN_DAYS, illness
 from training.services.fueling import carb_target
 from training.services.power_profile import plan_limiter
-from training.services.rider_heart_rate_zones import rider_zones_only
+from training.services.rider_heart_rate_zones import RIDER, rider_zones_only
 from training.services.workout_compliance import compliance
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
 
@@ -723,13 +723,12 @@ def import_strava(athlete, payload):
     """Upserts activities and zones from a Strava MCP export (see the
     weekly-training-plan skill for the shape). Returns counts."""
     zones = payload.get('zones') or {}
-    # Zones the rider entered in Profile come ahead of Strava's. Read from the row: they may be newer than `athlete`.
-    saved = Athlete.objects.filter(pk=athlete.pk).values_list('training_zones', flat=True).first()
-    athlete.training_zones = {
+    zone_source = zones.get('hr_zone_source', '')
+    strava_zones = {
         'source': 'strava', 'fetched_on': payload.get('pulled_at'), 'ftp': zones.get('ftp'),
         'ftp_is_estimated': zones.get('ftp_is_estimated'), 'ftp_unchanged_since': zones.get('ftp_unchanged_since'),
-        'hr_zone_source': zones.get('hr_zone_source', ''), 'hr_zones': zones.get('hr_zones'),
-        **(rider_zones_only(saved) or {}),
+        # Only Profile marks zones as the rider's own.
+        'hr_zone_source': '' if zone_source == RIDER else zone_source, 'hr_zones': zones.get('hr_zones'),
     }
     fields = ['training_zones']
     profile = payload.get('athlete') or {}
@@ -741,7 +740,12 @@ def import_strava(athlete, payload):
         if profile.get('weight_kg'):
             athlete.weight_kg = round(float(profile['weight_kg']), 1)
             fields.append('weight_kg')
-    athlete.save(update_fields=fields)
+    with transaction.atomic():
+        # Zones the rider entered in Profile come ahead of Strava's. Read under the lock, so a Profile save made
+        # during the import is neither missed nor undone.
+        saved = Athlete.objects.select_for_update().values_list('training_zones', flat=True).get(pk=athlete.pk)
+        athlete.training_zones = {**strava_zones, **(rider_zones_only(saved) or {})}
+        athlete.save(update_fields=fields)
 
     created = updated = 0
     skipped = []

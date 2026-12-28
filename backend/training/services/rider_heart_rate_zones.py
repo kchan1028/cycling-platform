@@ -15,7 +15,11 @@ def zones_from_threshold(threshold_hr):
 
 
 def is_rider_zones(training_zones):
-    return isinstance(training_zones, dict) and training_zones.get('hr_zone_source') == RIDER
+    """Whether the rider entered these zones: the marker counts only with the threshold Profile saves beside it."""
+    if not isinstance(training_zones, dict) or training_zones.get('hr_zone_source') != RIDER:
+        return False
+    entered = training_zones.get('threshold_hr')
+    return type(entered) is int and MIN_THRESHOLD_HR <= entered <= MAX_THRESHOLD_HR
 
 
 def threshold_hr(athlete):

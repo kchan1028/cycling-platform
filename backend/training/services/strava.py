@@ -539,7 +539,7 @@ def purge_strava_data(athlete):
     """Removes the Strava link and everything imported through it: tokens,
     zones and Strava-sourced activities (Strava API Agreement: data obtained
     through the API is deleted when the athlete revokes access)."""
-    Athlete.objects.select_for_update().get(pk=athlete.pk)
+    locked = Athlete.objects.select_for_update().get(pk=athlete.pk)
     # A Strava recording can also have been analyzed on a linked FIT import.
     from training.models import RecordedInterval
     RecordedInterval.objects.filter(activity__athlete=athlete, source='strava').delete()
@@ -555,7 +555,7 @@ def purge_strava_data(athlete):
     athlete.strava_refresh_token = None
     athlete.strava_athlete_id = None
     athlete.strava_token_expires_at = None
-    athlete.training_zones = rider_zones_only(athlete.training_zones)
+    athlete.training_zones = rider_zones_only(locked.training_zones)   # `athlete` may predate a Profile save
     athlete.strava_history = None
     athlete.save(update_fields=['strava_access_token', 'strava_refresh_token', 'strava_athlete_id',
                                 'strava_token_expires_at', 'training_zones', 'strava_history'])
