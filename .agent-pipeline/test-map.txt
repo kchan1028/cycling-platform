@@ -320,6 +320,7 @@ frontend/src/components/DailyCheckIn.tsx=tests/recovery.spec.ts
 frontend/src/components/DashboardProblem.tsx=tests/load-failures.spec.ts
 frontend/src/components/DeviceConnection.tsx=tests/calendar-rides.spec.ts
 frontend/src/components/DeviceConnection.tsx=tests/in-app-guides.spec.ts
+frontend/src/components/DeviceConnection.tsx=tests/strava-off.spec.ts
 frontend/src/components/DragPositions.tsx=tests/drag-test-screens.spec.ts
 frontend/src/components/DuplicateReview.tsx=tests/duplicate-review.spec.ts
 frontend/src/components/DurabilityTable.tsx=tests/lab-real-numbers.spec.ts
