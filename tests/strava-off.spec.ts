@@ -1,4 +1,5 @@
-// The signed-in app built with Strava turned off (VITE_STRAVA_ENABLED), as accounts first launch.
+// The signed-in app built with Strava, Garmin and Wahoo turned off (VITE_STRAVA_ENABLED and so on), as accounts first launch.
+// @covers frontend/src/components/DeviceConnection.tsx
 // @covers frontend/src/features.ts
 // @covers frontend/src/pages/Today.tsx
 // @covers frontend/src/pages/Activities.tsx
@@ -79,7 +80,8 @@ test.beforeAll(async () => {
  const child = spawn(process.execPath, [
   path.join(frontendDir, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(port), '--strictPort',
  ], {cwd: frontendDir, stdio: ['ignore', 'pipe', 'pipe'],
-  env: {...process.env, BROWSER: 'none', VITE_API_BASE_URL: 'http://localhost:8000/api', VITE_STRAVA_ENABLED: 'false'}});
+  env: {...process.env, BROWSER: 'none', VITE_API_BASE_URL: 'http://localhost:8000/api', VITE_STRAVA_ENABLED: 'false',
+   VITE_GARMIN_ENABLED: 'false', VITE_WAHOO_ENABLED: 'false'}});
  devServer = child;
  child.stdout?.on('data', chunk => { log += chunk; });
  child.stderr?.on('data', chunk => { log += chunk; });
@@ -217,4 +219,82 @@ test('the first guide explains FIT files and the sign-in page does not mention S
  await page.goto(`${baseURL}/login`);
  await expect(page.getByRole('button', {name: 'Log in', exact: true})).toBeVisible();
  await expect(page.getByRole('main')).not.toContainText('Strava');
+});
+
+// This build offers neither; the backend may still have keys for them, or have had them removed.
+async function stubDevices(page: Page, connected: boolean, configured = true) {
+ const disconnected: string[] = [];
+ await page.route(/localhost:8000\/api\/(garmin|wahoo)\/(status|disconnect)\//, route => {
+  const [, provider, action] = new URL(route.request().url()).pathname.match(/(garmin|wahoo)\/(status|disconnect)/)!;
+  if (action === 'disconnect') disconnected.push(provider);
+  return route.fulfill({contentType: 'application/json', body: JSON.stringify(
+   action === 'disconnect' ? {status: 'disconnected'} : {configured, connected: connected && !disconnected.includes(provider)})});
+ });
+ return disconnected;
+}
+
+test('Garmin and Wahoo are not offered, even when the server has their keys', async ({page}) => {
+ await stubApp(page);
+ await stubDevices(page, false);
+ const asked = Promise.all([page.waitForResponse(/garmin\/status/), page.waitForResponse(/wahoo\/status/)]);
+ await page.goto(`${baseURL}/today`);
+ await asked;
+ await page.waitForLoadState('networkidle');
+ await expect(page.getByRole('heading', {name: 'Demo Athlete'}).or(page.getByText('Aerobic Endurance')).first()).toBeVisible();
+ await expect(page.getByRole('button', {name: /Connect (Garmin|Wahoo)/})).toHaveCount(0);
+});
+
+for (const configured of [true, false]) {
+ test(`a rider still connected can disconnect and nothing else, server keys ${configured ? 'set' : 'removed'}`, async ({page}) => {
+  await stubApp(page);
+  const disconnected = await stubDevices(page, true, configured);
+  page.on('dialog', dialog => dialog.accept());
+  await page.goto(`${baseURL}/activities`);
+  await expect(page.getByRole('button', {name: 'Disconnect Wahoo'})).toBeVisible();
+  await expect(page.getByRole('button', {name: /Import Wahoo rides|Reconnect Wahoo/})).toHaveCount(0);
+  await page.goto(`${baseURL}/today`);
+  await expect(page.getByText('Garmin isn’t available at the moment. You can still disconnect your account.')).toBeVisible();
+  await page.getByRole('button', {name: 'Disconnect Garmin'}).click();
+  await expect(page.getByText('Garmin disconnected.')).toBeVisible();
+  await expect(page.getByRole('button', {name: 'Disconnect Garmin'})).toHaveCount(0);
+  await expect(page.getByRole('button', {name: 'Connect Garmin'})).toHaveCount(0);
+  expect(disconnected).toEqual(['garmin']);
+ });
+}
+
+for (const connected of [true, false]) {
+ test(`coming back from Garmin or Wahoo sign-in gives no sending advice, rider ${connected ? 'connected' : 'not connected'}`, async ({page}) => {
+  await stubApp(page);
+  await stubDevices(page, connected);
+  for (const outcome of ['connected', 'error']) {
+   const asked = Promise.all([page.waitForResponse(/garmin\/status/), page.waitForResponse(/wahoo\/status/)]);
+   await page.goto(`${baseURL}/today?garmin=${outcome}&wahoo=${outcome}`);
+   await asked;
+   await expect(page).toHaveURL(`${baseURL}/today`);
+   await expect(page.getByRole('button', {name: 'Disconnect Garmin'})).toHaveCount(connected ? 1 : 0);
+   await expect(page.getByText(/(Garmin|Wahoo) (connected\.|connection failed)/)).toHaveCount(0);
+  }
+ });
+}
+
+test('a copy that no longer matches is still flagged, without telling the rider to send it again', async ({page}) => {
+ await stubApp(page);
+ const now = new Date();
+ const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+ await page.route(/localhost:8000\/api\/workouts\/(\?.*)?$/, route => route.fulfill({contentType: 'application/json', body: JSON.stringify([
+  {id: 7, name: 'Tempo Edits', workout_type: 'Tempo', scheduled_date: today, duration_minutes: 60, target_intensity: 0.8, status: 'planned',
+   notes: '', device_status: {garmin: 'sent', wahoo: 'out_of_date'}}])}));
+ const sync = (key: string, label: string, out_of_date: boolean) => ({key, label, kind: 'sync', help: '', ready: true, issues: [],
+  connected: true, sent: true, out_of_date, scheduled_date: today});
+ await page.route(/localhost:8000\/api\/workouts\/7\/device\//, route => route.fulfill({contentType: 'application/json', body: JSON.stringify({
+  status: 'ready', source: 'structure', issues: [], workout: null, trainer_files: [], unavailable: [], ftp: 250,
+  platforms: [sync('garmin', 'Send to Garmin Connect', false), sync('wahoo', 'Send to Wahoo', true)]})}));
+ await page.goto(`${baseURL}/calendar`);
+ const card = page.locator('button.calendar-workout-open', {hasText: 'Tempo Edits'});
+ await expect(card.locator('em.calendar-device')).toHaveText(['Wahoo: old copy']);
+ await card.click();
+ const panel = page.getByRole('region', {name: 'Export to bike computer'});
+ await expect(panel.getByText('The copy in your Wahoo account may not match this workout. Sending to Wahoo isn’t available at the moment, so make the change in your Wahoo account.')).toBeVisible();
+ await expect(panel.getByText(/The copy in your Garmin account/)).toHaveCount(0);
+ await expect(panel.getByRole('button', {name: /Send to|Connect/})).toHaveCount(0);
 });

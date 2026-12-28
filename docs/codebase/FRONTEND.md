@@ -77,5 +77,7 @@ charts in `*Charts.tsx`. The homepage opens with `pages/HomePage.tsx` and
 `StatsDemo.tsx`. Build env: `SITE_URL`/`VITE_SITE_URL`,
 `VITE_CONTACT_EMAIL`, `VITE_ADSENSE_*`, set in a frontend .env file (template:
 the "Public site" section of the root `.env.example`). Wording about Strava import, policies included, follows
-`VITE_STRAVA_ENABLED` (`features.ts`; `tests/public/stravaWording.test.ts` renders every page both ways). Static assets (favicons,
+`VITE_STRAVA_ENABLED` (`features.ts`; `tests/public/stravaWording.test.ts` renders every page both ways).
+Garmin and Wahoo, in the app and on the public pages, follow `VITE_GARMIN_ENABLED` and `VITE_WAHOO_ENABLED` (`DEVICE_SYNC` in `public/site.ts`, `OFFERED` in `components/providers.ts`;
+`tests/public/policyWording.test.ts`). Static assets (favicons,
 OG image, the push service worker `message-notifications.js`) are in `frontend/public/`.

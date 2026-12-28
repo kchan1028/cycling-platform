@@ -2,7 +2,7 @@ import BusyButton from './BusyButton';
 import React, {useEffect, useState} from 'react';
 import {Link2} from 'lucide-react';
 import {DEVICE_CONNECTION_CHANGED, connectProvider, disconnectProvider, getProviderStatus, importWahooRides} from '../api/deviceExport';
-import {PROVIDERS, type Provider} from './providers';
+import {OFFERED, PROVIDERS, type Provider} from './providers';
 
 const outcomeText = (name: string): Record<string, string> => ({
  connected: `${name} connected. Open a workout in your calendar to send it to ${name}.`,
@@ -12,7 +12,8 @@ const outcomeText = (name: string): Record<string, string> => ({
 });
 
 // Connect or disconnect a service workouts can be sent to (Garmin Connect, Wahoo).
-// Hidden when the server has no credentials for it.
+// Offered when the server has credentials for it and this build has it on. Otherwise hidden, except that a rider who is
+// still connected can disconnect.
 export default function DeviceConnection({provider, onActivitiesChange, showRideImport = false}: {
  provider: Provider;
  onActivitiesChange?: () => void;
@@ -23,22 +24,27 @@ export default function DeviceConnection({provider, onActivitiesChange, showRide
  const [status, setStatus] = useState<{configured: boolean; connected: boolean; pending_removals?: number} | null>(null);
  const [busy, setBusy] = useState(false);
  const [importing, setImporting] = useState(false);
- const [message, setMessage] = useState('');
+ const [action, setAction] = useState('');     // what the last button did
+ const [outcome, setOutcome] = useState('');   // what the provider's sign-in page came back with
 
  useEffect(() => {
   getProviderStatus(provider).then(setStatus).catch(() => setStatus(null));
   // The OAuth callback returns here with ?<provider>=<outcome>.
   const params = new URLSearchParams(window.location.search);
-  const outcome = params.get(provider);
-  if (outcome) {
-   setMessage(canImportRides && outcome === 'connected' ? 'Wahoo connected. You can now import recent rides.' : outcomeText(meta.name)[outcome] || '');
+  const result = params.get(provider);
+  if (result) {
+   setOutcome(canImportRides && result === 'connected' ? 'Wahoo connected. You can now import recent rides.' : outcomeText(meta.name)[result] || '');
    params.delete(provider);
    const query = params.toString();
    window.history.replaceState({}, document.title, window.location.pathname + (query ? '?' + query : '') + window.location.hash);
   }
  }, [provider, canImportRides, meta.name]);
 
- if (!status?.configured) return null;
+ const offered = Boolean(status?.configured) && OFFERED[provider];
+ // Connection outcomes tell the rider to send or try again, so they are only for a service that is offered.
+ const message = action || (offered ? outcome : '');
+ const setMessage = (text: string) => { setOutcome(''); setAction(text); };
+ if (!status || (!offered && !status.connected && !message)) return null;
  const pending = status.pending_removals || 0;
 
  const connect = async () => {
@@ -79,14 +85,15 @@ export default function DeviceConnection({provider, onActivitiesChange, showRide
 
  return (
   <div style={{marginTop:'16px', paddingTop:'14px', borderTop:'1px solid #252e3e'}}>
-   <p style={{margin:'0 0 10px'}}>{canImportRides ? 'Import recent completed rides from Wahoo.' : status.connected ? meta.connectedNote : meta.pitch}</p>
+   {!offered && status.connected && <p style={{margin:'0 0 10px'}}>{meta.name} isn’t available at the moment. You can still disconnect your account.</p>}
+   {offered && <p style={{margin:'0 0 10px'}}>{canImportRides ? 'Import recent completed rides from Wahoo.' : status.connected ? meta.connectedNote : meta.pitch}</p>}
    {message && <p role="status" style={{color:'#9cff78', fontSize:'13px', margin:'0 0 10px'}}>{message}</p>}
    {status.connected && pending > 0 && (
     <p role="status" style={{color:'#ffb84d', fontSize:'13px', margin:'0 0 10px'}}>
      {pending === 1 ? '1 deleted workout is' : `${pending} deleted workouts are`} still in your {meta.name} account because {meta.name} couldn’t be reached. We’ll keep trying each time you open your dashboard.
     </p>
    )}
-   {status.connected && canImportRides && (
+   {status.connected && offered && canImportRides && (
     <div style={{display:'flex', flexWrap:'wrap', gap:'8px', marginBottom:'8px'}}>
      <BusyButton type="button" onClick={importRides} aria-busy={importing} disabled={busy || importing}>
       Import Wahoo rides
@@ -98,7 +105,7 @@ export default function DeviceConnection({provider, onActivitiesChange, showRide
     <button onClick={disconnect} disabled={busy || importing} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>
      Disconnect {meta.name}
     </button>
-   ) : (
+   ) : offered && (
     <button onClick={connect} disabled={busy} style={{background:meta.color, color:'#fff', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
      <Link2 size={17}/> {busy ? `Opening ${meta.name}…` : `Connect ${meta.name}`}
     </button>

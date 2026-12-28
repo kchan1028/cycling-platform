@@ -110,7 +110,7 @@ export interface WorkoutDeviceInfo {
  workout: CanonicalWorkout | null;
  platforms: DevicePlatform[];
  trainer_files: {key: string; label: string; ready: boolean; issues: ExportIssue[]}[];
- unavailable: {key: string; label: string; help: string}[];
+ unavailable: {key: string; label: string; help: string; out_of_date?: boolean}[]; // out_of_date: an old copy is still there
  ftp: number | null; // only when the athlete has confirmed it
 }
 export interface CalendarEvent {

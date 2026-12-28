@@ -18,7 +18,7 @@ import SessionCard from '../components/week/SessionCard';
 import WeeklyIntensity from '../components/WeeklyIntensity';
 import PlanPreviewDialog from '../components/PlanPreviewDialog';
 import {addDays, formatMinutes, PROVENANCE, shiftWeek, shortDate, weekRange} from '../components/week/weekFormat';
-import {STRAVA_ENABLED} from '../features';
+import {DEVICES_OFFERED, STRAVA_ENABLED} from '../features';
 
 function Source({source}: {source: SourcedValue['source']}) {
  return <span className={`wk-src ${source}`}>{PROVENANCE[source].label}</span>;
@@ -190,7 +190,9 @@ function GarminExport({week}: {week: TrainingWeek}) {
    <p><strong>Download workout</strong> — each ride’s “Export to Garmin” gives a FIT workout file with its warm-up, intervals, targets, recoveries and cool-down. On a Garmin Edge, connect by USB and copy it to the <code>Garmin/NewFiles</code> folder.</p>
    <AsyncButton className="outline" onClick={download}><Download size={16}/> All rides this week (.zip)</AsyncButton>
    {message && <p role="status">{message}</p>}
-   <p><strong>Send to Garmin or Wahoo</strong> — connect them from your dashboard, then use each ride’s export panel. Downloads never send anything to an account.</p>
+   {DEVICES_OFFERED
+    ? <p><strong>Send to {DEVICES_OFFERED}</strong>: connect from your dashboard, then use each ride’s export panel. Downloads never send anything to an account.</p>
+    : <p>Sending workouts straight to Garmin Connect or Wahoo is not available yet. Downloads never send anything to an account.</p>}
    <p>Strength sessions aren’t bike-computer workouts, so they aren’t exported.</p>
    <p><Link to="/guides/export-workout-to-garmin/">Step by step: getting a workout onto your Edge and starting it</Link></p>
   </section>

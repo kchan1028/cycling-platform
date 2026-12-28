@@ -4,7 +4,7 @@ import {renderer} from '../renderRoutes';
 import {PAGES} from '../../public/site';
 
 const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, '\u2019').replace(/\s+/g, ' ');
-const off = renderer('getsurgeiq.com', {VITE_STRAVA_ENABLED: 'false'});
+const off = renderer('getsurgeiq.com', {VITE_STRAVA_ENABLED: 'false', VITE_GARMIN_ENABLED: 'false', VITE_WAHOO_ENABLED: 'false'});
 const on = renderer('getsurgeiq.com', {VITE_STRAVA_ENABLED: 'true'});
 
 // Pages that mention Strava as a place riders know, not as something SurgeIQ Lab imports from.

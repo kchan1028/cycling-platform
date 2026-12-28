@@ -1,3 +1,4 @@
+import {DEVICES_OFFERED} from '../features';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
  addPacingWorkout, getRaceCourse, getRacePacing, removeRaceCourse, saveCourseAssumptions, uploadRaceCourse,
@@ -128,7 +129,7 @@ export default function RacePacing({eventId, raceType = ''}: {eventId: number; r
    <p style={{margin:'0 0 6px'}}>
     {pacing.workout_id
      ? 'The plan is on your calendar on race day. Update it after changing the course or assumptions.'
-     : 'Add the plan to your calendar on race day: one step per stretch of the course, by distance, with its power target, ready for Garmin, Wahoo or a FIT file.'}
+     : `Add the plan to your calendar on race day: one step per stretch of the course, by distance, with its power target, ready to ${DEVICES_OFFERED && `send to ${DEVICES_OFFERED} or `}download as a FIT file.`}
     {' '}<button type="button" className="outline" disabled={busy}
      onClick={() => void act(async () => { await addPacingWorkout(eventId); setWorkoutVersion(version => version + 1); },
       pacing.workout_id ? 'Calendar workout updated.' : 'Added to your calendar.')}>

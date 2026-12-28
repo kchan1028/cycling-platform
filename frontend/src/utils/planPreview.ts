@@ -1,3 +1,4 @@
+import {OFFERED, resendAdvice} from '../components/providers';
 import type {PlanEdit, PreviewChange, PreviewSession, SavedChanges} from '../api/planPreview';
 import {blockConflictText, blockDay} from './workoutBlock';
 
@@ -36,28 +37,29 @@ export function editList(edits: Record<number, PlanEdit>): PlanEdit[] {
 }
 
 // What the confirmation says will happen on the bike computers and the calendar.
-export function confirmNotes(changes: PreviewChange[]): string[] {
+export function confirmNotes(changes: PreviewChange[], offered = OFFERED): string[] {
  const notes = [];
  const skips = changes.filter(c => c.action === 'skip').length;
  if (skips) notes.push(`Skipping removes ${skips === 1 ? 'the session' : 'those sessions'} from your calendar.`);
  if (changes.some(c => c.devices.garmin)) notes.push('Sessions sent to Garmin Connect are updated or removed there too.');
  const wahoo = changes.filter(c => c.devices.wahoo && c.action !== 'skip').length;
- if (wahoo) notes.push(`${plural(wahoo, 'session')} sent to Wahoo will need sending again.`);
+ if (wahoo) notes.push(offered.wahoo ? `${plural(wahoo, 'session')} sent to Wahoo will need sending again.`
+  : `${plural(wahoo, 'session')} sent to Wahoo won’t change there. ${resendAdvice('wahoo', '', offered)}`);
  const wahooSkips = changes.filter(c => c.devices.wahoo && c.action === 'skip').length;
  if (wahooSkips) notes.push(`${plural(wahooSkips, 'skipped session')} ${wahooSkips === 1 ? 'is' : 'are'} removed from Wahoo too.`);
  return notes;
 }
 
 // What happened, answer first: how many changes were saved, then anything the rider needs to do.
-export function savedMessage(result: SavedChanges): string {
+export function savedMessage(result: SavedChanges, offered = OFFERED): string {
  const parts = [`Saved ${plural(result.saved, 'change')}.`];
  const outcomes = Object.values(result.garmin_sync);
  const notUpdated = outcomes.filter(o => o === 'failed' || o === 'disconnected').length;
  const removing = outcomes.filter(o => o === 'removal_pending').length;
- if (notUpdated) parts.push(`Couldn’t update ${notUpdated} on Garmin Connect. Open ${notUpdated === 1 ? 'it' : 'each one'} and send again.`);
+ if (notUpdated) parts.push(`Couldn’t update ${notUpdated} on Garmin Connect. ${resendAdvice('garmin', `Open ${notUpdated === 1 ? 'it' : 'each one'} and send again.`, offered)}`);
  if (removing) parts.push(`${removing} can no longer be sent to Garmin Connect, and ${removing === 1 ? 'its copy' : 'their copies'} there couldn’t be removed yet. We’ll keep trying.`);
  if (result.garmin_removal === 'failed' || result.wahoo_removal === 'failed') parts.push('Couldn’t remove every skipped session from Garmin or Wahoo yet. We’ll keep trying.');
  if (result.garmin_removal === 'disconnected') parts.push('Garmin Connect rejected our access and was disconnected, so remove skipped sessions there by hand.');
- if (result.wahoo_resend) parts.push(`${plural(result.wahoo_resend, 'session')} on Wahoo still ${result.wahoo_resend === 1 ? 'has' : 'have'} the old version. Send ${result.wahoo_resend === 1 ? 'it' : 'them'} again.`);
+ if (result.wahoo_resend) parts.push(`${plural(result.wahoo_resend, 'session')} on Wahoo still ${result.wahoo_resend === 1 ? 'has' : 'have'} the old version. ${resendAdvice('wahoo', `Send ${result.wahoo_resend === 1 ? 'it' : 'them'} again.`, offered)}`);
  return parts.join(' ');
 }
