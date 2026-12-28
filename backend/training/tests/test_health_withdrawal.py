@@ -114,27 +114,34 @@ class HealthWithdrawalTests(TestCase):
               'keeping 2.5 kJ of W′ for the finish.')
 
     def test_edited_pacing_notes_lose_the_figures_and_keep_the_words(self):
+        typed = '\nLap 2: hold 240 W average\nPrevious test: CP 250 W and W′ 18 kJ'
         for old, new in (('average, from', 'average, calm, from'), ('CP 281 W and', 'CP 281 W (tested Tuesday) and'),
-                         ('at 266 W', '(calm) at 266 W'), (', keeping', ',\nkeeping'), ('W′ 19.4 kJ', 'also W′ 19.4 kJ')):
-            cleaned = _notes_without_figures(self.PACING.replace(old, new) + '\nLap 2: hold 240 W average', {'race_pacing_event': 5})
-            self.assertNotRegex(cleaned, r'266|281|19\.4|2\.5', new)
-            self.assertIn('Lap 2: hold 240 W average', cleaned)
-        self.assertIn('(tested Tuesday)', _notes_without_figures(
-            self.PACING.replace('CP 281 W and', 'CP 281 W (tested Tuesday) and'), {'race_pacing_event': 5}))
+                         ('at 266 W', '(calm) at 266 W'), (' at 266 W', '\nat 266 W'), ('W average', 'W\naverage'),
+                         (', keeping', ',\nkeeping'), ('W′ 19.4 kJ', 'also W′ 19.4 kJ')):
+            cleaned = _notes_without_figures('CP 244 W last year\n' + self.PACING.replace(old, new) + typed, {'race_pacing_event': 5})
+            self.assertNotRegex(cleaned, r'266|281|19\.4|2\.5 kJ', new)
+            self.assertTrue(cleaned.startswith('CP 244 W last year\n'), cleaned)
+            self.assertTrue(cleaned.endswith(typed), cleaned)
 
     def test_edited_session_notes_lose_only_the_plans_figures(self):
         plan = {'session_type': 'tempo', 'params': {}, 'guidance': {
             'summary': '2 × 20 min · 147–163 bpm', 'hr': '147–163 bpm (from your heart-rate zones)',
             'power': '76–90% FTP (223–264 W) from your Profile FTP of 293 W'}}
+        typed = ('RPE: 5–6/10\nCoach · hold 150–180 W seated\nHold 293 W on the climb, 147–163 bpm\n'
+                 'Last time I held 1293 W')
         self.assertEqual(_notes_without_figures(
             '2 × 20 min easy start · 147–163 bpm\n'
             'HR: 147–163 bpm seated\n'
-            'Power: 76–90% FTP (223–264 W, indoors) from your Profile FTP of 293 W, stay low\n'
-            'Coach · hold 150–180 W seated\nPower: 240–250 W on the climb\nLast time I held 1293 W', plan),
+            'Power: 76–90% FTP (223–264 W, indoors)\nfrom your Profile FTP of 293 W, stay low\n' + typed, plan),
             '2 × 20 min easy start · \n'
             'HR:  seated\n'
-            'Power: 76–90% FTP (, indoors), stay low\n'
-            'Coach · hold 150–180 W seated\nPower: 240–250 W on the climb\nLast time I held 1293 W')
+            'Power: 76–90% FTP (, indoors)\nfrom your Profile FTP of , stay low\n' + typed)
+        # Unedited, with the same numbers typed below.
+        whole = ('2 × 20 min · 147–163 bpm\nHR: 147–163 bpm (from your heart-rate zones)\n'
+                 'Power: 76–90% FTP (223–264 W) from your Profile FTP of 293 W\n')
+        cleaned = _notes_without_figures(whole + typed, plan)
+        self.assertTrue(cleaned.endswith('\n' + typed), cleaned)
+        self.assertNotRegex(cleaned.removesuffix(typed), r'bpm|\d W')
 
     def test_race_pacing_loses_its_watts_and_a_riders_own_workout_is_left_alone(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Climb', 'instruction': '', 'cadence': None, 'ramp': False,

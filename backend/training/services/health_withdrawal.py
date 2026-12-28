@@ -19,15 +19,16 @@ OWN_NUMBERS = ('hr_bpm', 'power_watts')
 # The same numbers as an interval's instruction words them (coaching/sessions.py:_instruction).
 OWN_NUMBERS_TEXT = re.compile(r'\s*(?:HR [^ ]+ bpm|Power [^ ]+ W \([^)]*\)(?: if it agrees with HR)?)\.')
 
-# The same in a session's guidance (coaching/sessions.py:guidance): with the words around them, then on their own.
-GUIDANCE_FIGURES = (re.compile(r' \((?:<|\d+–)\d+ W\)| from your [\w ]*?FTP of \d+ W|(?:<|\d+–)\d+ bpm \(from your heart-rate zones\)'),
-                    re.compile(r'(?:<|\d+–)?\d+ (?:bpm|W)\b'))
-# What race pacing writes (views/events.py:race_pacing_workout). Its figures are matched one by one when the sentence
-# was edited; only the first average on its line is the plan's.
+# The same in a session's guidance (coaching/sessions.py:guidance), each with the words around it.
+GUIDANCE_FIGURE = re.compile(r' \((?:<|\d+–)\d+ W\)| from your [\w ]*?FTP of \d+ W|(?:<|\d+–)\d+ bpm(?: \(from your heart-rate zones\))?')
+BARE_FIGURE = re.compile(r'(?:<|\d+–)?\d+ (?:bpm|W)$')
+# Where each part of a session's notes starts (coaching/persist.py:_notes): the summary first, then a line each.
+NOTE_LABEL = re.compile(r'^(?:HR|Power|RPE|Talk test|Camp):', re.MULTILINE)
+# What race pacing writes (views/events.py:race_pacing_workout), and its figures in the order they stand there.
 PACING_SENTENCE = re.compile(r'Pacing plan for .*?: about \d+ min at \d+ W average, from CP \d+ W and W′ [\d.]+ kJ, '
                              r'keeping [\d.]+ kJ of W′ for the finish\.')
-PACING_AVERAGE = re.compile(r'(Pacing plan for .*?)\d+ W average')
-PACING_MODEL = re.compile(r'\bCP \d+ W\b|W′ [\d.]+ kJ|\b[\d.]+ kJ of W′')
+PACING_FIGURES = [re.compile(pattern) for pattern in
+                  (r'\d+ W(?=\s+average)', r'(?<=CP)\s+\d+ W\b', r'(?<=W′)\s+[\d.]+ kJ', r'\b[\d.]+ kJ(?=\s+of W′)')]
 
 
 def forget_performance(athlete):
@@ -92,20 +93,51 @@ def _forget_sessions(athlete, notes):
 
 
 def _notes_without_figures(notes, plan):
-    """The notes with what the plan wrote put by feel. Only the plan's own figures go, wherever they now stand, so an
-    edited line loses them and whatever the rider or a coach typed stays."""
+    """The notes with what the plan wrote put by feel. Its text is replaced as a whole where it stands unedited;
+    where it was edited, each of its figures goes once, from the part it was written in. What the rider or a coach
+    typed stays, even the same number elsewhere."""
     if plan.get('race_pacing_event'):
-        notes = PACING_AVERAGE.sub(r'\1', PACING_SENTENCE.sub('', notes))
-        return PACING_MODEL.sub('', notes).strip()
+        return _pacing_without_figures(notes).strip()
     if not plan.get('session_type'):
         return notes
     old, by_feel = plan.get('guidance') or {}, _guidance(plan)
-    changed = [key for key in ('summary', 'hr', 'power') if old.get(key) and old[key] != by_feel.get(key)]
-    for key in changed:
-        notes = notes.replace(old[key], by_feel.get(key, ''))
-    for pattern in GUIDANCE_FIGURES:
-        for figure in {match for key in changed for match in pattern.findall(old[key])}:
-            notes = re.sub(rf'(?<![\d–]){re.escape(figure)}', '', notes)
+    for key, label in (('summary', None), ('hr', 'HR:'), ('power', 'Power:')):
+        if not old.get(key) or old[key] == by_feel.get(key):
+            continue
+        start, end = _part(notes, label)
+        part = notes[start:end]
+        if old[key] in part:
+            part = part.replace(old[key], by_feel.get(key, ''), 1)
+        else:
+            for figure in GUIDANCE_FIGURE.findall(old[key]):
+                bare = BARE_FIGURE.search(figure.split(' (from')[0].strip(' ()'))[0]
+                found = next((text for text in (figure, bare) if text in part), '')
+                part = part.replace(found, '', 1)
+        notes = notes[:start] + part + notes[end:]
+    return notes
+
+
+def _part(notes, label):
+    """Where a part of a session's notes runs: from its label (the summary: the top) to the next one. All of the
+    notes when the label was edited away."""
+    labels = list(NOTE_LABEL.finditer(notes))
+    if label is None:
+        return 0, labels[0].start() if labels else len(notes)
+    at = next((i for i, found in enumerate(labels) if found[0] == label), None)
+    if at is None:
+        return 0, len(notes)
+    return labels[at].start(), labels[at + 1].start() if at + 1 < len(labels) else len(notes)
+
+
+def _pacing_without_figures(notes):
+    whole, count = PACING_SENTENCE.subn('', notes, count=1)
+    if count:
+        return whole
+    position = max(0, notes.find('Pacing plan for'))
+    for pattern in PACING_FIGURES:
+        found = pattern.search(notes, position)
+        if found:
+            notes, position = notes[:found.start()] + notes[found.end():], found.start()
     return notes
 
 
