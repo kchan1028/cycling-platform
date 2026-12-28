@@ -64,7 +64,7 @@ The first three hold up the work. The rest can wait until the step that needs th
 | 3 | Which address does the API use? | `api.getsurgeiq.com`. The main address serves files from S3, so putting `/api` there needs extra routing. |
 | 4 | Which email provider sends sign-up and reset mail? | Any SMTP provider that supports your domain. Pick one before step 2 below. |
 | 5 | Which address do riders write to for help and privacy requests? | One on your domain that you read daily. The public site has no contact address today. |
-| 6 | Which countries and ages at first? | US only, 18 and over, until a lawyer has read the points below. The app allows 13 and over now, so this needs a code change. |
+| 6 | Which countries and ages at first? | US only, 18 and over, until a lawyer has read the points below. The app allows 13 and over now, so the age needs a code change. Keep to the US by inviting only people who tell you they live there. The app doesn't check. |
 | 7 | Bring your local data across? | Start fresh. The local database holds demo accounts and Strava data. Upload your own FIT files instead. |
 | 8 | How long are unanswered invite requests kept? | 90 days, then deleted automatically. No limit is set today. |
 
@@ -151,11 +151,12 @@ stays well under the limit while a long ride uploads.
 
 ### 4. Rehearse before anyone is invited (agent, then you)
 
+- Create your admin account with the new command.
 - Restore a copy of the production database into an empty one and sign in against it, while the only data in it is yours.
   An untested backup may not work when you need it.
 - Stop the scheduler and confirm that the heartbeat alert reaches you. Do the same for the uptime alert.
+- Run through `docs/compliance/incident-response.md` once, including suspending both services.
 - Trigger one test error and find it in Sentry, with no ride or health data in it.
-- Create your admin account with the new command and run through `docs/compliance/incident-response.md` once.
 - Read the privacy policy and terms against what will be live: no Strava, the chosen countries and age, the contact
   address, and Render, Supabase, Sentry and the email provider as companies that handle data.
 
@@ -198,11 +199,20 @@ for this plan. Both are waiting on the roadmap (items 2 and 3).
 
 ## Going back
 
-- **Accounts misbehave:** rebuild the site without `VITE_API_BASE_URL`, deploy, and set the S3 error document back to
-  `404.html`. Sign-in disappears and the public pages carry on. Riders can't reach their data until it is back, so email them.
+- **A rider may be seeing someone else's data, or an account is broken into:** suspend both Render services first.
+  That stops every request and every email, including from riders already signed in. Follow
+  `docs/compliance/incident-response.md`. Before starting the services again, fix the cause and change
+  `DJANGO_SECRET_KEY`, which signs everyone out and cancels unused invite and password links. Stored tokens survive,
+  because they use `FIELD_ENCRYPTION_KEY`.
+- **You want to stop offering accounts, with no risk to data:** rebuild the site without `VITE_API_BASE_URL`, deploy,
+  and set the S3 error document back to `404.html`. This only hides sign-in. The backend still answers anyone who calls
+  it, so never use this step to contain an incident. Riders can't reach their data until it is back, so email them.
 - **A backend release is bad:** redeploy the previous one in Render. Database migrations aren't undone by that, so check
   whether the release had any before choosing this.
-- **Data is damaged:** restore the last daily backup. Up to a day of rides and check-ins is lost.
+- **Data is damaged:** suspend both services and take a copy of the database as it is now. Find out when the damage
+  began, then restore a backup from before that into a separate database and check it there. Switch over only once it is
+  clean, and recover later rides and check-ins from the copy where you can. Backups go back seven days, so damage
+  noticed later than that can't be undone this way.
 
 ## Start here
 
