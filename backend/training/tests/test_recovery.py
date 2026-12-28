@@ -1,5 +1,5 @@
 """Recovery trends: 12 weeks of check-ins against the rider's usual level, beside load and form, with flag days."""
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -8,6 +8,7 @@ from django.test import TestCase
 from training.models import Activity, Athlete, CoachAthlete, DailyCheckIn
 from training.services.check_in_flags import check_in_flags, flag_starts
 from training.services.recovery import RECOVERY_DAYS, recovery_trends
+from training.services.season_analysis import rider_zone
 
 NOW = datetime(2027, 3, 15, 19, tzinfo=timezone.utc)
 TODAY = NOW.date()
@@ -67,6 +68,46 @@ class RecoveryTrendTests(TestCase):
         self.assertEqual(self.day(result, 2)['load'], 80)
         self.assertEqual(self.day(result, 1)['load'], 0)
         self.assertLess(self.day(result, 0)['form'], 0)
+
+    def ride(self, days_ago, hours=3, **fields):
+        return Activity.objects.create(**{
+            'athlete': self.rider, 'started_at': NOW - timedelta(days=days_ago, hours=hours), 'duration_seconds': 3600,
+            'avg_power': 200, 'avg_power_source': 'measured', 'training_load': 50, **fields})
+
+    def test_weight_and_w_per_kg_on_the_days_it_was_logged(self):
+        self.log(3, weight_kg='70')
+        self.log(2, resting_hr=50)
+        self.assertEqual((self.day(recovery_trends(self.rider, NOW), 3)['weight_kg'],
+                          self.day(recovery_trends(self.rider, NOW), 3)['w_per_kg']), (70, None))   # FTP not confirmed
+        Athlete.objects.filter(pk=self.rider.pk).update(performance_data_confirmed=True)
+        self.rider.refresh_from_db()
+        self.rider.settings_history.filter(field='ftp').delete()
+        for value, effective_at in ((210, None), (280, NOW - timedelta(days=1))):
+            self.rider.settings_history.create(field='ftp', value=value, effective_at=effective_at)
+        self.log(0, weight_kg='70')
+        result = recovery_trends(self.rider, NOW)
+        self.assertEqual([self.day(result, ago)['w_per_kg'] for ago in (3, 2, 0)], [3.0, None, 4.0])
+        self.assertIsNone(self.day(result, 2)['weight_kg'])
+        # An FTP that starts at the next midnight, or later today, isn't used yet.
+        midnight = datetime.combine(TODAY - timedelta(days=2), time.min, rider_zone(self.rider))
+        for effective_at in (midnight, NOW + timedelta(minutes=5)):
+            self.rider.settings_history.create(field='ftp', value=350, effective_at=effective_at)
+        result = recovery_trends(self.rider, NOW)
+        self.assertEqual([self.day(result, ago)['w_per_kg'] for ago in (3, 0)], [3.0, 4.0])
+
+    def test_weekly_work_counts_each_ride_with_measured_power_once(self):
+        self.ride(1)                                                    # 720 kJ
+        self.ride(2, avg_power_source='estimated')                      # not measured
+        kept = self.ride(3, avg_power=None, source='strava')
+        self.ride(3, avg_power=100, source='fit', avg_power_source='unknown', duplicate_of=kept)   # its FIT copy: 360 kJ
+        self.ride(4)
+        self.ride(4, avg_power=199)                                     # the same ride, imported twice
+        self.ride(15, avg_power=None)
+        weeks = recovery_trends(self.rider, NOW)['weeks']
+        self.assertEqual(len(weeks), 12)
+        self.assertEqual(weeks[-1], {'date': (TODAY - timedelta(days=6)).isoformat(), 'end': TODAY.isoformat(),
+                                     'work_kj': 1800, 'rides': 4, 'without_power': 1})
+        self.assertEqual([week['work_kj'] for week in weeks[-4:-1]], [None, None, 0])   # before the first ride, no power, no ride
 
     def test_flag_starts_reads_check_ins_once(self):
         for days_ago in range(0, 40):
