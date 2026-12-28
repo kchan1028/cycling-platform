@@ -285,7 +285,7 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
        setRideBike(rideId, chosen).then(({bike}) => setRide(previous => previous && {...previous, bike}))
         .catch(error => setBikeError(error.message)).finally(() => setBikeSaving(false));
       }}>
-       <option value="">{STRAVA_ENABLED ? 'By Strava gear, else your default bike' : 'Your default bike'}</option>
+       <option value="">{STRAVA_ENABLED || fromStrava ? 'By Strava gear, else your default bike' : 'Your default bike'}</option>
        {bikes.filter(bike => !bike.retired || bike.id === ride.bike).map(bike => <option key={bike.id} value={bike.id}>{bike.name}</option>)}
       </select></label>
      {bikeError && <span role="alert" className="ride-analysis-error"> {bikeError}</span>}</p>}

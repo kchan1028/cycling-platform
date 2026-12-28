@@ -95,9 +95,24 @@ test('a rider who is already connected can disconnect but not sync', async ({pag
  await page.goto(`${baseURL}/activities`);
  const connection = page.getByRole('group', {name: 'Strava connection'});
  await expect(connection.getByRole('button')).toHaveText(['Disconnect']);
+ await expect(page.getByText('strava ride')).toBeVisible();   // rides already imported stay, and can be filtered
+ await expect(page.getByRole('main')).toContainText('FIT File');
+ await expect(page.getByText('Strava', {exact: true}).first()).toBeAttached();
  await page.goto(`${baseURL}/today`);
  await expect(page.getByRole('button', {name: 'Disconnect', exact: true})).toBeVisible();
  await expect(page.getByRole('button', {name: /Sync Strava/})).toHaveCount(0);
+});
+
+test('Profile shows the Strava connection only to a rider who has one', async ({page}) => {
+ await stubApp(page);
+ await page.goto(`${baseURL}/profile`);
+ await expect(page.getByRole('heading', {name: 'Privacy & data'})).toBeVisible();
+ await expect(page.getByRole('main')).not.toContainText('Strava');
+ await page.unrouteAll();
+ await stubApp(page, {connected: true});
+ await page.reload();
+ await expect(page.getByRole('heading', {name: 'Strava connection'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Manage connection'})).toBeVisible();
 });
 
 test('the first guide explains FIT files and the sign-in page does not mention Strava', async ({page}) => {

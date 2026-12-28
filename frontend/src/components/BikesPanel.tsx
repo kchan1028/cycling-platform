@@ -183,7 +183,7 @@ export default function BikesPanel() {
  return (
   <section id="bikes" tabIndex={-1} className="profile-panel bikes-panel" aria-labelledby="bikes-heading">
    <h2 id="bikes-heading">Bikes and parts</h2>
-   <p>Rides count for the bike you choose on the ride, else {STRAVA_ENABLED && 'the bike linked to their Strava gear, else '}your default bike.</p>
+   <p>Rides count for the bike you choose on the ride, else {(STRAVA_ENABLED || gear.length > 0) && 'the bike linked to their Strava gear, else '}your default bike.</p>
    {warnings.length > 0 && <ul className="bike-warnings" role="status">{warnings.map(w => <li key={w}>{w}</li>)}</ul>}
    {bikes === null && !loadError && <p>Loading…</p>}
    {/* A failed read isn't urgent (the rest of Profile still works): shown quietly, unlike a failed change. */}
