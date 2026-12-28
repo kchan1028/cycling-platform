@@ -61,4 +61,6 @@ test('an unexpected reply is not drawn', () => {
  assert.equal(isPedalQuadrants({detail: 'no'}), false);
  assert.equal(isPedalQuadrants([]), false);
  assert.equal(isPedalQuadrants({...base, status: 'shown'}), false);
+ assert.equal(isPedalQuadrants({...shown, quadrants: []}), false);
+ assert.equal(isPedalQuadrants({...shown, quadrants: shown.quadrants.slice(1)}), false);
 });

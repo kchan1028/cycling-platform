@@ -27,10 +27,12 @@ export interface ShownQuadrants extends Base {
 
 export type PedalQuadrants = ShownQuadrants | (Base & {status: 'no_pedalling' | 'no_ftp' | 'no_usual_cadence'});
 
+// The chart needs all four quadrants, so an answer without one is treated as a failed load.
 export function isPedalQuadrants(value: unknown): value is PedalQuadrants {
  const data = value as PedalQuadrants | null;
  return Boolean(data && typeof data === 'object' && data.rules && Array.isArray(data.left_out)
   && (data.status === 'shown' ? Array.isArray(data.cells) && Array.isArray(data.quadrants)
+    && Object.keys(QUADRANT).every(key => data.quadrants.some(quadrant => quadrant?.key === key))
    : ['no_pedalling', 'no_ftp', 'no_usual_cadence'].includes(data.status)));
 }
 

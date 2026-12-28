@@ -180,8 +180,12 @@ test('a ride page says why a recording could not be read, and leaves the panel o
  await page.goto(baseURL + '/activities/55');
  await expect(page.getByRole('region', {name: 'Torque and cadence can’t be shown'})).toContainText('This ride’s recording is no longer available');
  reason = 'no_power_or_cadence';
+ const answered = page.waitForResponse(response => response.url().includes('/pedalling/'));
  await page.reload();
- await expect.poll(() => paths.length).toBe(2);
+ await (await answered).finished();
+ expect(paths.length).toBe(2);
+ // Two frames, so the panel has drawn whatever the answer gives it.
+ await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
  await expect(page.getByRole('heading', {name: 'Hill repeats'})).toBeVisible();
  await expect(page.getByText('Torque and cadence')).toHaveCount(0);
 });
