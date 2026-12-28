@@ -1,5 +1,6 @@
 // A rider sets their threshold heart rate in Profile and sees the zones it gives.
 // @covers frontend/src/components/HeartRateZoneField.tsx
+// @covers frontend/src/components/RuleNote.tsx
 // @covers frontend/src/pages/Profile.tsx
 // @covers backend/training/services/rider_heart_rate_zones.py
 import {expect, test, type Page} from '@playwright/test';
@@ -60,15 +61,23 @@ test.beforeAll(async () => {
 test.afterAll(() => { devServer?.kill('SIGTERM'); });
 
 // Returns the profile changes sent. A save replies as the server does: the zones follow the threshold.
-async function stubApp(page: Page, zones: object) {
+async function stubApp(page: Page, zones: object, options?: {
+ zonesAfter?: (threshold: number | null) => object;
+ reject?: {status: number; body: object};
+}) {
  const saves: Record<string, unknown>[] = [];
  let athlete: Record<string, unknown> = {...dashboard.athlete, weight_kg: 70, timezone: 'UTC', heart_rate_zones: zones};
  await page.route('http://localhost:8000/**', route => {
   const {pathname} = new URL(route.request().url());
-  if (pathname.endsWith('/athletes/7/')) {
+  if (pathname.endsWith('/athletes/7/') && route.request().method() !== 'GET') {
    const {threshold_hr, ...rest} = route.request().postDataJSON();
    saves.push({...rest, ...(threshold_hr === undefined ? {} : {threshold_hr})});
-   athlete = {...athlete, ...rest, ...(threshold_hr === undefined ? {} : {heart_rate_zones: threshold_hr ? OWN : NONE})};
+   if (options?.reject) {
+    return route.fulfill({status: options.reject.status, contentType: 'application/json', body: JSON.stringify(options.reject.body)});
+   }
+   const nextZones = threshold_hr === undefined ? undefined
+    : options?.zonesAfter ? options.zonesAfter(threshold_hr) : (threshold_hr ? OWN : NONE);
+   athlete = {...athlete, ...rest, ...(nextZones === undefined ? {} : {heart_rate_zones: nextZones})};
    return route.fulfill({contentType: 'application/json', body: JSON.stringify(athlete)});
   }
   const json = pathname.endsWith('/auth/session/')
@@ -83,7 +92,7 @@ async function stubApp(page: Page, zones: object) {
  return saves;
 }
 
-test('a rider enters a threshold, sees five zones, and can remove it', async ({page}) => {
+test('a rider enters a threshold, sees five zones, and can remove it @smoke', async ({page}) => {
  const saves = await stubApp(page, NONE);
  await page.goto(`${baseURL}/profile`);
  const threshold = page.getByLabel('Threshold heart rate (bpm, optional)');
@@ -123,4 +132,60 @@ test('zones from Strava are named as such, and the form fits a phone', async ({p
  await expect(page.getByText('heart-rate workout targets stay off')).toHaveCount(0);
  await expect(page.getByLabel('Threshold heart rate (bpm, optional)')).toHaveValue('');
  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+});
+
+test('rider zones name where each zone starts, and a confirmed rule drops the estimate', async ({page}) => {
+ await stubApp(page, OWN);
+ await page.goto(`${baseURL}/profile`);
+ await expect(page.getByRole('link', {name: 'How heart rate zones work'})).toHaveAttribute('href', '/guides/heart-rate-zones/');
+ await page.getByText('How this is worked out').click();
+ await expect(page.getByText('Working estimate: the app’s own values, not a published standard.')).toBeVisible();
+ await expect(page.getByText('Zone 2 starts at 81% of your threshold heart rate, zone 3 at 90%, zone 4 at your threshold and zone 5 at 106%. These are Joe Friel’s cycling zones grouped into five.')).toBeVisible();
+
+ await stubApp(page, {...OWN, confirmed: true});
+ await page.goto(`${baseURL}/profile`);
+ await page.getByText('How this is worked out').click();
+ await expect(page.getByText('Zone 2 starts at 81% of your threshold heart rate')).toBeVisible();
+ await expect(page.getByText('Working estimate: the app’s own values, not a published standard.')).toHaveCount(0);
+});
+
+test('clearing the threshold shows the Strava zones the server puts back', async ({page}) => {
+ const saves = await stubApp(page, OWN, {zonesAfter: threshold => threshold == null ? STRAVA : OWN});
+ await page.goto(`${baseURL}/profile`);
+ const threshold = page.getByLabel('Threshold heart rate (bpm, optional)');
+ await threshold.fill('');
+ await page.getByRole('button', {name: 'Save changes'}).click();
+ await expect(page.getByText('Your heart-rate zones from Strava. Enter a threshold to use your own')).toBeVisible();
+ await expect(page.getByRole('list', {name: 'Heart-rate zones'}).getByRole('listitem')).toHaveText(
+  ['Z1 under 121 bpm', 'Z2 121 bpm and over']);
+ await expect(page.getByText('How this is worked out')).toHaveCount(0);
+ expect(saves[0].threshold_hr).toBeNull();
+});
+
+test('a threshold outside 100 to 210 bpm is not saved', async ({page}) => {
+ const saves = await stubApp(page, NONE);
+ await page.goto(`${baseURL}/profile`);
+ const threshold = page.getByLabel('Threshold heart rate (bpm, optional)');
+ await threshold.fill('99');
+ await page.getByRole('button', {name: 'Save changes'}).click();
+ await expect(threshold).toHaveJSProperty('validity.rangeUnderflow', true);
+ await threshold.fill('211');
+ await page.getByRole('button', {name: 'Save changes'}).click();
+ await expect(threshold).toHaveJSProperty('validity.rangeOverflow', true);
+ expect(saves).toEqual([]);
+});
+
+test('a refused threshold save shows the consent error and leaves the zones unset', async ({page}) => {
+ const saves = await stubApp(page, NONE, {reject: {status: 400, body: {threshold_hr: [
+  'Turn on consent for training and heart-rate data in Privacy & data before adding your threshold heart rate.',
+ ]}}});
+ await page.goto(`${baseURL}/profile`);
+ const threshold = page.getByLabel('Threshold heart rate (bpm, optional)');
+ await threshold.fill('165');
+ await page.getByRole('button', {name: 'Save changes'}).click();
+ await expect(page.getByRole('alert').filter({hasText: 'Turn on consent'})).toHaveText(
+  'threshold_hr: Turn on consent for training and heart-rate data in Privacy & data before adding your threshold heart rate.');
+ await expect(threshold).toHaveValue('165');
+ await expect(page.getByRole('list', {name: 'Heart-rate zones'})).toHaveCount(0);
+ expect(saves[0].threshold_hr).toBe(165);
 });
