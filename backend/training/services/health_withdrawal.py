@@ -52,6 +52,8 @@ STEP_CUES = ('Even pacing.', 'Steady; flat or rolling terrain.', 'Hard but contr
 STEP_FIGURES = re.compile(f"(?:{'|'.join(map(re.escape, STEP_CUES))}) RPE (?:{'|'.join(map(re.escape, lib.RPE.values()))})"
                           r'\. (?:HR (?:<|\d+–)\d+ bpm\.|Power (?:<|\d+–)\d+ W \([^)]*% FTP\))|' + PACING_STEP.pattern)
 PERIOD = re.compile(r'\b\d+-week\b|\blast \d+ (?:days|weeks)\b')   # in a load check's comparison with recent riding
+# The first and last step the planner gives its rides, as (kind, label, instruction) (coaching/sessions.py).
+PLANNER_ENDS = [('warmup', 'Warm-up', lib.WARMUP_TEXT), ('cooldown', 'Cool-down', lib.COOLDOWN_TEXT)]
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
@@ -93,12 +95,8 @@ def holds_performance(athlete):
     for workout in athlete.workouts.all():
         plan = workout.plan or {}
         # A session rebuilt by feel can still have them as a coach published it or as it went to Wahoo.
-        for version in (workout.assigned_snapshot, workout.wahoo_sent_snapshot):
-            if version and written_by_plan(workout) and (
-                    _holds_figures(version.get('notes') or '', version.get('structure'))
-                    or SUMMARY_FIGURE.search(version.get('notes') or '')
-                    or _without_own_numbers(version.get('structure')) != version.get('structure')):
-                return True
+        if any(_kept_version_holds(workout, version) for version in (workout.assigned_snapshot, workout.wahoo_sent_snapshot)):
+            return True
         if workout.interval_result or workout.race_pacing_snapshot:
             return True
         # A session planned without zones or an FTP holds none, so it needn't have been through a withdrawal.
@@ -112,6 +110,17 @@ def holds_performance(athlete):
         if not _planned_without_rides(athlete, week):
             return True
     return False
+
+
+def _kept_version_holds(workout, version):
+    """Whether a plan workout as published or as sent to Wahoo holds figures. In one cleaned before, what is the same
+    as the workout now was typed since, and is theirs."""
+    if not version or not written_by_plan(workout):
+        return False
+    notes, structure = version.get('notes') or '', version.get('structure')
+    if workout.figures_removed and (notes, structure) == (workout.notes or '', workout.structure):
+        return False
+    return bool(_holds_figures(notes, structure) or SUMMARY_FIGURE.search(notes) or _without_own_numbers(structure) != structure)
 
 
 def _holds_any(session):
@@ -164,6 +173,7 @@ def _forget_sessions(athlete, held):
                 plan['original'] = {**plan['original'], 'why': ''}
             workout.figures_removed = True
         elif workout.figures_removed:   # what was typed since is theirs; putting the figures back clears this (on_edit)
+            _clean_kept_versions(workout, today)
             continue
         elif plan.get('race_pacing_event'):
             workout.notes, workout.structure = cleaned_notes, _without_own_numbers(workout.structure)
@@ -186,6 +196,21 @@ def _forget_sessions(athlete, held):
             garmin.mark_needs_sync(workout.pk)
             changed.append(workout)
     transaction.on_commit(lambda: [garmin.sync_change(workout) for workout in changed])
+
+
+def _clean_kept_versions(workout, today):
+    """The published and sent versions of a workout cleaned before, which can still hold what it lost."""
+    fields = []
+    if _kept_version_holds(workout, workout.assigned_snapshot):
+        old = workout.assigned_snapshot
+        workout.assigned_snapshot = {**old, 'notes': _lines_without_numbers(old.get('notes') or ''),
+                                     'structure': _without_own_numbers(old.get('structure'))}
+        fields.append('assigned_snapshot')
+    if _kept_version_holds(workout, workout.wahoo_sent_snapshot):
+        workout.wahoo_sent_snapshot = {} if workout.scheduled_date >= today else None   # as in _forget_sessions
+        fields.append('wahoo_sent_snapshot')
+    if fields:
+        workout.save(update_fields=fields)
 
 
 def _steps_as_planned(workout):
@@ -287,7 +312,7 @@ def _holds_figures(notes, structure):
     """Whether notes or steps have the rider's figures in the app's own words, or the planner's steps with targets
     in the rider's own numbers."""
     steps = (structure or {}).get('steps') or []
-    planned = [step.get('instruction') for step in steps[:1] + steps[-1:]] == [lib.WARMUP_TEXT, lib.COOLDOWN_TEXT]
+    planned = [(step.get('kind'), step.get('label'), step.get('instruction')) for step in steps[:1] + steps[-1:]] == PLANNER_ENDS
     own = any(target.get('type') in OWN_NUMBERS for target in _targets(structure))
     return bool(NOTE_FIGURES.search(notes) or STEP_FIGURES.search(json.dumps(steps, ensure_ascii=False)) or (planned and own))
 

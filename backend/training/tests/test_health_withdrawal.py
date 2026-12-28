@@ -16,7 +16,7 @@ from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySum
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build
-from training.services.health_withdrawal import STEP_FIGURES, SUMMARY_FIGURE, _by_feel, _notes_without_figures, _summary_beside_its_target, content_version
+from training.services.health_withdrawal import STEP_FIGURES, SUMMARY_FIGURE, _by_feel, _notes_without_figures, _summary_beside_its_target, content_version, holds_performance
 from training.services.workout_block import copy_fields
 
 HR_ZONES = [[0, 121], [121, 147], [147, 163], [163, 179], [179, None]]
@@ -546,14 +546,37 @@ class HealthWithdrawalTests(TestCase):
                     self.assertEqual(bool(pattern.search(text)), holds, (ctx['mode'], session_type))
 
     def test_a_riders_own_effort_and_heart_rate_are_kept(self):
-        steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': 'RPE moderate. HR 140–150 bpm.', 'cadence': None, 'ramp': False,
-                                          'duration': {'type': 'time', 'seconds': 1200}, 'target': {'type': 'hr_bpm', 'low': 140, 'high': 150}}]}
-        own = self.post('/api/workouts/', {'name': 'Mine', 'workout_type': 'Tempo', 'notes': 'Meet at 9', 'structure': steps,
-                                           'scheduled_date': self.today.isoformat()}).json()
-        self.assertFalse(own['from_plan'])
+        step = lambda text: {'kind': 'work', 'label': 'Tempo', 'instruction': text, 'cadence': None, 'ramp': False,
+                             'duration': {'type': 'time', 'seconds': 1200}, 'target': {'type': 'hr_bpm', 'low': 140, 'high': 150}}
+        # The second has the planner's warm-up and cool-down sentences, on steps of the rider's own.
+        for texts in (['RPE moderate. HR 140–150 bpm.'], ['Build gradually. RPE 2–3/10.', 'Spin easy.']):
+            steps = {'version': 1, 'steps': [step(text) for text in texts]}
+            own = self.post('/api/workouts/', {'name': 'Mine', 'workout_type': 'Tempo', 'notes': 'Meet at 9', 'structure': steps,
+                                               'scheduled_date': self.today.isoformat()}).json()
+            self.assertFalse(own['from_plan'])
+            self.withdraw()
+            kept = self.client.get(f"/api/workouts/{own['id']}/").json()
+            self.assertEqual((kept['notes'], kept['structure']), ('Meet at 9', steps))
+            self.post('/api/account/health-consent/', {'consent': True})
+
+    def test_a_cleaned_copys_published_and_sent_versions_are_cleaned_too(self):
+        steps = {'version': 1, 'steps': [{'kind': 'work', 'instruction': 'Hold 293 watts', 'target': {'type': 'power_watts', 'low': 280, 'high': 295}}]}
+        old = {'notes': '2 × 20 min @ 147–163 bpm\nBring a jacket', 'structure': steps}
+        typed = {'notes': 'Hold 240 W', 'structure': steps}
+        fields = {'athlete': self.athlete, 'workout_type': 'Tempo', 'scheduled_date': self.today, 'figures_removed': True, **typed}
+        copy = Workout.objects.create(name='Copy', from_plan=True, assigned_snapshot=old, wahoo_sent_snapshot=old, **fields)
+        pacing = Workout.objects.create(name='Pacing', plan={'race_pacing_event': 5}, assigned_snapshot=old, wahoo_sent_snapshot=old, **fields)
+        since = Workout.objects.create(name='Since', from_plan=True, assigned_snapshot=typed, wahoo_sent_snapshot=typed, **fields)
         self.withdraw()
-        kept = self.client.get(f"/api/workouts/{own['id']}/").json()
-        self.assertEqual((kept['notes'], kept['structure']), ('Meet at 9', steps))
+        for workout in (copy, pacing, since):
+            workout.refresh_from_db()
+            self.assertEqual((workout.notes, workout.structure), ('Hold 240 W', steps))   # typed since the first withdrawal
+        for workout in (copy, pacing):
+            self.assertEqual(workout.assigned_snapshot['notes'], 'Bring a jacket')
+            self.assertEqual(workout.assigned_snapshot['structure']['steps'][0]['target'], {'type': 'none'})
+            self.assertEqual(workout.wahoo_sent_snapshot, {})
+        self.assertEqual((since.assigned_snapshot, since.wahoo_sent_snapshot), (typed, typed))
+        self.assertFalse(holds_performance(self.athlete))
 
     def test_a_rider_who_never_withdrew_edits_a_plan_without_a_version(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None, performance_data_confirmed=False, training_zones=None)
