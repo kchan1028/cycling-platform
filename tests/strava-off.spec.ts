@@ -255,6 +255,7 @@ for (const configured of [true, false]) {
   await page.goto(`${baseURL}/today`);
   await expect(page.getByText('Garmin isn’t available at the moment. You can still disconnect your account.')).toBeVisible();
   await page.getByRole('button', {name: 'Disconnect Garmin'}).click();
+  await expect(page.getByText('Garmin disconnected.')).toBeVisible();
   await expect(page.getByRole('button', {name: 'Disconnect Garmin'})).toHaveCount(0);
   await expect(page.getByRole('button', {name: 'Connect Garmin'})).toHaveCount(0);
   expect(disconnected).toEqual(['garmin']);

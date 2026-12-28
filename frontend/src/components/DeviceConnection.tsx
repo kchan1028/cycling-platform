@@ -40,7 +40,7 @@ export default function DeviceConnection({provider, onActivitiesChange, showRide
  }, [provider, canImportRides, meta.name]);
 
  const offered = Boolean(status?.configured) && OFFERED[provider];
- if (!status || (!offered && !status.connected)) return null;
+ if (!status || (!offered && !status.connected && !message)) return null;
  const pending = status.pending_removals || 0;
 
  const connect = async () => {
@@ -81,7 +81,8 @@ export default function DeviceConnection({provider, onActivitiesChange, showRide
 
  return (
   <div style={{marginTop:'16px', paddingTop:'14px', borderTop:'1px solid #252e3e'}}>
-   <p style={{margin:'0 0 10px'}}>{!offered ? `${meta.name} isn’t available at the moment. You can still disconnect your account.` : canImportRides ? 'Import recent completed rides from Wahoo.' : status.connected ? meta.connectedNote : meta.pitch}</p>
+   {!offered && status.connected && <p style={{margin:'0 0 10px'}}>{meta.name} isn’t available at the moment. You can still disconnect your account.</p>}
+   {offered && <p style={{margin:'0 0 10px'}}>{canImportRides ? 'Import recent completed rides from Wahoo.' : status.connected ? meta.connectedNote : meta.pitch}</p>}
    {message && <p role="status" style={{color:'#9cff78', fontSize:'13px', margin:'0 0 10px'}}>{message}</p>}
    {status.connected && pending > 0 && (
     <p role="status" style={{color:'#ffb84d', fontSize:'13px', margin:'0 0 10px'}}>
@@ -100,7 +101,7 @@ export default function DeviceConnection({provider, onActivitiesChange, showRide
     <button onClick={disconnect} disabled={busy || importing} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>
      Disconnect {meta.name}
     </button>
-   ) : (
+   ) : offered && (
     <button onClick={connect} disabled={busy} style={{background:meta.color, color:'#fff', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
      <Link2 size={17}/> {busy ? `Opening ${meta.name}…` : `Connect ${meta.name}`}
     </button>

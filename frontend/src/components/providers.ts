@@ -41,10 +41,11 @@ export const PROVIDERS: Record<Provider, {
 
 export const isProvider = (key: string): key is Provider => key === 'garmin' || key === 'wahoo';
 
-// Calendar badges: where each workout's copy is, and which ones need sending again.
-export function deviceBadges(status: Partial<Record<Provider, 'sent' | 'out_of_date' | null>> | undefined) {
+// Calendar badges: where each workout's copy is, and which ones need sending again. None for a service this build
+// doesn't offer, as there is no way to send again.
+export function deviceBadges(status: Partial<Record<Provider, 'sent' | 'out_of_date' | null>> | undefined, offered: Record<Provider, boolean> = OFFERED) {
  return (Object.keys(PROVIDERS) as Provider[])
-  .filter(provider => status?.[provider])
+  .filter(provider => offered[provider] && status?.[provider])
   .map(provider => status![provider] === 'out_of_date'
    ? {provider, warning: true, text: `${PROVIDERS[provider].name}: send again`}
    : {provider, warning: false, text: `On ${PROVIDERS[provider].name}`});

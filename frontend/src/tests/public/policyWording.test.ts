@@ -76,3 +76,18 @@ test('the Garmin calendar guide says each workout is sent by hand and may need s
  assert.match(guide, /tells you if an update didn\u2019t reach Garmin and the workout needs sending again/);
  assert.doesNotMatch(guide, /Garmin calendar automatically (With|Available)/);
 });
+
+test('the policies say what outlasts a withdrawal, a disconnect and a coach, and what Garmin and Wahoo receive', async () => {
+ for (const render of [await launch, await full]) {
+  for (const path of ['/privacy/', '/health-data-privacy/']) assert.match(text(render(path)), /Weekly plans already made, power test results and how closely you hit a workout\u2019s targets also stay/, path);
+  assert.match(text(render('/privacy/')), /Feedback on your rides, your replies to it, and notes they wrote on your goal or power profile stay/);
+ }
+ const all = text((await full)('/privacy/'));
+ assert.match(all, /Garmin receives the workout\u2019s name, any notes on it/);
+ assert.match(all, /Wahoo receives the workout\u2019s name, any notes on it.*your FTP if you\u2019ve confirmed it/);
+ assert.match(all, /already worked out from those rides stay with your account/);
+ assert.match(all, /we keep your Wahoo user ID and that workout\u2019s ID until you reconnect or delete your account/);
+ assert.match(text((await full)('/health-data-privacy/')), /Garmin or Wahoo, if you connect it, for each workout you send.*for Wahoo your FTP/);
+ assert.doesNotMatch(text((await garminOnly)('/health-data-privacy/')), /for Wahoo your FTP/);
+ assert.doesNotMatch(text((await launch)('/health-data-privacy/')), /for each workout you send/);
+});

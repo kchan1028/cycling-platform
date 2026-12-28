@@ -10,7 +10,9 @@
 | Share links (with the route, if the rider included it) | The rider removes it, the ride is deleted, consent is withdrawn or the account is deleted | `ShareLink`; `account/health-consent/` |
 | Coaching messages and team announcements | Either side ends the coaching link (announcements: the coach's account is deleted), or either account is deleted | Database cascade from the coach-athlete link |
 | Weekly summaries | Eight weeks, or account deletion | `send_weekly_summaries --execute` |
-| Browser alert subscriptions (address and keys, encrypted) | The rider turns alerts off, the browser's push service reports it expired, or account deletion | `MessagePushSubscription`; `send_message_push` |
+| Browser alert subscriptions (address and secret key encrypted; the public key isn't secret) | The rider turns alerts off, the browser's push service reports it expired, or account deletion | `MessagePushSubscription`; `send_message_push` |
+| Figures worked out from rides: zones and ride figures in weekly plans, the power test model, planned vs actual interval results | Account deletion; consent withdrawal and disconnecting Strava leave them | `TrainingWeek.analysis`, `Athlete.tested_power_model`, `Workout.interval_result` |
+| Garmin or Wahoo workouts waiting to be removed there (the account's ID and the workout's) | Removed there, or account deletion; disconnecting leaves them, for a reconnect to the same account | `PendingGarminDeletion`, `PendingWahooDeletion` |
 | Races and their course files (route), bikes and parts | The rider deletes them, or the account is deleted | Database cascade from the athlete |
 | Calendar links and personal access tokens (digest only) | Turned off or replaced; a token expires after 90 days; a coach's calendar link also ends with the coaching | `CalendarFeed`, `PersonalAccessToken` |
 | Coach feedback on rides | The coach deletes it, or the ride, the athlete's account or the coach's account is deleted | Author `DELETE`; database cascade from the ride and both accounts |

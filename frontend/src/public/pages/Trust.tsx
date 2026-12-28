@@ -135,7 +135,8 @@ export function PrivacyPage() {
    <p>
     You can withdraw consent in My profile at any time. That {STRAVA_ENABLED && 'disconnects Strava and '}deletes your rides, heart-rate zones, readiness history, daily
     check-ins and share links. Your FTP and weight, with their history, and your goals, workouts, plans, messages and coaches’ notes stay
-    until you delete your account, and weekly summaries already made are deleted after eight weeks. To have any of them removed sooner, contact <ContactLink/>. Washington, Nevada and Connecticut residents: see our{' '}
+    until you delete your account. Weekly plans already made, power test results and how closely you hit a workout’s targets also stay, and they include zones and figures worked out from your rides.
+    Weekly summaries already made are deleted after eight weeks. To have any of them removed sooner, contact <ContactLink/>. Washington, Nevada and Connecticut residents: see our{' '}
     <Link to="/health-data-privacy/">consumer health data policy</Link>.
    </p>
 
@@ -166,7 +167,8 @@ export function PrivacyPage() {
    </p>
    <p>
     When you disconnect Strava, or revoke access from Strava’s settings, we revoke our access and delete the tokens, zones and every
-    activity imported from Strava. Activities you delete on Strava are deleted here too. Strava’s own privacy policy covers data on Strava.
+    activity imported from Strava. Weekly plans, power test results and workout results already worked out from those rides stay with your
+    account. Activities you delete on Strava are deleted here too. Strava’s own privacy policy covers data on Strava.
    </p>
    </>}
 
@@ -175,8 +177,8 @@ export function PrivacyPage() {
    <p>
     Connecting {DEVICES_OFF.replace(' and ', ' or ')} is not available yet. Unless you connected an account while that was on offer, we don’t receive data from{' '}
     {DEVICES_OFFERED ? 'it or send your data to it' : 'either company or send your data to them'}. If you did, workouts you’ve already sent may still be updated or
-    removed there until you disconnect the account in the app. Disconnecting also deletes the access tokens and IDs we hold for it, and any
-    rides imported from it. We’ll update this policy before connecting becomes available.
+    removed there until you disconnect the account in the app. Disconnecting also deletes the access tokens we hold for it and any rides
+    imported from it, and the IDs, except those of a workout still waiting to be removed there. We’ll update this policy before connecting becomes available.
    </p>
    </>}
 
@@ -184,13 +186,15 @@ export function PrivacyPage() {
    <h2>Garmin Connect</h2>
    <p>
     Connecting Garmin is optional. If you connect it, we can send a workout you choose to your Garmin Connect calendar, and from there it
-    syncs to your watch or bike computer. Garmin receives the workout’s name, steps, durations and targets (power in watts, worked out from the FTP
+    syncs to your watch or bike computer. Garmin receives the workout’s name, any notes on it, steps, durations and targets (power in watts, worked out from the FTP
     you confirmed, heart rate or cadence) and the date it’s scheduled for. We store your Garmin user ID, the access and refresh tokens Garmin
     issues (encrypted), and the ID of each workout we sent, so sending it again replaces the old copy. We don’t read activities or health data
     from Garmin.
    </p>
    <p>
-    When you disconnect Garmin or delete your account, we end our access on Garmin’s side and delete the tokens and IDs. Workouts already on
+    When you disconnect Garmin or delete your account, we end our access on Garmin’s side and delete the tokens and IDs. If a workout you
+    deleted was still waiting to be removed from Garmin, we keep your Garmin user ID and that workout’s ID until you reconnect or delete
+    your account. Workouts already on
     your Garmin calendar stay there until you remove them in Garmin Connect. Garmin’s own privacy policy covers data on Garmin.
    </p>
    </>}
@@ -199,8 +203,8 @@ export function PrivacyPage() {
    <h2>Wahoo</h2>
    <p>
     Connecting Wahoo is optional. If you connect it, we can send a workout you choose to your Wahoo account, and from there it shows on
-    your ELEMNT or in the Wahoo app. Wahoo receives the workout’s name, steps, durations and targets (power as a share of the FTP you
-    confirmed, or in watts, heart rate in bpm, cadence), your FTP when a step uses it, and the date it’s scheduled for. We store your Wahoo
+    your ELEMNT or in the Wahoo app. Wahoo receives the workout’s name, any notes on it, steps, durations and targets (power as a share of the FTP you
+    confirmed, or in watts, heart rate in bpm, cadence), your FTP if you’ve confirmed it, and the date it’s scheduled for. We store your Wahoo
     user ID, the access and refresh tokens Wahoo issues (encrypted), and the IDs of each workout we sent, so sending it again replaces the old
     copy. When you choose to import Wahoo rides, we fetch your recent workouts with your consent and keep only completed cycling summaries.
     We store each ride’s Wahoo ID, name,
@@ -208,14 +212,16 @@ export function PrivacyPage() {
     receives as described in its own privacy policy.
    </p>
    <p>
-    When you disconnect Wahoo or delete your account, we revoke our access on Wahoo’s side and delete the tokens, IDs, and imported Wahoo rides. Deleting a workout
+    When you disconnect Wahoo or delete your account, we revoke our access on Wahoo’s side and delete the tokens, IDs, and imported Wahoo rides. If a workout
+    you deleted was still waiting to be removed from Wahoo, we keep your Wahoo user ID and that workout’s ID until you reconnect or delete
+    your account. Deleting a workout
     here removes it from Wahoo too; workouts already in your Wahoo account otherwise stay there until you remove them.
    </p>
    </>}
 
    <h2>Who can see your data</h2>
    <ul>
-    <li><strong>Coaches:</strong> a coach can invite you by your email address. Until you accept, the coach sees only your display name and that the invitation is pending. Once you accept, the coach can see your profile, goals, calendar, workouts, weekly plans, rides and the analysis of them, and your check-in answers except the note. The coach can also place draft workouts on your calendar. They see your route maps only if you turn that on in My profile. Removing a coach ends their access and deletes your messages with them and their private notes. Coaches never see your email, your password or the access tokens of services you connect.</li>
+    <li><strong>Coaches:</strong> a coach can invite you by your email address. Until you accept, the coach sees only your display name and that the invitation is pending. Once you accept, the coach can see your profile, goals, calendar, workouts, weekly plans, rides and the analysis of them, and your check-in answers except the note. The coach can also place draft workouts on your calendar. They see your route maps only if you turn that on in My profile. Removing a coach ends their access and deletes your messages with them and their private notes. Feedback on your rides, your replies to it, and notes they wrote on your goal or power profile stay. Coaches never see your email, your password or the access tokens of services you connect.</li>
     <li><strong>Anyone you give a link to:</strong> if you make a link to share a ride or a monthly recap, anyone with it can see that ride, and its route if you include it, or that recap, until you remove the link. A calendar link shows your planned workouts in a calendar app, to you or to a coach who made one, and works for anyone who has it until it’s turned off. A personal access token you create lets another program download your data for 90 days, or until you remove it.</li>
     {JOINING_ENABLED && <li><strong>Other riders:</strong> if you join an event or challenge, your display name appears on its participant list or leaderboard.</li>}
     <li><strong>Home location</strong> {JOINING_ENABLED ? 'is used only to show you announcements for your area; it ' : ''}isn’t shown to other riders.</li>
@@ -226,7 +232,7 @@ export function PrivacyPage() {
    <p>
     We send account emails when they’re needed: confirming your address, resetting your password, invites, and a warning before an inactive
     account is deleted. Workout reminders, weekly summaries, message counts, bike service reminders and goal progress are emailed only if you
-    turn them on in My profile. Coaches also get a daily email unless they turn it off.
+    turn them on in My profile. Coaches also get a daily email unless they turn it off, and can choose emails about their athletes’ goal progress.
    </p>
    <p>
     Some of these emails contain training or health details. A weekly summary includes your hours, load, best efforts and goal progress. The
@@ -365,13 +371,15 @@ export function HealthDataPage() {
    <ul>
     <li>Coaches you have accepted. They see your check-in answers but not the note you write with them.</li>
     <li>Anyone you give a link to a shared ride or monthly recap.</li>
+    {DEVICES_OFFERED && <li>{DEVICES_OFFERED}, if you connect it, for each workout you send: its power and heart-rate targets and any notes on it{WAHOO_ENABLED && ', and for Wahoo your FTP if you’ve confirmed it'}.</li>}
     <li>Our service providers, which process it on our instructions: Supabase (database hosting), our application hosting provider and our email provider, when an email to you or your coach includes training details. If you turn on browser alerts, your browser’s push service delivers them encrypted.</li>
    </ul>
    <h2>Consent</h2>
    <p>
     We collect and share health data only with your consent, given at sign-up. You can withdraw it in My profile. That {STRAVA_ENABLED && 'disconnects Strava and '}deletes
     your rides, heart-rate zones, readiness history, daily check-ins and share links. Your FTP and weight, with their history, your goals and
-    coaches’ notes stay until you delete your account or ask us to remove them. Weekly summaries already made are deleted after eight weeks.
+    coaches’ notes stay until you delete your account or ask us to remove them. Weekly plans already made, power test results and how closely you hit a workout’s targets also stay, and they include zones and figures worked out from your rides.
+    Weekly summaries already made are deleted after eight weeks.
    </p>
    <h2>Your rights</h2>
    <ul>

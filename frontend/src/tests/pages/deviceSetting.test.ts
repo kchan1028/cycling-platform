@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {deviceEnabled} from '../../features';
-import {withOffered} from '../../components/providers';
+import {deviceBadges, withOffered} from '../../components/providers';
 import type {WorkoutDeviceInfo} from '../../types/types';
 
 test('a deployed build leaves Garmin and Wahoo off unless each is asked for; local development has them on', () => {
@@ -22,4 +22,10 @@ test('a service this build does not offer moves to "not available yet", and down
  assert.deepEqual(shown.platforms.map(p => p.key), ['fit', 'wahoo']);
  assert.deepEqual(shown.unavailable.map(p => p.label), ['Send to garmin']);
  assert.equal(withOffered(info, {garmin: true, wahoo: true}), info);
+});
+
+test('the calendar shows no badge for a service this build does not offer', () => {
+ const status = {garmin: 'sent', wahoo: 'out_of_date'} as const;
+ assert.deepEqual(deviceBadges(status, {garmin: true, wahoo: false}).map(badge => badge.text), ['On Garmin']);
+ assert.deepEqual(deviceBadges(status, {garmin: true, wahoo: true}).map(badge => badge.text), ['On Garmin', 'Wahoo: send again']);
 });
