@@ -24,14 +24,20 @@ def saved_runs(ride):
     return (ride.best_efforts or {}).get('drag_runs') or [] if isinstance(ride.best_efforts, dict) else []
 
 
+def _same_pair(run, setup):
+    """Whether a named pair is this one. Both its start and its end must be where they were, give or take a few seconds,
+    which only one pair can match, so a pair that a new analysis splits or joins, however unevenly, is another one."""
+    return all(abs(run[end] - setup[end]) <= SAME_PAIR_SECONDS for end in ('start_seconds', 'end_seconds'))
+
+
+def names_of_missing_pairs(setups, runs):
+    """The saved names whose pairs aren't among these, such as while a sensor correction leaves them out."""
+    return [setup for setup in setups if not any(_same_pair(run, setup) for run in runs)]
+
+
 def _name(run, setups):
-    """The name of the saved pair ridden at the same time as this one. Both its start and its end must be where they were,
-    give or take a few seconds, which only one pair can match, so a pair that a new analysis splits or joins, however
-    unevenly, loses its name."""
-    for setup in setups:
-        if all(abs(run[end] - setup[end]) <= SAME_PAIR_SECONDS for end in ('start_seconds', 'end_seconds')):
-            return setup['name']
-    return None
+    """The name of the saved pair ridden at the same time as this one."""
+    return next((setup['name'] for setup in setups if _same_pair(run, setup)), None)
 
 
 def _positions(pairs):

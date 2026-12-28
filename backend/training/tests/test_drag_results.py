@@ -117,6 +117,14 @@ class DragTestApiTests(TestCase):
             with self.subTest(share=share):
                 self.assertEqual([pair['setup'] for pair in self.client.get(self.url()).json()['pairs']], [None, None, None, 'Aero'])
 
+    def test_saving_keeps_the_names_of_pairs_missing_for_now(self):
+        self.put()
+        Activity.objects.filter(pk=self.activity.pk).update(best_efforts={'drag_runs': self.runs[:2]})   # a sensor correction
+        self.assertEqual(self.put(names=('Drops', '')).status_code, 200)
+        Activity.objects.filter(pk=self.activity.pk).update(best_efforts={'drag_runs': self.runs})
+        names = [pair['setup'] for pair in self.client.get(self.url()).json()['pairs']]
+        self.assertEqual(names, ['Drops', None, 'hoods', 'Aero'])
+
     def test_an_old_page_cannot_name_a_pair_that_now_ends_elsewhere(self):
         first = self.runs[0]
         shorter = {**first, 'end_seconds': (first['start_seconds'] + first['end_seconds']) // 2}

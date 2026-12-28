@@ -96,7 +96,10 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
    // A read that overlapped this change may hold what was there before it, or newer passes than this reply: drop it and
    // read once more.
    if (read.current !== settled) { read.current?.controller.abort(); setAttempt(value => value + 1); }
-   setLoaded({result: next, recording}); setEdits({}); setStatus(done);
+   setLoaded({result: next, recording}); setStatus(done);
+   // A save sends only the pairs on the screen: a name typed on a pair this analysis didn't find is still unsaved.
+   const sent = ['bike', 'crr', ...nameable.map(pairKey)];
+   setEdits(current => kind === 'remove' ? {} : Object.fromEntries(Object.entries(current).filter(([field]) => !sent.includes(field))));
   } catch (error) { setStatus(error.message); } finally { setBusy(''); }
  }
  const save = (event: React.FormEvent) => {

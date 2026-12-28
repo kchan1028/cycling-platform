@@ -273,6 +273,27 @@ test('an edit that was saved elsewhere gives way to what is saved after it', asy
  await expect(bike).toHaveValue('10');
 });
 
+test('a save keeps the name typed on a pair that is missing for now', async ({page}) => {
+ let reads = 0;
+ const one = {pairs: [pair(0, 0.331)]}, saved = {...pair(0, 0.331), setup: 'Hoods'};
+ await stub(page, method => {
+  if (method === 'PUT') return {json: result({saved: true, pairs: [saved]})};
+  reads += 1;
+  return {json: reads === 1 ? result() : reads === 2 ? result(one) : result({saved: true, pairs: [saved, pair(1, 0.301)]})};
+ });
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ await card.getByRole('combobox', {name: 'Position on pair 1'}).fill('Hoods');
+ await card.getByRole('combobox', {name: 'Position on pair 2'}).fill('Aero bars');
+ await loadFitFile(page);
+ await expect(card.getByRole('combobox')).toHaveCount(1);
+ await card.getByRole('button', {name: 'Save'}).click();
+ await expect(card.getByText('Saved.')).toBeVisible();
+ await page.getByRole('button', {name: 'Load FIT timeline'}).click();
+ await expect(card.getByRole('combobox', {name: 'Position on pair 2'})).toHaveValue('Aero bars');
+ await expect(card.getByRole('button', {name: 'Save'})).toBeEnabled();
+});
+
 test('a new analysis that arrives during a save does not undo it', async ({page}) => {
  let reads = 0, saved = false;
  const reply = gate();
