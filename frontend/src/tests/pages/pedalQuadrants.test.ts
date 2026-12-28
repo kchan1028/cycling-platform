@@ -32,6 +32,13 @@ test('a recording that could not be read says why, not to buy sensors', () => {
  assert.equal(quadrantFinding(missing('never_pedalled')), 'No pedalling was recorded');
  assert.match(quadrantNeeds(missing('never_pedalled'), false), /no pedalling on this ride/);
  assert.equal(withoutSensors(missing('never_pedalled')), false);
+ // The backend lists never_pedalled first; a ride that can still be read matters more.
+ const mixed = (...reasons: ('never_pedalled' | 'waiting' | 'denied' | 'no_power_or_cadence')[]): PedalQuadrants =>
+  ({...base, status: 'no_pedalling', left_out: reasons.map(reason => ({reason, count: 1}))});
+ assert.equal(quadrantFinding(mixed('never_pedalled', 'waiting')), 'Torque and cadence can’t be shown');
+ assert.match(quadrantNeeds(mixed('never_pedalled', 'waiting'), false), /haven’t been read/);
+ assert.match(quadrantNeeds(mixed('never_pedalled', 'denied'), false), /Reconnect Strava/);
+ assert.match(quadrantNeeds(mixed('no_power_or_cadence', 'never_pedalled'), false), /both a power meter and a cadence sensor/);
  assert.match(quadrantNeeds(missing('sensor_excluded'), false), /^Power or cadence was excluded from this ride in Sensor corrections/);
  assert.match(quadrantNeeds(missing('no_power_or_cadence', 4), false), /both a power meter and a cadence sensor/);
  assert.deepEqual([withoutSensors(missing('waiting')), withoutSensors(missing('no_power_or_cadence')), withoutSensors(shown)], [false, true, false]);

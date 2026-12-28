@@ -50,7 +50,9 @@ const NO_SPLIT = {
 };
 
 // Why nothing can be shown when it isn't for want of a power meter or cadence sensor; undefined when it is.
-const unread = (data: PedalQuadrants) => data.left_out.find(({reason}) => reason !== 'no_power_or_cadence')?.reason;
+// "Never pedalled" is only the answer when it is true of every ride: one that couldn't be read may have pedalling.
+const unread = (data: PedalQuadrants) => data.left_out.find(({reason}) => reason !== 'no_power_or_cadence' && reason !== 'never_pedalled')?.reason
+ ?? (data.left_out.length && data.left_out.every(({reason}) => reason === 'never_pedalled') ? 'never_pedalled' : undefined);
 
 // A ride recorded without a power meter or cadence sensor: its page leaves the panel out.
 export const withoutSensors = (data: PedalQuadrants) => data.status === 'no_pedalling' && !unread(data);

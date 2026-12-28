@@ -106,6 +106,22 @@ class PedalQuadrantsTests(TestCase):
         self.assertEqual({row['reason']: row['count'] for row in result['left_out']},
                          {'no_power_or_cadence': 4, 'never_pedalled': 1, 'waiting': 2, 'denied': 1, 'unavailable': 1, 'sensor_excluded': 2})
 
+    def test_a_correction_that_clears_an_average_is_not_a_missing_sensor(self):
+        excluded = {'pedalling': 'missing', 'corrected_sensors': ['cadence']}
+        cases = [(self.ride(efforts=excluded, avg_cadence=None), 'sensor_excluded'),
+                 (self.ride(efforts={**excluded, 'corrected_sensors': ['power']}, avg_power=None), 'sensor_excluded'),
+                 (self.ride(efforts={**excluded, 'sensor_refresh_pending': True}, avg_cadence=None), 'waiting'),
+                 (self.ride(efforts={**excluded, 'corrected_sensors': ['heart_rate']}, avg_cadence=None), 'no_power_or_cadence')]
+        for ride, reason in cases:
+            result = pedal_quadrants(self.athlete, NOW, UTC, activity=ride)
+            self.assertEqual(result['left_out'], [{'reason': reason, 'count': 1}])
+
+    def test_a_copy_still_to_be_read_comes_before_one_without_pedalling(self):
+        ride = self.ride(efforts={'pedalling': {}})
+        self.ride(efforts={'pedalling': 'missing'}, started_at=ride.started_at, source='strava')
+        result = pedal_quadrants(self.athlete, NOW, UTC, weeks=4)
+        self.assertEqual(result['left_out'], [{'reason': 'waiting', 'count': 1}])
+
     def test_the_endpoint_serves_a_block_a_ride_and_an_active_coach(self):
         rides = [self.ride(is_indoor=index == 0) for index in range(5)]
         coach_user = get_user_model().objects.create_user('coach', email='coach@example.com')

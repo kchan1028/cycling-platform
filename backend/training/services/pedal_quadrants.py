@@ -40,7 +40,11 @@ def _reason(ride):
             return 'never_pedalled'
         return None if efforts[PEDALLING] else 'sensor_excluded' if excluded else 'no_power_or_cadence'
     if not ride.avg_power or not ride.avg_cadence:
-        return 'no_power_or_cadence'
+        # A correction clears the excluded sensor's average too, so its absence doesn't mean there was no sensor.
+        if not excluded:
+            return 'no_power_or_cadence'
+        if not efforts.get('sensor_refresh_pending'):
+            return 'sensor_excluded'
     missing = why_missing(ride, CONDITIONS_UNAVAILABLE)
     if missing == 'waiting' and not efforts.get('sensor_refresh_pending'):
         if excluded:
@@ -55,7 +59,7 @@ def _copy_rank(ride):
     """The copy with pedalling time first, then the most of it, then the one closest to having some."""
     reason = _reason(ride)
     if reason:
-        return 1, 0, ('never_pedalled', 'waiting', 'denied', 'sensor_excluded', 'unavailable', 'no_power_or_cadence').index(reason)
+        return 1, 0, ('waiting', 'denied', 'sensor_excluded', 'unavailable', 'never_pedalled', 'no_power_or_cadence').index(reason)
     return 0, -sum(sum(seconds) for _, *seconds in _efforts(ride)[PEDALLING].values()), 0
 
 
