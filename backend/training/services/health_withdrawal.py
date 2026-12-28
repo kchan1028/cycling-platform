@@ -330,25 +330,35 @@ def content_version(workout, athlete):
     return hashlib.sha256(json.dumps(read, sort_keys=True).encode()).hexdigest()[:16]
 
 
+def _objects(value):
+    """The objects in a list. Steps saved before they were checked can be anything."""
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _object(value):
+    return value if isinstance(value, dict) else {}
+
+
 def _holds_figures(notes, structure):
     """Whether notes or steps have the rider's figures in the app's own words, or the planner's steps with targets
     in the rider's own numbers."""
-    steps = (structure or {}).get('steps') or []
+    steps = _objects(_object(structure).get('steps'))
     planned = [(step.get('kind'), step.get('label'), step.get('instruction')) for step in steps[:1] + steps[-1:]] == PLANNER_ENDS
     own = any(target.get('type') in OWN_NUMBERS for target in _targets(structure))
-    return bool(NOTE_FIGURES.search(notes) or STEP_FIGURES.search(json.dumps(steps, ensure_ascii=False)) or (planned and own))
+    return bool(NOTE_FIGURES.search(notes) or STEP_FIGURES.search(json.dumps(structure, ensure_ascii=False)) or (planned and own))
 
 
 def _summary_beside_its_target(notes, structure):
     """The ranges that a summary by heart rate shares with a step beside it. Likely the plan's, but a rider may write
     both."""
-    ranges = {(target.get('low'), target.get('high')) for target in _targets(structure) if target.get('type') == 'hr_bpm'}
+    ranges = {(target.get('low'), target.get('high')) for target in _targets(structure) if target.get('type') == 'hr_bpm'
+              and isinstance(target.get('low'), (int, float, type(None))) and isinstance(target.get('high'), (int, float))}
     return ranges & {(int(low or 0), int(high)) for low, high in SUMMARY_FIGURE.findall(notes)}
 
 
 def _targets(structure):
-    steps = (structure or {}).get('steps') or []   # repeats go one level deep
-    return [step.get('target') or {} for outer in steps for step in (outer.get('steps') or [outer])]
+    steps = _objects(_object(structure).get('steps'))   # repeats go one level deep
+    return [_object(step.get('target')) for outer in steps for step in (_objects(outer.get('steps')) or [outer])]
 
 
 def _notes_without_figures(notes, plan):
@@ -423,16 +433,19 @@ def _guidance(plan):
 
 
 def _without_own_numbers(structure):
+    """The steps without the rider's numbers. Anything in them that isn't a step can't be checked, so it goes."""
     if not structure:
         return structure
+    if not isinstance(structure, dict):
+        return None
 
     def clean(step):
         if step.get('kind') == 'repeat':
-            return {**step, 'steps': [clean(child) for child in step['steps']]}
-        target = step.get('target') or {'type': 'none'}
-        return {**step, 'instruction': _by_feel(step.get('instruction') or ''),
-                'target': {'type': 'none'} if target['type'] in OWN_NUMBERS else target}
-    return {**structure, 'steps': [clean(step) for step in structure.get('steps') or []]}
+            return {**step, 'steps': [clean(child) for child in _objects(step.get('steps'))]}
+        target, instruction = _object(step.get('target')), step.get('instruction')
+        return {**step, 'instruction': _by_feel(instruction) if isinstance(instruction, str) else '',
+                'target': {'type': 'none'} if target.get('type', 'none') in (*OWN_NUMBERS, 'none') else target}
+    return {**structure, 'steps': [clean(step) for step in _objects(structure.get('steps'))]}
 
 
 def _by_feel(instruction):

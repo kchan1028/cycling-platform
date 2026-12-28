@@ -78,14 +78,14 @@ class WorkoutBlockTests(TestCase):
         self.assertEqual([p['existing'] for p in data['placements']], [[], []])
 
     def test_copy_keeps_targets_and_leaves_originals(self):
-        source = self.workout(1, 'Tempo', structure={'steps': [{'kind': 'work'}]}, target_intensity=.82, notes='hold it',
+        source = self.workout(1, 'Tempo', structure={'steps': [1]}, target_intensity=.82, notes='hold it',
                               plan={'session_type': 'tempo', 'made_up_on': '2026-01-01'},
                               garmin_workout_id='55', wahoo_workout_id='9')
         response = self.apply(mode='copy', new_start=10)
         self.assertEqual(response.status_code, 200)
         copy = Workout.objects.exclude(pk=source.pk).get()
         self.assertEqual((copy.scheduled_date, copy.structure, copy.target_intensity, copy.notes),
-                         (self.day(10), {'steps': [{'kind': 'work'}]}, .82, 'hold it'))
+                         (self.day(10), {'steps': [1]}, .82, 'hold it'))
         self.assertEqual(copy.plan, {'session_type': 'tempo'})
         self.assertEqual((copy.garmin_workout_id, copy.wahoo_workout_id, copy.training_week_id), ('', '', None))
         self.assertEqual(Workout.objects.get(pk=source.pk).scheduled_date, self.day(1))

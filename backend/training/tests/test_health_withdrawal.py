@@ -527,6 +527,22 @@ class HealthWithdrawalTests(TestCase):
         # Clean now, so a copy of it isn't marked.
         self.assertFalse(self.post(f'/api/workouts/{event_plan.pk}/save-to-library/', {}).json()['from_plan'])
 
+    def test_steps_saved_before_they_were_checked_stop_nothing(self):
+        odd = [{'steps': [1]}, {'steps': 'x'}, {'steps': [None, {'kind': 'repeat'}, {'kind': 'repeat', 'steps': [2]}]}, [1],
+               {'steps': [{'target': 5, 'instruction': 6}, {'target': {}}, {'target': {'type': 'hr_bpm', 'low': [1], 'high': '163'}}]}]
+        made = [Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Old', notes='2 × 20 min @ 147–163 bpm',
+                                       structure=structure, plan=plan) for structure in odd for plan in (None, {'session_type': 'tempo'})]
+        saved = [SavedWorkout.objects.create(athlete=self.athlete, name='Old', structure=structure, from_plan=True) for structure in odd]
+        import_module('training.migrations.0101_workout_from_plan').mark_existing_copies(apps, None)
+        self.withdraw()
+        self.assertFalse(holds_performance(Athlete.objects.get(pk=self.athlete.pk)))
+        for item in (*made, *saved):
+            before = item.structure
+            item.refresh_from_db()
+            if isinstance(item, Workout) and item.plan is None:
+                self.assertEqual(item.structure, before)   # the rider's own
+        self.assertEqual([item.structure for item in saved[:2]], [{'steps': []}, {'steps': []}])
+
     def test_a_summary_beside_its_target_once_figures_were_deleted(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': '', 'cadence': None, 'ramp': False,
                                           'duration': {'type': 'time', 'seconds': 1200}, 'target': {'type': 'hr_bpm', 'low': 147, 'high': 163}}]}

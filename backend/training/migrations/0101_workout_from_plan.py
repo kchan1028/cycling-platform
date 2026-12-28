@@ -20,13 +20,22 @@ STEP_WORDING = re.compile(r'(?:Even pacing|Steady; flat or rolling terrain|Hard 
 PLANNER_ENDS = [('warmup', 'Warm-up', 'Build gradually. RPE 2–3/10.'), ('cooldown', 'Cool-down', 'Spin easy.')]
 
 
+def _objects(value):
+    """The objects in a list. Steps saved before they were checked can be anything."""
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _object(value):
+    return value if isinstance(value, dict) else {}
+
+
 def _written_by_app(version):
     """Whether these notes and steps (a workout, or a kept copy of one) hold the app's own sentences. A summary such as
     '2 × 20 min @ 147–163 bpm' doesn't count, even beside a matching target: a rider may write both."""
     structure = version.get('structure') or {}
-    steps = structure.get('steps') or []
+    steps = _objects(_object(structure).get('steps'))
     ends = [(step.get('kind'), step.get('label'), step.get('instruction')) for step in (steps[:1] + steps[-1:])]
-    targets = [step.get('target') or {} for outer in steps for step in (outer.get('steps') or [outer])]
+    targets = [_object(step.get('target')) for outer in steps for step in (_objects(outer.get('steps')) or [outer])]
     if ends == PLANNER_ENDS and any(target.get('type') in ('hr_bpm', 'power_watts') for target in targets):
         return True   # by feel or share of FTP they hold nothing of the rider's
     steps = json.dumps(structure, ensure_ascii=False)
