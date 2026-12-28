@@ -159,6 +159,38 @@ test('the rider names the position on each pair and sees which had less drag @sm
  await named.screenshot({path: testInfo.outputPath('drag-test.png')});
 });
 
+test('the first save sends the bike details the page showed, and the next save sends only the change @smoke', async ({page}) => {
+ const saves: any[] = [];
+ let stage = 0;
+ const savedResult = () => result({
+  saved: true,
+  inputs: {rider_kg: 71, bike_kg: 8.5, crr: stage > 1 ? 0.006 : 0.004},
+  pairs: result().pairs.map((item, index) => index === 0 ? {...item, setup: 'Hoods'} : item),
+ });
+ await stub(page, (method, body) => {
+  if (method !== 'PUT') return {json: stage === 0 ? result() : savedResult()};
+  saves.push(body);
+  stage += 1;
+  return {json: savedResult()};
+ });
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ await card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'}).fill('8.5');
+ await card.getByRole('textbox', {name: 'Rolling resistance (Crr)'}).fill('0.004');
+ await card.getByRole('combobox', {name: 'Position on pair 1'}).fill('Hoods');
+ await card.getByRole('button', {name: 'Save'}).click();
+ await expect(card.getByText('Saved.')).toBeVisible();
+ expect(saves).toEqual([{
+  bike_kg: 8.5, crr: 0.004, shown: {bike_kg: 9, crr: 0.005},
+  setups: [{start_seconds: 20, end_seconds: 580, name: 'Hoods'}],
+ }]);
+ await expect(card.getByRole('button', {name: 'Save'})).toBeDisabled();
+ await card.getByRole('textbox', {name: 'Rolling resistance (Crr)'}).fill('0.006');
+ await card.getByRole('button', {name: 'Save'}).click();
+ await expect.poll(() => saves.length).toBe(2);
+ expect(saves[1]).toEqual({crr: 0.006, setups: []});
+});
+
 test('wrong bike weight or tyres are explained and not sent, and a failed save keeps what was typed', async ({page}) => {
  let puts = 0;
  await stub(page, method => {
