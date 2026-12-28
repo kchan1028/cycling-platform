@@ -150,6 +150,12 @@ def written_by_plan_details(plan):
     return bool(plan.get('session_type') or plan.get('race_pacing_event'))
 
 
+def may_hold_figures(workout):
+    """Whether the rider's numbers can be in it now. A withdrawal of consent took them out of a pacing plan or a copy
+    for good, but a planned session gets new targets once consent and an FTP or zones are back."""
+    return written_by_plan(workout) and (not workout.figures_removed or bool((workout.plan or {}).get('session_type')))
+
+
 def copy_fields(workout, day, has_consent):
     """A new, unsent session with the same content as `workout` on `day`. Without training data consent a plan holds
     none of the rider's numbers, so its copy isn't marked as holding them."""
@@ -160,4 +166,4 @@ def copy_fields(workout, day, has_consent):
             'workout_type': workout.workout_type, 'duration_minutes': workout.duration_minutes,
             'target_intensity': workout.target_intensity, 'notes': workout.notes, 'structure': workout.structure,
             'plan': plan_data, 'from_plan': has_consent and written_by_plan(workout),
-            'figures_removed': workout.figures_removed, 'is_draft': workout.is_draft}
+            'figures_removed': written_by_plan(workout) and not may_hold_figures(workout), 'is_draft': workout.is_draft}

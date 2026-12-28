@@ -13,7 +13,7 @@ from training.services import garmin
 from training.services.challenges import athlete_today
 from training.services.coaching import planner, sessions as lib
 from training.services.coaching.persist import athlete_state, refresh_targets, to_json
-from training.services.workout_block import written_by_plan, written_by_plan_details
+from training.services.workout_block import written_by_plan_details
 
 CONSENT_NEEDED = 'Turn on consent for training and heart-rate data in Privacy & data before adding your FTP or weight.'
 FIGURES_NEED_CONSENT = ('These notes or steps have heart-rate or FTP figures from your plan. Turn on consent for training and '
@@ -68,6 +68,31 @@ def forget_performance(athlete):
         saved.save(update_fields=['notes', 'structure', 'from_plan'])
 
 
+def holds_performance(athlete):
+    """Whether forget_performance has anything to clear."""
+    if any(getattr(athlete, field) != Athlete._meta.get_field(field).default
+           for field in ('ftp', 'weight_kg', 'performance_data_confirmed')):
+        return True
+    if any((athlete.plan_ftp, athlete.ftp_proposal, athlete.tested_power_model, athlete.power_model_proposal)):
+        return True
+    if (athlete.settings_history.exists() or athlete.past_goals.filter(last_value__isnull=False).exists()
+            or athlete.saved_workouts.filter(from_plan=True).exists()):
+        return True
+    for workout in athlete.workouts.all():
+        plan = workout.plan or {}
+        if workout.interval_result or workout.race_pacing_snapshot:
+            return True
+        # A session planned without zones or an FTP holds none, so it needn't have been through a withdrawal.
+        if not workout.figures_removed and (workout.from_plan or plan.get('race_pacing_event') or (
+                plan.get('session_type') and GUIDANCE_FIGURE.search(json.dumps(plan.get('guidance') or {})))):
+            return True
+    for week in athlete.training_weeks.all():
+        targets, facts = week.analysis.get('targets') or {}, week.analysis.get('facts') or {}
+        if targets.get('ftp') or targets.get('hr_zones') or facts.get('last7_hours') or facts.get('avg8_hours'):
+            return True
+    return False
+
+
 def _forget_week(athlete, week):
     state = athlete_state(athlete, week.week_start)
     facts = {k: v for k, v in state.facts.items() if isinstance(v, (int, float, str, type(None)))}
@@ -97,6 +122,7 @@ def _forget_sessions(athlete, held):
             plan.update(why='', limiter='', limiter_how='', guidance=_guidance(plan))
             if plan.get('original'):
                 plan['original'] = {**plan['original'], 'why': ''}
+            workout.figures_removed = True
         elif plan.get('race_pacing_event'):
             workout.notes, workout.structure = cleaned_notes, _without_own_numbers(workout.structure)
             workout.figures_removed = True
@@ -162,16 +188,15 @@ class StaleEdit(APIException):
 
 
 def on_edit(athlete, workout, data, request_data):
-    """As on_create, for an edit of `workout`. While consent is off, new notes or steps for what a plan wrote must name
-    the version they were written from (content_version): a form opened before the withdrawal can't, and is refused
-    rather than guessed at from its text. A workout someone built needs no version, but one that is out of date is refused."""
+    """As on_create, for an edit of `workout`. New notes or steps for one a withdrawal cleaned must name the version
+    they were written from (content_version), also once consent is given again: a form opened before the withdrawal
+    can't, and is refused rather than guessed at from its text. Any other workout needs no version, but one that is
+    sent has to match."""
     version, holds = request_data.get('content_version'), _holds_figures(data.get('notes') or '', data.get('structure'))
-    # One that is sent has to match even with consent given again: the form may be older than the withdrawal.
-    needs_version = version is not None or (not athlete.has_health_consent and (holds or written_by_plan(workout)))
-    if (needs_version and version != content_version(workout)
-            and any(field in data and data[field] != getattr(workout, field) for field in ('notes', 'structure'))):
+    changed = any(field in data and data[field] != getattr(workout, field) for field in ('notes', 'structure'))
+    if changed and (version is not None or workout.figures_removed) and version != content_version(workout):
         raise StaleEdit
-    if holds and not athlete.has_health_consent:   # up to date, but it would put deleted figures back
+    if changed and holds and not athlete.has_health_consent:   # it would put deleted figures back
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
     return {'from_plan': True, 'figures_removed': False} if holds else {}
 

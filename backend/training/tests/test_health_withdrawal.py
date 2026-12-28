@@ -15,7 +15,7 @@ from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySum
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build
-from training.services.health_withdrawal import _by_feel, _notes_without_figures
+from training.services.health_withdrawal import _by_feel, _notes_without_figures, content_version
 from training.services.workout_block import copy_fields
 
 HR_ZONES = [[0, 121], [121, 147], [147, 163], [163, 179], [179, None]]
@@ -272,7 +272,8 @@ class HealthWithdrawalTests(TestCase):
         self.assertEqual(pacing.notes, 'Eat early.\nSam starts at 9.')
         # Put back while consent was on, it goes again.
         self.post('/api/account/health-consent/', {'consent': True})
-        put_back = self.client.patch(f'/api/workouts/{pacing.pk}/', {'notes': self.PACING + '\nEat early'}, content_type='application/json')
+        put_back = self.client.patch(f'/api/workouts/{pacing.pk}/', {
+            'notes': self.PACING + '\nEat early', 'content_version': content_version(pacing)}, content_type='application/json')
         self.assertFalse(put_back.json()['figures_removed'])
         self.withdraw()
         pacing.refresh_from_db()
@@ -284,7 +285,8 @@ class HealthWithdrawalTests(TestCase):
         written = session.notes
         self.withdraw()
         self.post('/api/account/health-consent/', {'consent': True})
-        self.client.patch(f'/api/workouts/{session.pk}/', {'notes': written + '\nWith Sam'}, content_type='application/json')
+        self.client.patch(f'/api/workouts/{session.pk}/', {
+            'notes': written + '\nWith Sam', 'content_version': content_version(self.athlete.workouts.get(pk=session.pk))}, content_type='application/json')
         self.withdraw()
         session.refresh_from_db()
         self.assertNotRegex(session.notes, r'bpm|293|\d W')
@@ -366,8 +368,10 @@ class HealthWithdrawalTests(TestCase):
         own = self.post('/api/workouts/', {**day, 'name': 'Mine', 'workout_type': 'Tempo', 'notes': 'Hold 270 W, 150 bpm'}).json()
         self.assertEqual(own['notes'], 'Hold 270 W, 150 bpm')   # what a rider types stays
         self.post('/api/account/health-consent/', {'consent': True})
-        late = {'notes': 'Hold 293 watts', 'content_version': opened[session.pk]}   # still older than the withdrawal
-        self.assertEqual(self.client.patch(f'/api/workouts/{session.pk}/', late, content_type='application/json').status_code, 409)
+        for pk, version in opened.items():   # still older than the withdrawal
+            for sent in ({}, {'content_version': version}):
+                late = self.client.patch(f'/api/workouts/{pk}/', {'notes': 'Hold 293 watts', **sent}, content_type='application/json')
+                self.assertEqual(late.status_code, 409)
         self.assertEqual(self.post('/api/workouts/', {**draft, **day}).json()['notes'], draft['notes'])
 
     def test_workouts_the_rider_built_keep_everything(self):
@@ -388,7 +392,9 @@ class HealthWithdrawalTests(TestCase):
             return out.getvalue()
         WeeklySummary.objects.create(athlete=self.athlete, week_start=self.start, content={'ridden_minutes': 412})
         self.assertIn('0 riders', run('--execute'))   # consent given: nothing to do
-        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)   # as an earlier withdrawal left it
+        # As an earlier withdrawal left it: the rides and zones gone, the rest still there.
+        self.athlete.activities.all().delete()
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None, training_zones=None)
         self.assertIn('1 riders without consent have figures to delete (dry run)', run())
         self.athlete.refresh_from_db()
         self.assertEqual((self.athlete.ftp, self.athlete.weekly_summaries.count()), (293, 1))
@@ -397,6 +403,28 @@ class HealthWithdrawalTests(TestCase):
         self.assertEqual((self.athlete.ftp, self.athlete.weight_kg, self.athlete.settings_history.count(), self.athlete.weekly_summaries.count()),
                          (250, 75, 0, 0))
         self.assertIn('0 riders', run())
+        # Figures that are left in one place only.
+        generate(self.athlete, self.start + timedelta(days=7))
+        self.assertIn('0 riders', run())   # planned without any
+        workout = self.athlete.workouts.first()
+        goal = PastGoal.objects.create(athlete=self.athlete, metric='ftp', target=310, target_date=self.today, set_at=timezone.now(),
+                                       closed_at=timezone.now(), closed_on=self.today, closing='removed', outcome='behind')
+        for item, change in ((self.athlete, {'ftp_proposal': {'watts': 305}}), (self.athlete, {'power_model_proposal': {'cp_watts': 283}}),
+                             (goal, {'last_value': 293}), (workout, {'interval_result': {'ride_id': 1}}),
+                             (workout, {'race_pacing_snapshot': {'sections': [1]}}),
+                             (self.athlete.training_weeks.get(), {'analysis': {'targets': {'ftp': 293}}})):
+            type(item).objects.filter(pk=item.pk).update(**change)
+            self.assertIn('1 riders', run(), change)
+            run('--execute')
+            self.assertIn('0 riders', run(), change)
+
+    def test_a_rider_who_never_withdrew_edits_a_plan_without_a_version(self):
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None, performance_data_confirmed=False, training_zones=None)
+        self.athlete.refresh_from_db()
+        generate(self.athlete, self.start + timedelta(days=7))
+        session = self.athlete.workouts.exclude(structure=None).first()
+        edited = self.client.patch(f'/api/workouts/{session.pk}/', {'notes': 'Meet at 9'}, content_type='application/json')
+        self.assertEqual((edited.status_code, edited.json()['notes']), (200, 'Meet at 9'))
 
     def test_ftp_and_weight_need_consent_to_be_saved_again(self):
         self.withdraw()

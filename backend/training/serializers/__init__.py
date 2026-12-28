@@ -181,8 +181,7 @@ class WorkoutSerializer(serializers.ModelSerializer):
     fueling = serializers.SerializerMethodField()
     # How closely the ride followed the plan, {'state', 'reason'}, or null when there's nothing to judge yet.
     compliance = serializers.SerializerMethodField()
-    # Sent back with an edit of the notes or steps, which is refused if they changed since. A plan's workout needs it
-    # while training data consent is off.
+    # Sent back with an edit of the notes or steps, which is refused if they changed since. Needed with figures_removed.
     content_version = serializers.SerializerMethodField()
 
     def get_content_version(self, workout):

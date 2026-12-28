@@ -59,6 +59,8 @@ export interface Workout {
  // how it was chosen, and limiter_confirmed whether the owner has confirmed that rule.
  plan?: {limiter?: string; limiter_how?: string; limiter_confirmed?: boolean} | null;
  is_draft?: boolean;
+ content_version?: string;   // send back with an edit of the notes or steps; needed when figures_removed
+ figures_removed?: boolean;   // a withdrawal of consent took the plan's figures out of it
  from_plan?: boolean;   // copied from a session or pacing plan the app wrote
  completed_activity?: number | null;
  structure?: CanonicalStructure | null;
