@@ -263,7 +263,7 @@ class HealthWithdrawalTests(TestCase):
             self.assertNotRegex(cleaned, r'\d', new)
             self.assertTrue(cleaned.startswith('Power: charge meter\n') and cleaned.endswith('Bring a jacket'), cleaned)
         # A second, reworded copy beside the text as written is known by its numbers.
-        for copy in ('Power: 76–90% FTP (223–264 W) based on FTP of 293 W', 'Between 223 and 264 watts', 'Stay at 147-163', 'My FTP is 293'):
+        for copy in ('Power: 76–90% FTP (223–264 W) based on FTP of 293 W', 'Between 223 and 264 watts', 'Stay at 147-163', 'My FTP is 293', 'my ftp is 293'):
             cleaned = _notes_without_figures(f'{written}\n{copy}\nBring a jacket', plan)
             self.assertNotRegex(cleaned, r'\d', copy)
             self.assertTrue(cleaned.endswith('Bring a jacket'), cleaned)
@@ -608,7 +608,8 @@ class HealthWithdrawalTests(TestCase):
             self.assertEqual(workout.assigned_snapshot['structure']['steps'][0]['target'], {'type': 'none'})
             self.assertEqual(workout.wahoo_sent_snapshot, {})
         # Notes alone, in the rider's or coach's words, and a version of which only the notes differ from what was typed since.
-        for version in ({'notes': 'CP 281 W\nBring a jacket', 'structure': None}, {'notes': 'FTP: 293\nBring a jacket', 'structure': steps}):
+        for version in ({'notes': 'CP 281 W\nBring a jacket', 'structure': None}, {'notes': 'FTP: 293\nBring a jacket', 'structure': steps},
+                        {'notes': 'Hold 293\nBring a jacket', 'structure': steps}):
             Workout.objects.filter(pk__in=(copy.pk, pacing.pk)).update(assigned_snapshot=version, wahoo_sent_snapshot=version)
             self.assertTrue(holds_performance(self.athlete))
             self.withdraw()

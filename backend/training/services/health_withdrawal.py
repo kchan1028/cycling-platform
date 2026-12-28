@@ -58,8 +58,6 @@ PLANNER_ENDS = [('warmup', 'Warm-up', lib.WARMUP_TEXT), ('cooldown', 'Cool-down'
 # rides or heart-rate zones add to its coach notes. Their objective compares with last week: '(n/a)' without rides.
 RIDELESS_REASON = re.compile(r'There are no rides in the last 8 weeks|Your target race is in \d+ days|Your B race, ')
 RIDDEN_NOTE = re.compile(r'\bbpm\b|heart rate for a given power|\d% vs last week')
-# Any heart rate, power or energy, for text whose numbers all go if it has one.
-ANY_FIGURE = re.compile(r'\d\s*(?:bpm|w|watts?|kj)\b|\b(?:CP|FTP|W′)\D{0,8}\d', re.IGNORECASE)
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
@@ -120,11 +118,12 @@ def holds_performance(athlete):
 
 def _held_by_version(workout, version):
     """Whether the notes and the steps of a plan workout, as published or as sent to Wahoo, hold figures, as a pair.
+    Notes may be edited, so any number in them counts (see _notes_without_figures).
     What is the same as in the workout now is judged there: in one cleaned before, it was typed since and is theirs."""
     if not version or not written_by_plan(workout):
         return False, False
     notes, structure = version.get('notes') or '', version.get('structure')
-    return (notes != (workout.notes or '') and bool(ANY_FIGURE.search(notes)),
+    return (notes != (workout.notes or '') and bool(re.search(r'\d', notes)),
             structure != workout.structure and _without_own_numbers(structure) != structure)
 
 
@@ -364,7 +363,7 @@ def _repeats_guidance(notes, plan):
     pairs = [(rf'(?<!\d){low}(?!\d)', rf'(?<!\d){high}(?!\d)') for low, high in re.findall(r'(\d+)–(\d+) (?:bpm|W)\b', written)]
     pairs += [(rf'<\s*{high}(?!\d)',) for high in re.findall(r'<(\d+) (?:bpm|W)\b', written)]
     pairs += [(r'\bFTP\b', rf'(?<!\d){ftp}(?!\d)') for ftp in re.findall(r'FTP of (\d+) W\b', written)]
-    return any(all(re.search(part, line) for part in pair) for line in notes.split('\n') for pair in pairs)
+    return any(all(re.search(part, line, re.IGNORECASE) for part in pair) for line in notes.split('\n') for pair in pairs)
 
 
 def _without_plan_text(notes, plan):
