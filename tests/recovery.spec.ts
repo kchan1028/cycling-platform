@@ -4,10 +4,12 @@
 // @covers frontend/src/components/DailyCheckIn.tsx
 // @covers frontend/src/utils/weight.ts
 // @covers frontend/src/api/performance.ts
+// @covers frontend/src/api/checkIns.ts
 // @covers frontend/src/pages/Lab.tsx
 // @covers frontend/src/pages/CoachAthleteCalendar.tsx
 // @covers backend/training/services/recovery.py
 // @covers backend/training/views/recovery.py
+// @covers backend/training/views/check_ins.py
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -132,7 +134,12 @@ test('Lab charts 12 weeks of check-ins against the usual range beside load and f
  await page.goto(baseURL + '/lab');
  const card = page.getByRole('article', {name: 'Recovery/readiness', exact: true});
  await expect(card.getByRole('heading', {level: 4})).toHaveText('Resting heart rate 6 bpm above usual on your last 4 readings after your hardest week');
+ await expect(card.getByText('beside weight, training load, form and weekly work')).toBeVisible();
  await expect(card.getByRole('img', {name: /^Resting heart rate: 44 readings .*Usual now 48 bpm, flag line 53 bpm\. 4 of 44 past the flag line\.$/})).toBeVisible();
+ // Weight is shown as logged: dots, with no usual level, flag line or target.
+ const weightChart = card.locator('figure').filter({hasText: 'Weight (kg)'});
+ await expect(weightChart.locator('.recovery-dot')).toHaveCount(6);
+ await expect(weightChart.locator('.recovery-usual, .recovery-flag-line, .recovery-line, .recovery-key')).toHaveCount(0);
  await expect(card.getByRole('img', {name: /^HRV: 44 readings/})).toBeVisible();
  await expect(card.getByRole('img', {name: /^Sleep: /})).toBeVisible();
  await expect(card.getByRole('img', {name: /^Soreness/})).toBeVisible();
@@ -149,6 +156,9 @@ test('Lab charts 12 weeks of check-ins against the usual range beside load and f
  const rows = card.getByRole('table', {name: /each day/}).getByRole('row');
  await expect(rows).toHaveCount(85);
  await expect(rows.nth(1)).toContainText('55 (48)');
+ await expect(rows.nth(1).getByRole('cell').nth(4)).toHaveText('72 kg');
+ await expect(rows.nth(1).getByRole('cell').nth(5)).toHaveText('3.90');
+ await expect(rows.nth(2).getByRole('cell').nth(4)).toHaveText('–');
  await expect(rows.nth(2)).toContainText(flag.message);
  const gap = rows.nth(6);
  await expect(gap).toContainText('No check-in');
@@ -159,6 +169,9 @@ test('Lab charts 12 weeks of check-ins against the usual range beside load and f
  await expect(note.locator('.rule-note-estimate')).toBeVisible();
  await expect(note).toContainText('the median of your check-ins from 6 to 35 days');
  await expect(note).toContainText('resting heart rate 5 bpm or more above usual');
+ await expect(note).toContainText('W/kg here is the confirmed FTP in force on the day divided by the weight logged that day');
+ await expect(note).toContainText('elsewhere the app uses the weight in your profile');
+ await expect(note).toContainText('Work is average power times riding time, from rides with a power meter.');
 
  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
  expect(overflow).toBeLessThanOrEqual(0);
@@ -193,9 +206,13 @@ test('a coach sees the athlete’s recovery on the athlete page @smoke', async (
  await page.goto(baseURL + '/coaching/11');
  const panel = page.locator('.recovery-panel');
  await expect(panel.getByRole('heading', {level: 2})).toHaveText('Resting heart rate 6 bpm above usual on their last 4 readings after their hardest week');
+ await expect(panel.getByRole('img', {name: /^Weight: 6 readings, .*latest 72 kg/})).toBeVisible();
+ await expect(panel.getByRole('img', {name: /^FTP for each kilogram: 6 readings, .*latest 3\.90 W\/kg/})).toBeVisible();
+ await expect(panel.getByRole('img', {name: /^Work on the bike each week:/})).toBeVisible();
  await expect(panel.getByRole('link', {name: /on Today/})).toHaveCount(0);
  await panel.locator('details.rule-note summary').click();
  await expect(panel.locator('details.rule-note')).toContainText('the median of their check-ins');
+ await expect(panel.locator('details.rule-note')).toContainText('the weight in their profile');
  expect(requests).toEqual(['/api/coach/athletes/11/recovery/']);
 });
 
@@ -246,7 +263,7 @@ test('a usual level first known today is still drawn', async ({page}) => {
  await expect(chart.locator('polyline.recovery-flag-line')).toHaveCount(1);
 });
 
-test('weight, W/kg and weekly work sit beside the check-ins without judging them, on a 360 px phone', async ({page}) => {
+test('weight, W/kg and weekly work sit beside the check-ins without judging them, on a 360 px phone @smoke', async ({page}) => {
  await page.setViewportSize({width: 360, height: 800});
  await install(page, 'athlete', {reply: {...recovery, weight_unit: 'lb'}});
  await page.goto(baseURL + '/lab');
@@ -262,6 +279,10 @@ test('weight, W/kg and weekly work sit beside the check-ins without judging them
  await expect(rows.nth(1).getByRole('cell')).toHaveText(['4,200', '4', '1']);
  await expect(rows.nth(7).getByRole('cell').first()).toHaveText('0');
  await expect(rows.nth(12).getByRole('cell').first()).toHaveText('–');
+ const dayRows = card.getByRole('table', {name: /each day/});
+ await card.getByText('View days (84)').click();
+ await expect(dayRows.getByRole('row').nth(1).getByRole('cell').nth(4)).toHaveText('158.7 lb');
+ await expect(dayRows.getByRole('row').nth(1).getByRole('cell').nth(5)).toHaveText('3.90');
  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
@@ -290,12 +311,15 @@ test('the daily check-in takes an optional weight in the rider’s unit and show
  await page.goto(baseURL + '/today');
  const form = page.getByRole('region', {name: 'Daily check-in'});
  await expect(form.getByLabel('Weight (lb)')).toHaveAccessibleDescription(/doesn’t change the weight in My profile/);
+ await expect(form.getByRole('link', {name: 'Lab'})).toHaveAttribute('href', '/lab');
+ await expect(form.getByRole('link', {name: 'My profile'})).toHaveAttribute('href', '/profile');
  await form.getByLabel('Weight (lb)').fill('150.3');
  await form.getByRole('button', {name: 'Save check-in'}).click();
  await expect(form.getByRole('row').nth(1)).toContainText('150.3');
  await form.getByLabel('Weight (lb)').fill('');
  await form.getByRole('button', {name: 'Save check-in'}).click();
  await expect.poll(() => saves.map(save => save.weight_kg)).toEqual([68.17, null]);
+ await expect(form.getByRole('row').nth(1).getByRole('cell').nth(4)).toHaveText('—');
 });
 
 test('editing another field after a unit change keeps the saved weight, also at the limits', async ({page}) => {
@@ -312,6 +336,10 @@ test('editing another field after a unit change keeps the saved weight, also at 
   });
   await page.goto(baseURL + '/today');
   const form = page.getByRole('region', {name: 'Daily check-in'});
+  const limits = unit === 'kg' ? ['25', '300'] : ['55.1', '661.4'];
+  await expect(form.getByLabel(`Weight (${unit})`)).toHaveAttribute('min', limits[0]);
+  await expect(form.getByLabel(`Weight (${unit})`)).toHaveAttribute('max', limits[1]);
+  await expect(form.getByLabel(`Weight (${unit})`)).toHaveAttribute('step', '0.1');
   await expect(form.getByLabel(`Weight (${unit})`)).toHaveValue(shown);
   await form.getByLabel('Sleep (hours)').fill('8');
   await form.getByRole('button', {name: 'Save check-in'}).click();
@@ -346,4 +374,67 @@ test('a saved weight is not carried into the next day as an unsaved change', asy
  await expect(form.getByLabel('Weight (lb)')).toHaveValue('147.7');
  await form.getByRole('button', {name: 'Save check-in'}).click();
  await expect.poll(() => saves.map(save => [save.sleep_hours, save.weight_kg])).toEqual([[null, 68.04], [8, 67]]);
+});
+
+test('one logged weight is a reading, and an unmeasured latest week is not called zero', async ({page}) => {
+ const days = recoveryDays().map((day, index) => ({...day, weight_kg: index === 83 ? 70 : null, w_per_kg: null}));
+ const quiet = weeks.map((week, index) => {
+  if (index === 11) return {...week, work_kj: null, rides: 3, without_power: 3};
+  if (index === 10) return {...week, work_kj: 4000, rides: 2, without_power: 0};
+  return {...week, work_kj: index === 5 ? 0 : null, rides: 0, without_power: 0};
+ });
+ await install(page, 'athlete', {reply: {...recovery, days, weeks: quiet}});
+ await page.goto(baseURL + '/lab');
+ const card = page.getByRole('article', {name: 'Recovery/readiness', exact: true});
+ await expect(card.getByRole('img', {name: /^Weight: 1 reading, lowest 70 kg on .*, highest 70 kg on .*, latest 70 kg/})).toBeVisible();
+ await expect(card.getByText('W/kg appears once you confirm your FTP in your profile.')).toBeVisible();
+ await expect(card.getByRole('img', {name: /^Work on the bike each week: most 4,000 kJ in the 7 days to .*, latest not measured\.$/})).toBeVisible();
+ await expect(card.getByText('Energy spent on the bike only. It doesn’t show what was eaten, or whether it was enough. 3 rides without a power meter aren’t counted.')).toBeVisible();
+ await card.getByText('View weeks (12)').click();
+ const weekRows = card.getByRole('table', {name: /each 7 days/}).getByRole('row');
+ await expect(weekRows.nth(1).getByRole('cell')).toHaveText(['–', '3', '3']);
+ await expect(weekRows.nth(2).getByRole('cell').first()).toHaveText('4,000');
+});
+
+test('a coach is told when the athlete’s FTP or check-ins are missing', async ({page}) => {
+ const days = recoveryDays().map(day => ({...day, w_per_kg: null}));
+ await install(page, 'coach', {reply: {...recovery, days}});
+ await page.goto(baseURL + '/coaching/11');
+ const panel = page.locator('.recovery-panel');
+ await expect(panel.getByRole('img', {name: /^Weight: 6 readings/})).toBeVisible();
+ await expect(panel.getByText('W/kg appears once they confirm their FTP in their profile.')).toBeVisible();
+ const quiet = days.map(day => ({...day, ...empty, weight_kg: null, checked_in: false, status: null, flags: [], usual: empty}));
+ await install(page, 'coach', {reply: {...recovery, days: quiet, check_ins: 0, current_flags: []}});
+ await page.reload();
+ await expect(panel.getByText('Resting heart rate, HRV, sleep, soreness and weight appear here once they log them on Today.')).toBeVisible();
+ await expect(panel.getByRole('link', {name: /on Today/})).toHaveCount(0);
+});
+
+test('a check-in saved elsewhere names that weight, and saving again sends what was typed', async ({page}) => {
+ await install(page, 'athlete');
+ const saves: Record<string, unknown>[] = [];
+ const profileWrites: string[] = [];
+ let conflict = true;
+ const elsewhere = {...empty, date: daysAgo(0), weight_kg: 68.17, status: 'well', note: '', updated_at: 'phone'};
+ page.on('request', request => {
+  if (request.method() !== 'GET' && new URL(request.url()).pathname.includes('/athletes/')) profileWrites.push(request.method());
+ });
+ await page.route('http://localhost:8000/**/dashboard/', route => route.fulfill({contentType: 'application/json', body: JSON.stringify(todayDashboard)}));
+ await page.route('http://localhost:8000/**/check-ins/**', async route => {
+  const json = (body: unknown, status = 200) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(body)});
+  if (route.request().method() !== 'PUT') return json({today: daysAgo(0), weight_unit: 'lb', check_ins: conflict ? [] : [elsewhere]});
+  if (conflict) { conflict = false; return json({detail: 'This check-in was changed somewhere else.'}, 409); }
+  saves.push(route.request().postDataJSON());
+  return json({...saves.at(-1), date: daysAgo(0), updated_at: 'now'});
+ });
+ await page.goto(baseURL + '/today');
+ const form = page.getByRole('region', {name: 'Daily check-in'});
+ await form.getByLabel('Weight (lb)').fill('149');
+ await form.getByRole('button', {name: 'Save check-in'}).click();
+ await expect(form.getByText(/Saved: weight 150\.3 lb, well\./)).toBeVisible();
+ await expect(form.getByLabel('Weight (lb)')).toHaveValue('149');
+ await form.getByRole('button', {name: 'Save check-in'}).click();
+ await expect(form.getByText('Check-in saved.')).toBeVisible();
+ await expect.poll(() => saves.map(save => [save.weight_kg, save.expected_updated_at])).toEqual([[67.59, 'phone']]);
+ expect(profileWrites).toEqual([]);
 });
