@@ -245,13 +245,31 @@ test('a new analysis that arrives during a save does not undo it', async ({page}
  expect(reads).toBe(3);
 });
 
+test('a named pair that can no longer be used keeps its name when something else is saved', async ({page}) => {
+ const saves: any[] = [];
+ const reply = result({saved: true, pairs: [{...pair(0, 0.331), setup: 'Hoods'}, {...pair(1, null, 'gaps'), setup: 'Aero bars'}]});
+ await stub(page, (method, body) => { if (method === 'PUT') saves.push(body); return {json: reply}; });
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ await expect(card.getByRole('combobox', {name: 'Position on pair 2'})).toHaveValue('Aero bars');
+ await card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'}).fill('8.5');
+ await card.getByRole('button', {name: 'Save'}).click();
+ await expect(card.getByText('Saved.')).toBeVisible();
+ expect(saves[0].setups.map((setup: {name: string}) => setup.name)).toEqual(['Hoods', 'Aero bars']);
+});
+
 test('names can be removed', async ({page}) => {
  await stub(page, method => ({json: method === 'DELETE' ? result() : result({saved: true, positions, comparisons,
+  inputs: {rider_kg: 71, bike_kg: 9, crr: 0.004},
   pairs: [{...pair(0, 0.331), setup: 'Hoods'}]})}));
  await page.goto(baseURL + '/activities/31');
+ await page.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'}).fill('8.5');
  await page.getByRole('button', {name: 'Remove names'}).click();
  const card = page.getByRole('region', {name: 'Drag test'});
  await expect(card.getByText('Names removed.')).toBeVisible();
+ // The bike and tyres stay as they were on the screen, saved or not.
+ await expect(card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'})).toHaveValue('8.5');
+ await expect(card.getByRole('textbox', {name: 'Rolling resistance (Crr)'})).toHaveValue('0.004');
  await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toHaveValue('');
 });
 

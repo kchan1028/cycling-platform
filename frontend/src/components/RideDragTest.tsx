@@ -58,9 +58,10 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
  if (!result || (!result.pairs.length && !result.saved)) return null;
 
  const {pairs, positions, comparisons, inputs, rule} = result;
- const usable = pairs.filter(pair => pair.problem === null || pair.problem === 'windy' || pair.problem === 'impossible');
+ // Pairs that count, or would with other bike details, and any already named: saving mustn't drop a name it doesn't show.
+ const nameable = pairs.filter(pair => pair.setup || pair.problem === null || pair.problem === 'windy' || pair.problem === 'impossible');
  // An ordinary ride that happened to turn round: nothing to name, so only a closed note.
- if (!usable.length && !result.saved) return <details className="ride-analysis-panel drag-unusable">
+ if (!nameable.length && !result.saved) return <details className="ride-analysis-panel drag-unusable">
   <summary>Out-and-back passes: none can be used for a drag test</summary>
   <ul>{pairs.map(pair => <li key={pair.start_seconds}>
    {elapsedTime(pair.start_seconds)}–{elapsedTime(pair.end_seconds)}: {PROBLEMS[pair.problem!]}</li>)}</ul>
@@ -70,8 +71,8 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
  const draft: Fields = {...saved, ...typed};
  const bikeValid = inside(draft.bike, 4, 30), crrValid = inside(draft.crr, 0.002, 0.015);
  const changed = draft.bike !== saved.bike || draft.crr !== saved.crr
-  || usable.some(pair => draft[pairKey(pair)].trim() !== (pair.setup ?? ''));
- const names = [...new Set(usable.map(pair => draft[pairKey(pair)].trim()).filter(Boolean))];
+  || nameable.some(pair => draft[pairKey(pair)].trim() !== (pair.setup ?? ''));
+ const names = [...new Set(nameable.map(pair => draft[pairKey(pair)].trim()).filter(Boolean))];
 
  const edit = (field: string, value: string) => {
   setStatus('');
@@ -86,14 +87,18 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
    // A read that overlapped this change may hold what was there before it, or newer passes than this reply: drop it and
    // read once more.
    if (read.current !== settled) { read.current?.controller.abort(); setAttempt(value => value + 1); }
-   setLoaded({result: next, recording}); setTyped({}); setStatus(done);
+   setLoaded({result: next, recording}); setStatus(done);
+   // Removing the names keeps the bike and tyres on the screen, for the rider to save again with new names.
+   const now = savedFields(next);
+   setTyped(kind === 'save' ? {} : Object.fromEntries(['bike', 'crr'].filter(field => draft[field] !== now[field])
+    .map(field => [field, draft[field]])));
   } catch (error) { setStatus(error.message); } finally { setBusy(''); }
  }
  const save = (event: React.FormEvent) => {
   event.preventDefault();
   if (!bikeValid || !crrValid) return;
   void act('save', () => saveDragTest(rideId, {bike_kg: Number(draft.bike), crr: Number(draft.crr),
-   setups: usable.map(pair => ({start_seconds: pair.start_seconds, end_seconds: pair.end_seconds, name: draft[pairKey(pair)].trim()}))}), 'Saved.');
+   setups: nameable.map(pair => ({start_seconds: pair.start_seconds, end_seconds: pair.end_seconds, name: draft[pairKey(pair)].trim()}))}), 'Saved.');
  };
 
  return <section className="ride-analysis-panel session-feel drag-test" aria-labelledby={`${id}-title`}>
@@ -116,7 +121,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
       {pair.problem && <span className="drag-note">{PROBLEMS[pair.problem]}</span>}
       {pair.wind_ms !== null && <span className="drag-note">{windText(pair.wind_ms, unit)}</span>}
      </div>
-     {usable.includes(pair) && <label><span>Position on pair {index + 1}</span>
+     {nameable.includes(pair) && <label><span>Position on pair {index + 1}</span>
       <input type="text" maxLength={40} list={`${id}-names`} placeholder="Such as Hoods" value={draft[pairKey(pair)]}
        onChange={event => edit(pairKey(pair), event.target.value)}/></label>}
     </li>)}</ol>
@@ -131,7 +136,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
     {!bikeValid && <p id={`${id}-bike`} className="ride-fueling-error">Enter 4 to 30 kg.</p>}
     {!crrValid && <p id={`${id}-crr`} className="ride-fueling-error">Enter 0.002 to 0.015. A road tyre is about 0.005.</p>}
     <div className="session-feel-actions">
-     <BusyButton type="submit" aria-busy={busy === 'save'} disabled={!changed || !bikeValid || !crrValid || !usable.length}>Save</BusyButton>
+     <BusyButton type="submit" aria-busy={busy === 'save'} disabled={!changed || !bikeValid || !crrValid || !nameable.length}>Save</BusyButton>
      {result.saved && <button type="button" className="session-feel-clear"
       onClick={() => void act('remove', () => removeDragTest(rideId), 'Names removed.')}>Remove names</button>}
      <p aria-live="polite">{status}</p>
