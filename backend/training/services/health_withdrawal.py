@@ -38,6 +38,8 @@ ROAD = re.compile(r'[+-][\d.]+% for [\d.]+ km')
 # A rider may write the same, so outside what a plan wrote it's never a reason to delete anything. Beside a step aiming
 # for the same range it's a reason to refuse it while consent is off.
 SUMMARY_FIGURE = re.compile(r'^(?:Easy · |\d+ × [\d.]+ (?:min|s) [@·] (?:\d+–\d+ rpm · )?)(?:<|(\d{1,3})–)(\d{1,3}) bpm\b', re.MULTILINE)
+# In a workout a plan wrote, a range alone on its line too: an endurance ride's whole summary.
+PLAN_SUMMARY = re.compile(SUMMARY_FIGURE.pattern + r'|^\s*(?:<|\d{1,3}–)\d{1,3} bpm\s*$', re.MULTILINE)
 # The rider's figures as the app words them in a session's or pacing plan's notes, and in a step's instruction.
 NOTE_FIGURES = re.compile(r'bpm \(from your (?:heart-rate|Strava HR) zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
                           + PACING_SENTENCE.pattern)
@@ -130,7 +132,7 @@ def _held_by_version(workout, version):
 def _holds_any(session):
     """Whether a planned session's own notes or steps hold figures, whatever its guidance says."""
     notes = session.notes or ''
-    return bool(_holds_figures(notes, session.structure) or SUMMARY_FIGURE.search(notes)
+    return bool(_holds_figures(notes, session.structure) or PLAN_SUMMARY.search(notes)
                 or (_guidance_missing(session.plan) and GUIDANCE_FIGURE.search(notes))
                 or any(target.get('type') in OWN_NUMBERS for target in _targets(session.structure)))
 
@@ -306,7 +308,7 @@ def on_edit(athlete, workout, data, request_data):
     changed = any(field in data and data[field] != getattr(workout, field) for field in ('notes', 'structure'))
     if changed and (version is not None or athlete.figure_deletions) and version != content_version(workout, athlete):
         raise StaleEdit
-    written = changed and (_holds_figures(notes, structure) or bool(written_by_plan(workout) and SUMMARY_FIGURE.search(notes)))
+    written = changed and (_holds_figures(notes, structure) or bool(written_by_plan(workout) and PLAN_SUMMARY.search(notes)))
     # It would put deleted figures back.
     if changed and not athlete.has_health_consent and (written or _summary_beside_its_target(notes, structure)):
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
@@ -350,7 +352,7 @@ def _notes_without_figures(notes, plan):
     out, and for a session whose guidance wasn't kept, so that what the plan wrote isn't known."""
     notes = _without_plan_text(notes, plan)
     return _lines_without_numbers(notes) if written_by_plan_details(plan) and (
-        NOTE_FRAGMENT.search(notes) or SUMMARY_FIGURE.search(notes) or _guidance_missing(plan) or _repeats_guidance(notes, plan)) else notes
+        NOTE_FRAGMENT.search(notes) or PLAN_SUMMARY.search(notes) or _guidance_missing(plan) or _repeats_guidance(notes, plan)) else notes
 
 
 def _guidance_missing(plan):
@@ -373,7 +375,8 @@ def _without_plan_text(notes, plan):
         watts = {value for sentence in PACING_SENTENCE.finditer(notes) for value in re.findall(r'(\d+) W\b', sentence[0])}
         energy = {value for sentence in PACING_SENTENCE.finditer(notes) for value in re.findall(r'([\d.]+) kJ', sentence[0])}
         repeated = any(re.search(rf'(?<![\d.]){value}(?![\d.]*\d)', cleaned) for value in watts) or any(
-            re.search(rf'(?<![\d.]){re.escape(value)}\s*kJ', cleaned) for value in energy)
+            re.search(rf'(?<![\d.]){re.escape(value)}' + (r'(?!\d)' if '.' in value else r'\s*(?:kj|kilojoule)'), cleaned, re.IGNORECASE)
+            for value in energy)   # a whole number may be anything without its unit
         return (cleaned if found and not repeated else _lines_without_numbers(cleaned)).strip()
     if not plan.get('session_type'):
         return notes

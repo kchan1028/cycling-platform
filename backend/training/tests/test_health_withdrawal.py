@@ -240,7 +240,7 @@ class HealthWithdrawalTests(TestCase):
             self.assertIn('Ride home from CP with Sam', clean(f'{self.PACING.replace(old, new)}\n{typed}'))
         self.assertEqual(clean('Ride home from CP with Sam'), 'Ride home from CP with Sam')
         self.assertEqual(clean(self.PACING + '\nAim for 200 W average\nMeet at 9'), 'Aim for 200 W average\nMeet at 9')
-        for copy in ('CP 281 W, W′ 19.4 kJ', 'CP 281.', 'W′ of 19.4kJ', 'Hold 266 watts'):   # a shortened copy beside it
+        for copy in ('CP 281 W, W′ 19.4 kJ', 'CP 281.', 'W′ of 19.4kJ', 'W′ was 19.4 kilojoules', 'My W prime: 19.4', 'Hold 266 watts'):   # a shortened copy beside it
             self.assertEqual(clean(f'{self.PACING}\n{copy}\nEat early'), 'Eat early', copy)
         # An edited copy of the sentence beside the one as written.
         for old, new in ((' at 266 W', ' at 266'), ('Pacing plan for Hill: ', 'Plan: '), ('from CP', 'with CP')):
@@ -327,8 +327,10 @@ class HealthWithdrawalTests(TestCase):
         written = session.notes + '\n' + summary
         self.withdraw()
         session.refresh_from_db()
-        alone = {'notes': summary, 'content_version': _version(session)}
-        self.assertEqual(self.client.patch(f'/api/workouts/{session.pk}/', alone, content_type='application/json').status_code, 400)
+        for alone in (summary, '147–163 bpm', 'With Sam\n<121 bpm'):
+            edit = {'notes': alone, 'content_version': _version(session)}
+            self.assertEqual(self.client.patch(f'/api/workouts/{session.pk}/', edit, content_type='application/json').status_code, 400)
+        self.assertEqual(_notes_without_figures('With Sam\n147–163 bpm', session.plan), 'With Sam')   # the guidance has no range now
         self.post('/api/account/health-consent/', {'consent': True})
         self.client.patch(f'/api/workouts/{session.pk}/', {
             'notes': written + '\nWith Sam', 'content_version': _version(self.athlete.workouts.get(pk=session.pk))}, content_type='application/json')
