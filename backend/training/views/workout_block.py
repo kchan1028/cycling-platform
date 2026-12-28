@@ -14,6 +14,7 @@ from training.services import garmin as garmin_service
 from training.services import wahoo as wahoo_service
 from training.services import workout_block as block
 from training.services.challenges import athlete_today
+from training.services.health_withdrawal import marks_copy
 from training.views.coach import _coach_or_none, _coached_athlete_or_none, _snapshot, visible_to
 
 GARMIN_BUDGET_SECONDS = 20   # after this, moved copies stay marked out of date for the rider to resend
@@ -80,7 +81,7 @@ def _apply(request, athlete, coach):
                     garmin_service.mark_needs_sync(workout.pk)   # same transaction as the move
                 moved_ids.append(workout.pk)
             else:
-                copy = Workout(**block.copy_fields(workout, to, locked_athlete.has_health_consent))
+                copy = Workout(**block.copy_fields(workout, to, marks_copy(workout, locked_athlete)))
                 if coach:
                     copy.assigned_by = coach
                     if not copy.is_draft:

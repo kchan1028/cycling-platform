@@ -509,6 +509,37 @@ class HealthWithdrawalTests(TestCase):
         self.assertEqual(edit(mine, '2 × 20 min @ 147–163 bpm\nMeet at 10'), 200)
         self.assertEqual(edit(without, '2 × 20 min @ 147–163 bpm\nMeet at 9'), 400)   # new beside the target
 
+    def test_copies_made_before_old_figures_are_cleaned_go_with_them(self):
+        event_plan = Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Race pacing: Hill', workout_type='Race',
+                                            notes=self.PACING + '\nEat early', plan={'race_pacing_event': 5})
+        # Consent withdrawn before withdrawals deleted figures.
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
+        self.assertTrue(self.post(f'/api/workouts/{event_plan.pk}/save-to-library/', {}).json()['from_plan'])
+        day = self.today + timedelta(days=7)
+        span = {'start': self.today.isoformat(), 'end': self.today.isoformat(), 'new_start': day.isoformat(), 'mode': 'copy'}
+        token = self.post('/api/workout-blocks/preview/', span).json()['preview_token']
+        self.post('/api/workout-blocks/', {**span, 'preview_token': token})
+        copy = self.athlete.workouts.get(scheduled_date=day)
+        self.assertTrue(copy.from_plan)
+        call_command('clean_accounts_without_consent', '--execute', stdout=StringIO())
+        copy.refresh_from_db()
+        self.assertEqual((copy.notes, self.athlete.saved_workouts.get().notes), ('Eat early', 'Eat early'))
+        # Clean now, so a copy of it isn't marked.
+        self.assertFalse(self.post(f'/api/workouts/{event_plan.pk}/save-to-library/', {}).json()['from_plan'])
+
+    def test_a_summary_beside_its_target_goes_next_time_once_figures_were_deleted(self):
+        steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': '', 'cadence': None, 'ramp': False,
+                                          'duration': {'type': 'time', 'seconds': 1200}, 'target': {'type': 'hr_bpm', 'low': 147, 'high': 163}}]}
+        self.withdraw()
+        self.post('/api/account/health-consent/', {'consent': True})
+        sent = {'name': 'Mine', 'workout_type': 'Tempo', 'scheduled_date': self.today.isoformat(), 'structure': steps,
+                'notes': '2 × 20 min @ 147–163 bpm\nEat early'}
+        for path in ('/api/workouts/', '/api/workout-library/'):
+            self.assertTrue(self.post(path, sent).json()['from_plan'])
+        self.withdraw()
+        for item in (self.athlete.workouts.get(), self.athlete.saved_workouts.get()):
+            self.assertEqual((item.notes, item.structure['steps'][0]['target']), ('Eat early', {'type': 'none'}))
+
     def test_the_guidances_ftp_is_known_by_its_full_name_too(self):
         plan = {'session_type': 'tempo', 'params': {}, 'guidance': {'summary': '2 × 12 min @ 76–90% FTP', 'power': 'Power: 223–264 W (from your Profile FTP of 293 W)'}}
         written = '\n'.join(plan['guidance'].values())

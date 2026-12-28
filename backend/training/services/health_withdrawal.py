@@ -99,15 +99,12 @@ def holds_performance(athlete):
             or athlete.saved_workouts.filter(from_plan=True).exists()):
         return True
     for workout in athlete.workouts.all():
-        plan = workout.plan or {}
         # A session rebuilt by feel can still have them as a coach published it or as it went to Wahoo.
         if any(any(_held_by_version(workout, version)) for version in (workout.assigned_snapshot, workout.wahoo_sent_snapshot)):
             return True
         if workout.interval_result or workout.race_pacing_snapshot:
             return True
-        # A session planned without zones or an FTP holds none, so it needn't have been through a withdrawal.
-        if not workout.figures_removed and (workout.from_plan or plan.get('race_pacing_event') or (
-                plan.get('session_type') and (GUIDANCE_FIGURE.search(json.dumps(plan.get('guidance') or {})) or _holds_any(workout)))):
+        if _workout_holds_figures(workout):
             return True
     for week in athlete.training_weeks.all():
         targets, facts = week.analysis.get('targets') or {}, week.analysis.get('facts') or {}
@@ -116,6 +113,20 @@ def holds_performance(athlete):
         if not _planned_without_rides(athlete, week):
             return True
     return False
+
+
+def _workout_holds_figures(workout):
+    """Whether a workout the app wrote, or a copy of one, may hold the rider's figures now. A session planned without
+    zones or an FTP holds none, so it needn't have been through a withdrawal."""
+    plan = workout.plan or {}
+    return not workout.figures_removed and bool(workout.from_plan or plan.get('race_pacing_event') or (
+        plan.get('session_type') and (GUIDANCE_FIGURE.search(json.dumps(plan.get('guidance') or {})) or _holds_any(workout))))
+
+
+def marks_copy(workout, athlete):
+    """Whether a copy of `workout` is marked as a plan's (from_plan). While consent is off, one that still holds
+    figures, from a withdrawal before they were deleted, is marked too, so that the next clean-up finds the copy."""
+    return written_by_plan(workout) and not workout.figures_removed if athlete.has_health_consent else _workout_holds_figures(workout)
 
 
 def _held_by_version(workout, version):
@@ -273,7 +284,8 @@ def on_create(athlete, data, request_data):
     if holds and not athlete.has_health_consent:
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
     # Even if the request doesn't say so: a stamp is only ever offered with a plan's copy.
-    return {'from_plan': True} if written or stamp is not None else {}
+    # Nor can a summary beside its target be told from one deleted earlier, so it's saved, but goes next time.
+    return {'from_plan': True} if written or stamp is not None or (holds and athlete.figure_deletions) else {}
 
 
 class StaleCopy(APIException):
