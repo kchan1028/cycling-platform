@@ -23,9 +23,10 @@ type Edits = Record<string, {text: string; from: string}>;
 // Bike weight and Crr are compared as numbers (9.0 is 9), names as text.
 const same = (field: string, text: string, other: string) => text.trim() === other.trim()
  || ((field === 'bike' || field === 'crr') && text.trim() !== '' && Number(text) === Number(other));
-// The saved values with the edits on top. An edit that changed nothing, such as an added space, gives way to a newer saved value.
-const withEdits = (saved: Fields, edits: Edits): Fields => ({...saved, ...Object.fromEntries(Object.entries(edits)
- .filter(([field, {text, from}]) => from === saved[field] || !same(field, text, from)).map(([field, {text}]) => [field, text]))});
+// The edits still to save once fresh values arrive. One that changed nothing, or that is now saved, is done with, so it can't
+// cover a value saved later. A name typed on a pair this analysis didn't find is kept, in case the next one does.
+const unsaved = (edits: Edits, saved: Fields): Edits => Object.fromEntries(Object.entries(edits)
+ .filter(([field, {text, from}]) => !same(field, text, from) && !(field in saved && same(field, text, saved[field]))));
 const inside = (text: string, low: number, high: number) => text.trim() !== '' && Number(text) >= low && Number(text) <= high;
 
 // Out-and-back passes found on the rider's own ride: they name the position used on each pair, and see the drag area.
@@ -54,6 +55,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
    if (controller.signal.aborted) return;
    if (!Array.isArray(reply?.pairs)) { setLoaded(null); return; }
    setLoaded({result: reply, recording});
+   setEdits(current => unsaved(current, savedFields(reply)));
   }).catch(() => { if (!controller.signal.aborted) setLoadError(true); }).finally(() => { current.settled = true; });
   return () => controller.abort();
  }, [rideId, recording, attempt]);
@@ -76,7 +78,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
  </details>;
 
  const saved = savedFields(result);
- const draft = withEdits(saved, edits);
+ const draft: Fields = {...saved, ...Object.fromEntries(Object.entries(edits).map(([field, {text}]) => [field, text]))};
  const bikeValid = inside(draft.bike, 4, 30), crrValid = inside(draft.crr, 0.002, 0.015);
  const changed = ['bike', 'crr', ...nameable.map(pairKey)].some(field => !same(field, draft[field], saved[field]));
  const names = [...new Set(nameable.map(pair => draft[pairKey(pair)].trim()).filter(Boolean))];

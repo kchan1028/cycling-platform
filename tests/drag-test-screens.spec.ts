@@ -257,6 +257,22 @@ test('the same number typed another way is not a change, and gives way to a newe
  await expect(tyres).toHaveValue('0.004');
 });
 
+test('an edit that was saved elsewhere gives way to what is saved after it', async ({page}) => {
+ let reads = 0;
+ const weights = [9, 8.5, 10];
+ await stub(page, () => ({json: result({inputs: {rider_kg: 71, bike_kg: weights[Math.min(reads++, 2)], crr: 0.005}})}));
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ const bike = card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'});
+ await bike.fill('8.5');
+ await loadFitFile(page);
+ await expect.poll(() => reads).toBe(2);
+ await expect(bike).toHaveValue('8.5');
+ await expect(card.getByRole('button', {name: 'Save'})).toBeDisabled();   // nothing left to save
+ await page.getByRole('button', {name: 'Load FIT timeline'}).click();
+ await expect(bike).toHaveValue('10');
+});
+
 test('a new analysis that arrives during a save does not undo it', async ({page}) => {
  let reads = 0, saved = false;
  const reply = gate();
