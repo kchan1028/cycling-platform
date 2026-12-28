@@ -96,6 +96,9 @@ Each is a small pull request:
 
 - A setting that turns Strava off. Without credentials the backend already refuses to connect, but the app still shows
   its Connect buttons, and the public pages still describe Strava import.
+- The Strava webhook ignores every event while `STRAVA_WEBHOOK_SUBSCRIPTION_ID` is empty, except on a local machine.
+  Today it accepts them, so anyone could send a fake one. Strava's address check still has to work, because it comes
+  before the number exists.
 - A command that creates the first admin. Sign-up needs an invite, invites need an admin, and the only existing command
   (`seed_demo_admin`) uses a public password.
 - A test for each scheduled job that kills it partway and runs it again, checking that nothing is lost or emailed twice.
@@ -188,8 +191,9 @@ starts the incident response steps.
   athletes and the next 9,999, at Strava's discretion. Both come with a requirement for an active Strava subscription
   (API Policy 3.3).
 - Set the Strava client id, secret, webhook token and callback address, `https://api.getsurgeiq.com/api/strava/callback/`.
-- Register the webhook, then set `STRAVA_WEBHOOK_SUBSCRIPTION_ID`. While it is empty, the app can't tell Strava's
-  events from someone else's.
+- Confirm that the live backend has the webhook change from step 1, so it ignores events until it knows the
+  subscription. Register the webhook, set `STRAVA_WEBHOOK_SUBSCRIPTION_ID` to the number Strava returns, and check that
+  an event with any other number is ignored. Only then let riders connect.
 - Check that a deleted ride disappears within 48 hours (6.3), and that disconnecting deletes everything within 30
   days (7.4).
 - Check the buttons and "Powered by Strava" marks against Strava's current brand rules.
@@ -211,7 +215,10 @@ for this plan. Both are waiting on the roadmap (items 2 and 3).
   whether the release had any before choosing this.
 - **Data is damaged:** suspend both services and take a copy of the database as it is now. Find out when the damage
   began, then restore a backup from before that into a separate database and check it there. Switch over only once it is
-  clean, and recover later rides and check-ins from the copy where you can. Backups go back seven days, so damage
+  clean, and recover later rides and check-ins from the copy where you can. An older backup also brings back what riders
+  have since removed. Before starting either service, use the copy to repeat every deleted account and ride, withdrawn
+  consent, ended coach link, disconnected service and password change made since the backup. If the copy can't be
+  trusted for that, ask each rider to confirm their choices before their account opens again. Backups go back seven days, so damage
   noticed later than that can't be undone this way.
 
 ## Start here
