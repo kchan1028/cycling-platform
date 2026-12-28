@@ -15,6 +15,6 @@
   `tests/support/week-boundary/` freezes Django's clock via `E2E_FROZEN_UTC`;
   `tests/support/strava-elevation/` stubs Strava.
 - **CI:** `.github/workflows/ci.yml` runs backend tests, frontend typecheck and
-  unit tests, and Playwright on every PR and on `main`.
+  unit tests, and Playwright on every PR and on `main`. The browser tests run as two jobs, each with half of the spec files (`--shard`); the required `Playwright` check passes only when both do.
 - **Shipping:** `AGENTS.md` routes finished changes through the agent-pipeline
   (local review + Playwright before merge).
