@@ -211,6 +211,8 @@ test('after a new analysis, a field the rider left alone shows what was saved el
  await page.goto(baseURL + '/activities/31');
  const card = page.getByRole('region', {name: 'Drag test'});
  await card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'}).fill('8.5');
+ await card.getByRole('combobox', {name: 'Position on pair 1'}).fill('Aero bars');
+ await card.getByRole('combobox', {name: 'Position on pair 1'}).fill('');   // changed back: left alone again
  await loadFitFile(page);
  await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toHaveValue('Hoods');
  await expect(card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'})).toHaveValue('8.5');

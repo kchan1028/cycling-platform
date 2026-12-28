@@ -10,13 +10,13 @@ import RuleNote from './RuleNote';
 import './sessionFeel.css';
 import './dragTest.css';
 
-type Draft = {bike: string; crr: string; names: Record<string, string>};
 // Both times: a new analysis can keep a pair's start and move its end, and a typed name mustn't follow it to that other pair.
 const pairKey = (pair: DragPair) => `${pair.start_seconds}-${pair.end_seconds}`;
-type Typed = Partial<Omit<Draft, 'names'>> & {names: Record<string, string>};
-const draftOf = (result: DragResult): Draft => ({
+// The form's text: 'bike', 'crr', and the name on each pair by its key.
+type Fields = Record<string, string>;
+const savedFields = (result: DragResult): Fields => ({
  bike: String(result.inputs.bike_kg), crr: String(result.inputs.crr),
- names: Object.fromEntries(result.pairs.map(pair => [pairKey(pair), pair.setup ?? ''])),
+ ...Object.fromEntries(result.pairs.map(pair => [pairKey(pair), pair.setup ?? ''])),
 });
 const inside = (text: string, low: number, high: number) => text.trim() !== '' && Number(text) >= low && Number(text) <= high;
 
@@ -30,7 +30,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
  const unit = useDistanceUnit();
  const [loaded, setLoaded] = useState<{result: DragResult; recording: object} | null>(null);
  const result = loaded?.recording === recording ? loaded.result : null;
- const [typed, setTyped] = useState<Typed>({names: {}});   // only what the rider changed: the rest follows the latest reply
+ const [typed, setTyped] = useState<Fields>({});   // only what the rider changed: the rest follows the latest reply
  const [busy, setBusy] = useState<'' | 'save' | 'remove'>('');
  const [status, setStatus] = useState('');
  const [loadError, setLoadError] = useState(false);
@@ -66,14 +66,17 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
    {elapsedTime(pair.start_seconds)}–{elapsedTime(pair.end_seconds)}: {PROBLEMS[pair.problem!]}</li>)}</ul>
  </details>;
 
- const saved = draftOf(result);
- const draft: Draft = {...saved, ...typed, names: {...saved.names, ...typed.names}};
+ const saved = savedFields(result);
+ const draft: Fields = {...saved, ...typed};
  const bikeValid = inside(draft.bike, 4, 30), crrValid = inside(draft.crr, 0.002, 0.015);
  const changed = draft.bike !== saved.bike || draft.crr !== saved.crr
-  || usable.some(pair => (draft.names[pairKey(pair)] ?? '').trim() !== (pair.setup ?? ''));
- const names = [...new Set(usable.map(pair => (draft.names[pairKey(pair)] ?? '').trim()).filter(Boolean))];
+  || usable.some(pair => draft[pairKey(pair)].trim() !== (pair.setup ?? ''));
+ const names = [...new Set(usable.map(pair => draft[pairKey(pair)].trim()).filter(Boolean))];
 
- const edit = (change: Partial<Typed>) => { setStatus(''); setTyped(current => ({...current, ...change})); };
+ const edit = (field: string, value: string) => {
+  setStatus('');
+  setTyped(({[field]: _, ...others}) => value === saved[field] ? others : {...others, [field]: value});
+ };
 
  async function act(kind: 'save' | 'remove', work: () => Promise<DragResult>, done: string) {
   setBusy(kind); setStatus('');
@@ -83,14 +86,14 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
    // A read that overlapped this change may hold what was there before it, or newer passes than this reply: drop it and
    // read once more.
    if (read.current !== settled) { read.current?.controller.abort(); setAttempt(value => value + 1); }
-   setLoaded({result: next, recording}); setTyped({names: {}}); setStatus(done);
+   setLoaded({result: next, recording}); setTyped({}); setStatus(done);
   } catch (error) { setStatus(error.message); } finally { setBusy(''); }
  }
  const save = (event: React.FormEvent) => {
   event.preventDefault();
   if (!bikeValid || !crrValid) return;
   void act('save', () => saveDragTest(rideId, {bike_kg: Number(draft.bike), crr: Number(draft.crr),
-   setups: usable.map(pair => ({start_seconds: pair.start_seconds, end_seconds: pair.end_seconds, name: (draft.names[pairKey(pair)] ?? '').trim()}))}), 'Saved.');
+   setups: usable.map(pair => ({start_seconds: pair.start_seconds, end_seconds: pair.end_seconds, name: draft[pairKey(pair)].trim()}))}), 'Saved.');
  };
 
  return <section className="ride-analysis-panel session-feel drag-test" aria-labelledby={`${id}-title`}>
@@ -114,16 +117,16 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
       {pair.wind_ms !== null && <span className="drag-note">{windText(pair.wind_ms, unit)}</span>}
      </div>
      {usable.includes(pair) && <label><span>Position on pair {index + 1}</span>
-      <input type="text" maxLength={40} list={`${id}-names`} placeholder="Such as Hoods" value={draft.names[pairKey(pair)] ?? ''}
-       onChange={event => edit({names: {...typed.names, [pairKey(pair)]: event.target.value}})}/></label>}
+      <input type="text" maxLength={40} list={`${id}-names`} placeholder="Such as Hoods" value={draft[pairKey(pair)]}
+       onChange={event => edit(pairKey(pair), event.target.value)}/></label>}
     </li>)}</ol>
     <div className="drag-inputs">
      <label><span>Bike, kit and bottles (kg)</span>
       <input inputMode="decimal" value={draft.bike} aria-invalid={!bikeValid} aria-describedby={bikeValid ? undefined : `${id}-bike`}
-       onChange={event => edit({bike: event.target.value})}/></label>
+       onChange={event => edit('bike', event.target.value)}/></label>
      <label><span>Rolling resistance (Crr)</span>
       <input inputMode="decimal" value={draft.crr} aria-invalid={!crrValid} aria-describedby={crrValid ? undefined : `${id}-crr`}
-       onChange={event => edit({crr: event.target.value})}/></label>
+       onChange={event => edit('crr', event.target.value)}/></label>
     </div>
     {!bikeValid && <p id={`${id}-bike`} className="ride-fueling-error">Enter 4 to 30 kg.</p>}
     {!crrValid && <p id={`${id}-crr`} className="ride-fueling-error">Enter 0.002 to 0.015. A road tyre is about 0.005.</p>}
