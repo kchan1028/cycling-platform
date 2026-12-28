@@ -299,7 +299,9 @@ def on_edit(athlete, workout, data, request_data):
         raise StaleEdit
     written = changed and (_holds_figures(notes, structure) or bool(written_by_plan(workout) and PLAN_SUMMARY.search(notes)))
     # It would put deleted figures back.
-    if changed and not athlete.has_health_consent and (written or _summary_beside_its_target(notes, structure)):
+    # A rider's own summary that already stood beside its target was left there, so it doesn't stop another edit.
+    added = changed and _summary_beside_its_target(notes, structure) - _summary_beside_its_target(workout.notes or '', workout.structure)
+    if changed and not athlete.has_health_consent and (written or added):
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
     return {'from_plan': True, 'figures_removed': False} if written else {}
 
@@ -322,10 +324,10 @@ def _holds_figures(notes, structure):
 
 
 def _summary_beside_its_target(notes, structure):
-    """Whether a summary by heart rate stands beside a step aiming for the same range. Likely the plan's, but a rider
-    may write both."""
+    """The ranges that a summary by heart rate shares with a step beside it. Likely the plan's, but a rider may write
+    both."""
     ranges = {(target.get('low'), target.get('high')) for target in _targets(structure) if target.get('type') == 'hr_bpm'}
-    return any((int(low or 0), int(high)) in ranges for low, high in SUMMARY_FIGURE.findall(notes))
+    return ranges & {(int(low or 0), int(high)) for low, high in SUMMARY_FIGURE.findall(notes)}
 
 
 def _targets(structure):
@@ -349,12 +351,16 @@ def _guidance_missing(plan):
 
 
 def _repeats_guidance(notes, plan):
-    """Whether a line has both ends of a range in the session's guidance, or its FTP and the word, however it's put
-    and wherever it breaks."""
+    """Whether the notes have both ends of a range in the session's guidance, or its FTP beside a name for it, however
+    it's put and wherever it breaks."""
     written = ' '.join(value for value in (plan.get('guidance') or {}).values() if isinstance(value, str))
+    if plan.get('session_type'):
+        for by_feel in _guidance(plan).values():   # just put in by the cleaning, which says "No FTP set" itself
+            if isinstance(by_feel, str) and by_feel:
+                notes = notes.replace(by_feel, ' 0 ')   # a number, so that what stands around it isn't read as one
     pairs = [(rf'(?<!\d){low}(?!\d)', rf'(?<!\d){high}(?!\d)') for low, high in re.findall(r'(\d+)–(\d+) (?:bpm|W)\b', written)]
     pairs += [(rf'<\s*{high}(?!\d)',) for high in re.findall(r'<(\d+) (?:bpm|W)\b', written)]
-    pairs += [(r'\bFTP\b', rf'(?<!\d){ftp}(?!\d)') for ftp in re.findall(r'FTP of (\d+) W\b', written)]
+    pairs += [(r'\b(?:f\.?t\.?p\b|threshold)', rf'(?<!\d){ftp}(?!\d)') for ftp in re.findall(r'FTP of (\d+) W\b', written)]
     if any(all(re.search(part, line, re.IGNORECASE) for part in pair) for line in notes.split('\n') for pair in pairs):
         return True
     # Or split over lines: close together, with no other number between.

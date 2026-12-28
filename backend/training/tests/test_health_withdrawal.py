@@ -494,6 +494,29 @@ class HealthWithdrawalTests(TestCase):
             item.refresh_from_db()
             self.assertEqual((item.notes, item.structure, item.from_plan), (fields['notes'], steps, False))
 
+    def test_a_riders_own_summary_doesnt_stop_another_edit_while_consent_is_off(self):
+        steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': '', 'cadence': None, 'ramp': False,
+                                          'duration': {'type': 'time', 'seconds': 1200}, 'target': {'type': 'hr_bpm', 'low': 147, 'high': 163}}]}
+        mine = Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Mine', structure=steps,
+                                      notes='2 × 20 min @ 147–163 bpm\nMeet at 9')
+        without = Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Mine', structure=steps, notes='Meet at 9')
+        self.withdraw()
+
+        def edit(workout, notes):
+            workout.refresh_from_db()
+            return self.client.patch(f'/api/workouts/{workout.pk}/', {'notes': notes, 'content_version': _version(workout)},
+                                     content_type='application/json').status_code
+        self.assertEqual(edit(mine, '2 × 20 min @ 147–163 bpm\nMeet at 10'), 200)
+        self.assertEqual(edit(without, '2 × 20 min @ 147–163 bpm\nMeet at 9'), 400)   # new beside the target
+
+    def test_the_guidances_ftp_is_known_by_its_full_name_too(self):
+        plan = {'session_type': 'tempo', 'params': {}, 'guidance': {'summary': '2 × 12 min @ 76–90% FTP', 'power': 'Power: 223–264 W (from your Profile FTP of 293 W)'}}
+        written = '\n'.join(plan['guidance'].values())
+        for typed in ('My functional threshold power is 293 W', 'Threshold 293', 'My threshold is\n293 watts'):
+            self.assertNotIn('293', _notes_without_figures(f'{written}\n{typed}', plan), typed)
+        for typed in ('Carry 293 g of rice', 'My threshold run was 40 min\nMeet at 9'):
+            self.assertIn(typed, _notes_without_figures(f'{written}\n{typed}', plan), typed)
+
     def test_a_note_with_an_endless_number_is_no_figure(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'instruction': '', 'target': {'type': 'hr_bpm', 'low': 0, 'high': 121}}]}
         for notes in (f"Easy · <{'9' * 5000} bpm", f"2 × 20 min @ {'9' * 5000}–163 bpm"):
