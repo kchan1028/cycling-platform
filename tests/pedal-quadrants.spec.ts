@@ -206,3 +206,68 @@ test('a coach is told what is missing, and a failed load can be tried again', as
  await page.getByRole('button', {name: 'Reload torque and cadence'}).click();
  await expect(page.getByRole('region', {name: /^40% of pedalling time/})).toBeVisible();
 });
+
+test('a ride page names no pedalling, an excluded sensor, a refused recording, and one still to be read', async ({page}) => {
+ const empty = (reason: string) => ({...base, weeks: null, rides: 0, considered: 1, status: 'no_pedalling', left_out: [{reason, count: 1}]});
+ let body: unknown = empty('never_pedalled');
+ await install(page, 'athlete', route => route.fulfill({json: body}));
+ await page.goto(baseURL + '/activities/55');
+ const none = page.getByRole('region', {name: 'No pedalling was recorded'});
+ await expect(none).toContainText('no pedalling on this ride');
+ await expect(none.getByRole('img')).toHaveCount(0);
+ await expect(none.getByLabel('Period')).toHaveCount(0);
+
+ async function show(reason: string) {
+  body = empty(reason);
+  const answered = page.waitForResponse(response => response.url().includes('/pedalling/'));
+  await page.reload();
+  await (await answered).finished();
+  return page.getByRole('region', {name: 'Torque and cadence can’t be shown'});
+ }
+ await expect(await show('sensor_excluded')).toContainText('Power or cadence was excluded from this ride in Sensor corrections');
+ await expect(await show('denied')).toContainText('Reconnect Strava in your profile.');
+ await expect(await show('waiting')).toContainText('hasn’t been read for torque and cadence yet');
+});
+
+test('rides still to be read come before ones without pedalling, and the other empty states keep the period menu', async ({page}) => {
+ let body: unknown = {...base, status: 'no_pedalling', rides: 0, considered: 5,
+  left_out: [{reason: 'never_pedalled', count: 3}, {reason: 'waiting', count: 2}]};
+ await install(page, 'athlete', route => route.fulfill({json: body}));
+ await page.goto(baseURL + '/performance/analysis');
+ const unread = page.getByRole('region', {name: 'Torque and cadence can’t be shown'});
+ await expect(unread).toContainText('Some of these rides’ recordings haven’t been read');
+ await expect(unread).toContainText('Left out: no pedalling recorded (3), not worked out yet (2).');
+ await expect(page.getByRole('heading', {name: 'No pedalling was recorded'})).toHaveCount(0);
+ await expect(unread.getByLabel('Period')).toBeVisible();
+ await expect(unread.getByRole('img')).toHaveCount(0);
+
+ body = {...base, status: 'no_usual_cadence', rides: 2, considered: 2, left_out: []};
+ let answered = page.waitForResponse(response => response.url().includes('/pedalling/'));
+ await page.reload();
+ await (await answered).finished();
+ const few = page.getByRole('region', {name: 'Too few rides to know the usual cadence yet'});
+ await expect(few).toContainText('at least 5 rides with power and cadence in the 90 days up to today');
+ await expect(few.getByLabel('Period')).toBeVisible();
+
+ body = {...base, status: 'no_ftp', rides: 9, considered: 9, left_out: []};
+ answered = page.waitForResponse(response => response.url().includes('/pedalling/'));
+ await page.reload();
+ await (await answered).finished();
+ const ftp = page.getByRole('region', {name: 'Confirm your FTP to split torque and cadence'});
+ await expect(ftp).toContainText('Confirm your FTP in your profile.');
+ await expect(ftp.getByLabel('Period')).toBeVisible();
+});
+
+test('an answer missing a quadrant is a failed load, and reloading a complete one draws the chart', async ({page}) => {
+ let reply: unknown = {...shown, quadrants: shown.quadrants.slice(1)};
+ await install(page, 'athlete', route => route.fulfill({json: reply}));
+ await page.goto(baseURL + '/performance/analysis');
+ const failed = page.getByRole('region', {name: 'Couldn’t load this chart'});
+ await expect(failed.getByText('Torque and cadence isn’t available right now.')).toBeVisible();
+ await expect(failed.getByRole('img')).toHaveCount(0);
+ await expect(failed.getByLabel('Period')).toBeVisible();
+ reply = shown;
+ await page.getByRole('button', {name: 'Reload torque and cadence'}).click();
+ await expect(page.getByRole('region', {name: /^40% of pedalling time/})).toBeVisible();
+ await expect(page.getByLabel('Period')).toBeVisible();
+});

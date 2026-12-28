@@ -191,6 +191,20 @@ test('a value in code the doc does not describe is shown, and the rule cannot be
  await expect(ramp.getByRole('button', {name: 'Confirm these values'})).toBeDisabled();
 });
 
+test('the torque and cadence rule shows how the usual cadence is chosen', async ({page}) => {
+ await install(page);
+ await page.goto(baseURL + '/admin/rules');
+ const section = page.getByRole('region', {name: 'Torque and cadence'});
+ await expect(section.getByText('QUADRANT_CADENCE_DAYS', {exact: true})).toBeVisible();
+ await expect(section).toContainText('90 days');
+ await expect(section).toContainText('The usual cadence is the middle value, by time, of all pedalling');
+ await expect(section.getByText('QUADRANT_CADENCE_MIN_RIDES', {exact: true})).toBeVisible();
+ await expect(section).toContainText('5 rides');
+ await expect(section).toContainText('a ride is never judged only against itself');
+ await expect(page.getByRole('rowheader', {name: 'Torque and cadence'})).toBeVisible();
+ await expect(section.getByRole('button', {name: 'Confirm these values'})).toBeEnabled();
+});
+
 test('the drag test rule shows how straight a pass must be @smoke', async ({page}) => {
  await install(page);
  await page.goto(baseURL + '/admin/rules');
