@@ -25,9 +25,9 @@ export function windText(windMs: number, unit: DistanceUnit): string {
  return `Wind ${speed} ${unit === 'mi' ? 'mph' : 'km/h'} ${windMs > 0 ? 'against you' : 'behind you'} on the way out`;
 }
 
-export function comparisonText({lower, higher, pct, status}: DragComparison, minPairs = 2): string {
+export function comparisonText({lower, higher, pct, status}: DragComparison, minPairs?: number): string {
  if (status === 'lower') return `${lower} had ${pct}% less drag than ${higher}`;
- if (status === 'too_few') return `Too few pairs to compare ${lower} with ${higher}: each needs ${minPairs}`;
+ if (status === 'too_few') return `Too few pairs to compare ${lower} with ${higher}${minPairs ? `: each needs ${minPairs}` : ''}`;
  return `No clear difference between ${lower} and ${higher}`;
 }
 

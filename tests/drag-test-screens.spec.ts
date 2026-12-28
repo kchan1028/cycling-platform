@@ -398,7 +398,7 @@ test('Lab states a comparison the summary does not already say', async ({page}) 
  await page.goto(baseURL + '/lab');
  const card = page.getByRole('article', {name: 'Aerodynamics'});
  await expect(card.getByRole('heading', {name: 'Too few pairs to compare your positions yet'})).toBeVisible();
- await expect(card.getByText('Too few pairs to compare Aero bars with Hoods: each needs 2')).toBeVisible();
+ await expect(card.getByText('Too few pairs to compare Aero bars with Hoods', {exact: true})).toBeVisible();
 });
 
 test('Lab without a test explains how to do one, and a failed load can be tried again', async ({page}) => {
@@ -531,6 +531,8 @@ test('a missing weight keeps the plain heading even when a comparison came back'
  await page.goto(baseURL + '/activities/31');
  const card = page.getByRole('region', {name: 'Drag test'});
  await expect(card.getByRole('heading', {level: 2, name: 'Aero bars had 9.3% less drag than Hoods'})).toHaveCount(0);
+ await expect(card.getByRole('table')).toHaveCount(0);
+ await expect(card.getByText(/^CdA|^Wind/)).toHaveCount(0);
  await expect(card.getByRole('link', {name: 'Confirm your weight in My profile'})).toBeVisible();
 });
 

@@ -105,25 +105,26 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
    setups: nameable.map(pair => ({start_seconds: pair.start_seconds, end_seconds: pair.end_seconds, name: draft[pairKey(pair)].trim()}))}), 'Saved.');
  };
 
+ const finding = inputs.rider_kg ? dragFinding(positions, comparisons) : undefined;   // no drag area without a weight
+
  return <section className="ride-analysis-panel session-feel drag-test" aria-labelledby={`${id}-title`}>
-  <h2 id={`${id}-title`}>{(inputs.rider_kg && dragFinding(positions, comparisons)) || 'Drag test'}</h2>
+  <h2 id={`${id}-title`}>{finding || 'Drag test'}</h2>
   <p className="session-feel-hint">You rode the same road both ways, so your drag area (CdA) can be worked out. Name the position
    or equipment used on each pair to compare them. Lower is faster.</p>
   {!inputs.rider_kg && <p role="note">Drag needs your weight. <Link to="/profile">Confirm your weight in My profile</Link>, then reopen this ride.</p>}
-  {positions.length > 0 && <DragPositions positions={positions} comparisons={comparisons} minPairs={rule.min_pairs}
-   heading={dragFinding(positions, comparisons)}/>}
+  {finding && <DragPositions positions={positions} comparisons={comparisons} minPairs={rule.min_pairs} heading={finding}/>}
   <form onSubmit={save}>
    <fieldset disabled={!!busy} className="session-feel-fields">
     <datalist id={`${id}-names`}>{names.map(name => <option key={name} value={name}/>)}</datalist>
     <ol className="drag-pairs">{pairs.map((pair, index) => <li key={pair.start_seconds}>
      <div>
       <strong>Pair {index + 1}</strong>
-      {pair.cda !== null && <span className="drag-cda">CdA {cdaText(pair.cda)} m²</span>}
+      {!!inputs.rider_kg && pair.cda !== null && <span className="drag-cda">CdA {cdaText(pair.cda)} m²</span>}
       <button type="button" className="drag-time" aria-label={`${elapsedTime(pair.start_seconds)}–${elapsedTime(pair.end_seconds)}, show pair ${index + 1} on the timeline`}
        onClick={() => onFocus(pair.start_seconds, pair.end_seconds - pair.start_seconds)}>
        {elapsedTime(pair.start_seconds)}–{elapsedTime(pair.end_seconds)}</button>
       {pair.problem && <span className="drag-note">{PROBLEMS[pair.problem]}</span>}
-      {pair.wind_ms !== null && <span className="drag-note">{windText(pair.wind_ms, unit)}</span>}
+      {!!inputs.rider_kg && pair.wind_ms !== null && <span className="drag-note">{windText(pair.wind_ms, unit)}</span>}
      </div>
      {nameable.includes(pair) && <label><span>Position on pair {index + 1}</span>
       <input type="text" maxLength={40} list={`${id}-names`} placeholder="Such as Hoods" value={draft[pairKey(pair)]}

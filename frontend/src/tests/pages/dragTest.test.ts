@@ -16,6 +16,7 @@ test('a position is called lower only when the comparison is clear', () => {
  assert.equal(comparisonText(compared('lower')), 'Aero had 9.5% less drag than Hoods');
  assert.equal(comparisonText(compared('unclear')), 'No clear difference between Aero and Hoods');
  assert.equal(comparisonText(compared('too_few'), 3), 'Too few pairs to compare Aero with Hoods: each needs 3');
+ assert.equal(comparisonText(compared('too_few')), 'Too few pairs to compare Aero with Hoods');
 });
 
 test('the finding is the largest clear difference, else what is known so far', () => {
