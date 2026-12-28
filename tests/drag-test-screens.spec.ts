@@ -238,6 +238,25 @@ test('after a new analysis, a field the rider left alone shows what was saved el
   {start_seconds: 620, end_seconds: 1180, name: 'Aero bars'}]}]);
 });
 
+test('the same number typed another way is not a change, and gives way to a newer weight', async ({page}) => {
+ let reads = 0;
+ await stub(page, () => {
+  reads += 1;
+  return {json: reads === 1 ? result() : result({saved: true, inputs: {rider_kg: 71, bike_kg: 8.2, crr: 0.004}})};
+ });
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ const bike = card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'});
+ const tyres = card.getByRole('textbox', {name: 'Rolling resistance (Crr)'});
+ await bike.fill('9.0');
+ await tyres.fill('.0050');
+ await expect(bike).toHaveValue('9.0');
+ await expect(card.getByRole('button', {name: 'Save'})).toBeDisabled();
+ await loadFitFile(page);
+ await expect(bike).toHaveValue('8.2');
+ await expect(tyres).toHaveValue('0.004');
+});
+
 test('a new analysis that arrives during a save does not undo it', async ({page}) => {
  let reads = 0, saved = false;
  const reply = gate();

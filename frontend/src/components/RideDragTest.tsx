@@ -20,10 +20,12 @@ const savedFields = (result: DragResult): Fields => ({
 });
 // What the rider typed in a field, and the saved value it was typed over.
 type Edits = Record<string, {text: string; from: string}>;
-const same = (text: string, other: string) => text.trim() === other.trim();
+// Bike weight and Crr are compared as numbers (9.0 is 9), names as text.
+const same = (field: string, text: string, other: string) => text.trim() === other.trim()
+ || ((field === 'bike' || field === 'crr') && text.trim() !== '' && Number(text) === Number(other));
 // The saved values with the edits on top. An edit that changed nothing, such as an added space, gives way to a newer saved value.
 const withEdits = (saved: Fields, edits: Edits): Fields => ({...saved, ...Object.fromEntries(Object.entries(edits)
- .filter(([field, {text, from}]) => from === saved[field] || !same(text, from)).map(([field, {text}]) => [field, text]))});
+ .filter(([field, {text, from}]) => from === saved[field] || !same(field, text, from)).map(([field, {text}]) => [field, text]))});
 const inside = (text: string, low: number, high: number) => text.trim() !== '' && Number(text) >= low && Number(text) <= high;
 
 // Out-and-back passes found on the rider's own ride: they name the position used on each pair, and see the drag area.
@@ -76,7 +78,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
  const saved = savedFields(result);
  const draft = withEdits(saved, edits);
  const bikeValid = inside(draft.bike, 4, 30), crrValid = inside(draft.crr, 0.002, 0.015);
- const changed = ['bike', 'crr', ...nameable.map(pairKey)].some(field => !same(draft[field], saved[field]));
+ const changed = ['bike', 'crr', ...nameable.map(pairKey)].some(field => !same(field, draft[field], saved[field]));
  const names = [...new Set(nameable.map(pair => draft[pairKey(pair)].trim()).filter(Boolean))];
 
  const edit = (field: string, value: string) => {
