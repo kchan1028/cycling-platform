@@ -5,6 +5,13 @@
 // @covers frontend/src/pages/Profile.tsx
 // @covers frontend/src/pages/learn/guideContent.ts
 // @covers frontend/src/auth/auth.tsx
+// @covers frontend/src/components/BikesPanel.tsx
+// @covers frontend/src/components/PrivacyPanel.tsx
+// @covers frontend/src/pages/RideAnalysis.tsx
+// @covers frontend/src/components/RideSensorCorrections.tsx
+// @covers frontend/src/pages/WeeklyPlan.tsx
+// @covers frontend/src/components/week/weekFormat.ts
+// @covers frontend/src/components/WeeklyIntensity.tsx
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -18,7 +25,38 @@ const dashboard = {
  upcoming: [], announcements: [],
 };
 const ride = (id: number, source: string) => ({id, name: `${source} ride`, source, started_at: '2026-06-14T15:30:00Z',
- duration_seconds: 5400, distance_km: 42.2, avg_power: 198, normalized_power: 214, avg_hr: 142, avg_cadence: 88, training_load: 86});
+ duration_seconds: 5400, distance_km: 42.2, avg_power: 198, normalized_power: 214, avg_hr: 142, avg_cadence: 88, training_load: 86,
+ elevation_m: 210, bike: null, saved_recording: null, climbs_pending: false, is_race: false, highlights: []});
+const roadBike = {
+ id: 3, name: 'Road bike', strava_gear_id: '', is_default: true, retired: false,
+ km: 100, hours: 4, rides: 2, parts: [], replaced: [],
+};
+const emptyWeek = {
+ week_start: '2026-12-07', week: null, scheduled: [], suggestions: [], has_activities: false, preferences: {},
+};
+const plannedWeek = {
+ week_start: '2026-12-07',
+ week: {
+  id: 1, week_start: '2026-12-07', week_end: '2026-12-13', objective: 'endurance', reviewed: false,
+  generated_at: '2026-12-07T15:00:00Z',
+  analysis: {
+   objective_label: 'Aerobic endurance', objective_reason: 'Recent riding is steady.', assessments: {},
+   snapshot: {last_8_weeks: [{label: 'Hours', value: 8, source: 'calculated'}], last_7_days: []},
+   observations: [], data_gaps: [], kept_scheduled: [],
+  },
+  coach_notes: {objective: 'Keep it easy.', hardest: [], recovery: '', watch: [], change_triggers: []},
+  load_checks: [],
+  totals: {ride_minutes: 360, ride_days: 4, hard_sessions: 0, long_ride: null, strength_sessions: 0, strength_minutes: 0, completed: 0},
+  days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'].map((weekday, index) => ({
+   date: `2026-12-${String(7 + index).padStart(2, '0')}`, weekday, sessions: [],
+  })),
+ },
+ scheduled: [], suggestions: [], has_activities: true, preferences: {},
+};
+const quietIntensity = {
+ today: '2026-12-10',
+ weeks: [{week_start: '2026-12-07', ridden: {easy: 0, moderate: 0, hard: 0, unknown: 0}, planned: {easy: 0, moderate: 0, hard: 0}}],
+};
 
 let devServer: ChildProcess | undefined;
 let baseURL = '';
@@ -59,22 +97,35 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => { devServer?.kill('SIGTERM'); });
 
-async function stubApp(page: Page, {connected = false, rides = [ride(41, 'fit')], signedIn = true} = {}) {
+async function stubApp(page: Page, {
+ connected = false, rides = [ride(41, 'fit')], signedIn = true, bikes = null as object[] | null,
+ gear = null as {gear_id: string; rides: number; linked_bike: number | null}[] | null,
+ rideDetail = null as Record<string, unknown> | null,
+ trainingWeek = null as Record<string, unknown> | null,
+ intensity = null as {today: string; weeks: object[]} | null,
+} = {}) {
  await page.route('http://localhost:8000/**', route => {
   const {pathname} = new URL(route.request().url());
+  const rideMatch = pathname.match(/\/activities\/(\d+)\/$/);
   const json = pathname.endsWith('/auth/session/')
    ? {authenticated: signedIn, csrf_token: 'token', user: signedIn ? {email: 'rider@example.com', username: 'rider', email_verified: true, health_consent: true} : null}
    : pathname.endsWith('/strava/status/') ? {connected, history_pending: false, strava_athlete_id: connected ? 99 : null}
    : pathname.endsWith('/dashboard/') ? dashboard
+   : rideMatch ? (rideDetail && String(rideDetail.id) === rideMatch[1] ? rideDetail : null)
    : pathname.endsWith('/activities/') ? rides
    : pathname.endsWith('/athletes/') ? [{...dashboard.athlete, weight_kg: 70}]
-   : pathname.endsWith('/workouts/') ? [] : null;
+   : pathname.endsWith('/workouts/') ? []
+   : pathname.endsWith('/bikes/strava-gear/') ? (gear ? {gear} : null)
+   : pathname.endsWith('/bikes/') ? (bikes ? {bikes} : null)
+   : pathname.endsWith('/training-week/') ? trainingWeek
+   : pathname.endsWith('/performance/weekly-intensity/') ? intensity
+   : null;
   return json === null ? route.fulfill({status: 404, contentType: 'application/json', body: '{"detail":"Not stubbed"}'})
    : route.fulfill({contentType: 'application/json', body: JSON.stringify(json)});
  });
 }
 
-test('Today offers the FIT upload and no Strava connection', async ({page}) => {
+test('Today offers the FIT upload and no Strava connection @smoke', async ({page}) => {
  await stubApp(page);
  await page.goto(`${baseURL}/today`);
  await expect(page.getByRole('heading', {name: 'Add your training data'})).toBeVisible();
@@ -82,7 +133,7 @@ test('Today offers the FIT upload and no Strava connection', async ({page}) => {
  await expect(page.getByRole('main')).not.toContainText('Strava');
 });
 
-test('Activities shows FIT import, no Strava buttons and no Strava filter', async ({page}) => {
+test('Activities shows FIT import, no Strava buttons and no Strava filter @smoke', async ({page}) => {
  await stubApp(page);
  await page.goto(`${baseURL}/activities`);
  await expect(page.getByRole('heading', {name: 'Import ride history from FIT files'})).toBeVisible();
@@ -108,6 +159,9 @@ test('Profile shows the Strava connection only to a rider who has one', async ({
  await page.goto(`${baseURL}/profile`);
  await expect(page.getByRole('heading', {name: 'Privacy & data'})).toBeVisible();
  await expect(page.getByRole('main')).not.toContainText('Strava');
+ await expect(page.locator('#bikes')).toContainText('Rides count for the bike you choose on the ride, else your default bike.');
+ await expect(page.getByText('It lets us import your rides and calculate load and readiness.')).toBeVisible();
+ await expect(page.getByText('Delete your account, activities, plans and coach links permanently.')).toBeVisible();
  await page.unrouteAll();
  await stubApp(page, {connected: true});
  await page.reload();
@@ -115,7 +169,45 @@ test('Profile shows the Strava connection only to a rider who has one', async ({
  await expect(page.getByRole('button', {name: 'Manage connection'})).toBeVisible();
 });
 
-test('the first guide explains FIT files and the sign-in page does not mention Strava', async ({page}) => {
+test('imported Strava gear still explains which bike a ride counts for', async ({page}) => {
+ await stubApp(page, {bikes: [roadBike], gear: [{gear_id: 'b123', rides: 2, linked_bike: null}]});
+ await page.goto(`${baseURL}/profile`);
+ const bikes = page.locator('#bikes');
+ await expect(bikes).toContainText('the bike linked to their Strava gear, else your default bike.');
+ await expect(page.getByLabel('Strava gear')).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Strava connection'})).toHaveCount(0);
+});
+
+test('a FIT ride uses the default bike and a Strava ride keeps the gear label', async ({page}) => {
+ await stubApp(page, {bikes: [roadBike], rideDetail: ride(41, 'fit')});
+ await page.goto(`${baseURL}/activities/41`);
+ await expect(page.getByRole('heading', {name: 'fit ride'})).toBeVisible();
+ await expect(page.getByLabel('Bike')).toContainText('Your default bike');
+ await expect(page.getByLabel('Bike')).not.toContainText('Strava');
+ await expect(page.getByText('Load a FIT timeline to add an exclusion.')).toBeAttached();
+ await page.unrouteAll();
+ await stubApp(page, {bikes: [roadBike], rideDetail: ride(42, 'strava')});
+ await page.goto(`${baseURL}/activities/42`);
+ await expect(page.getByRole('heading', {name: 'strava ride'})).toBeVisible();
+ await expect(page.getByLabel('Bike')).toContainText('By Strava gear, else your default bike');
+});
+
+test('the week is planned from rides, and an empty account is sent to FIT files', async ({page}) => {
+ await stubApp(page, {trainingWeek: emptyWeek});
+ await page.goto(`${baseURL}/plan`);
+ await expect(page.getByRole('heading', {name: 'No training data yet'})).toBeVisible();
+ await expect(page.getByText('Upload FIT files in Activities, or choose Generate this week and tell us how you ride now.')).toBeVisible();
+ await expect(page.getByRole('main')).not.toContainText('Strava');
+ await page.unrouteAll();
+ await stubApp(page, {trainingWeek: plannedWeek, intensity: quietIntensity});
+ await page.goto(`${baseURL}/plan`);
+ await expect(page.getByText(/Planned from your rides · generated/)).toBeVisible();
+ await expect(page.getByText('Calculated: calculated by SurgeIQ Lab from your rides.')).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'No rides in the last 12 weeks'})).toBeVisible();
+ await expect(page.getByText('Upload FIT files on Activities to see your riding by intensity.')).toBeVisible();
+});
+
+test('the first guide explains FIT files and the sign-in page does not mention Strava @smoke', async ({page}) => {
  await stubApp(page);
  await page.goto(`${baseURL}/learn/bring-in-rides`);
  await expect(page.getByText('On Today, choose Upload FIT file and pick that file.')).toBeVisible();
