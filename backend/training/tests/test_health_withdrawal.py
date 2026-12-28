@@ -21,6 +21,10 @@ from training.services.workout_block import copy_fields
 HR_ZONES = [[0, 121], [121, 147], [147, 163], [163, 179], [179, None]]
 
 
+def _version(workout):
+    return content_version(workout, Athlete.objects.get(pk=workout.athlete_id))
+
+
 class HealthWithdrawalTests(TestCase):
     def setUp(self):
         user = get_user_model().objects.create_user('rider', email='rider@example.com', password='a-long-password-1')
@@ -250,6 +254,14 @@ class HealthWithdrawalTests(TestCase):
             cleaned = _notes_without_figures('Power: charge meter\n' + edited, plan)
             self.assertNotRegex(cleaned, r'\d', new)
             self.assertTrue(cleaned.startswith('Power: charge meter\n') and cleaned.endswith('Bring a jacket'), cleaned)
+        # The summary can be part of the heart-rate line.
+        endurance = {'session_type': 'endurance', 'params': {}, 'guidance': {
+            'summary': '147–163 bpm', 'hr': '147–163 bpm (from your heart-rate zones)', 'power': '56–75% FTP'}}
+        intact = '147–163 bpm\nHR: 147–163 bpm (from your heart-rate zones)\nMeet at 9'
+        cleaned = _notes_without_figures(intact, endurance)
+        self.assertTrue(cleaned.endswith('\nMeet at 9'), cleaned)
+        self.assertNotIn('bpm', cleaned)
+        self.assertNotRegex(_notes_without_figures(intact.replace('147–163 bpm\n', '147-163 bpm\n', 1), endurance), r'\d')
         # A plan by feel or share of FTP held none of the rider's numbers, so an edit costs nothing.
         by_feel = {**plan, 'guidance': {'summary': '2 × 20 min · 76–90% FTP', 'hr': 'No heart-rate zones'}}
         self.assertEqual(_notes_without_figures('20 min easy' + typed, by_feel), '20 min easy' + typed)
@@ -272,7 +284,7 @@ class HealthWithdrawalTests(TestCase):
         self.assertEqual((own.structure, own.notes), (built, 'Hold 270 W'))
         # Withdrawing again takes nothing more, nor what the rider has added since.
         typed = {**steps, 'steps': [{**steps['steps'][0], 'instruction': 'Hold 240 W', 'target': {'type': 'power_watts', 'low': 235, 'high': 245}}]}
-        added = self.client.patch(f'/api/workouts/{pacing.pk}/', {'structure': typed, 'content_version': content_version(pacing)}, content_type='application/json')
+        added = self.client.patch(f'/api/workouts/{pacing.pk}/', {'structure': typed, 'content_version': _version(pacing)}, content_type='application/json')
         self.assertEqual(added.status_code, 200)
         self.post('/api/account/health-consent/', {'consent': True})
         self.withdraw()
@@ -282,7 +294,7 @@ class HealthWithdrawalTests(TestCase):
         # Put back while consent was on, it goes again.
         self.post('/api/account/health-consent/', {'consent': True})
         put_back = self.client.patch(f'/api/workouts/{pacing.pk}/', {
-            'notes': self.PACING + '\nEat early', 'content_version': content_version(pacing)}, content_type='application/json')
+            'notes': self.PACING + '\nEat early', 'content_version': _version(pacing)}, content_type='application/json')
         self.assertFalse(put_back.json()['figures_removed'])
         # That doesn't let a form from before the withdrawal back in.
         late = self.client.patch(f'/api/workouts/{pacing.pk}/', {'notes': 'Hold 266 watts'}, content_type='application/json')
@@ -298,11 +310,11 @@ class HealthWithdrawalTests(TestCase):
         written = session.notes + '\n' + summary
         self.withdraw()
         session.refresh_from_db()
-        alone = {'notes': summary, 'content_version': content_version(session)}
+        alone = {'notes': summary, 'content_version': _version(session)}
         self.assertEqual(self.client.patch(f'/api/workouts/{session.pk}/', alone, content_type='application/json').status_code, 400)
         self.post('/api/account/health-consent/', {'consent': True})
         self.client.patch(f'/api/workouts/{session.pk}/', {
-            'notes': written + '\nWith Sam', 'content_version': content_version(self.athlete.workouts.get(pk=session.pk))}, content_type='application/json')
+            'notes': written + '\nWith Sam', 'content_version': _version(self.athlete.workouts.get(pk=session.pk))}, content_type='application/json')
         self.withdraw()
         session.refresh_from_db()
         self.assertNotRegex(session.notes, r'bpm|293|\d W')
@@ -421,6 +433,16 @@ class HealthWithdrawalTests(TestCase):
             reply = self.post('/api/account/health-consent/', {'consent': True}).json()
         self.assertEqual((reply['athlete']['ftp'], reply['athlete']['weight_kg'], reply['athlete']['performance_data_confirmed']), (250, 75, False))
 
+    def test_a_workout_the_withdrawal_left_unchanged_still_refuses_an_older_form(self):
+        own = self.post('/api/workouts/', {'name': 'Mine', 'workout_type': 'Tempo', 'notes': 'Meet at 9', 'scheduled_date': self.today.isoformat()}).json()
+        path = f"/api/workouts/{own['id']}/"
+        self.withdraw()
+        self.post('/api/account/health-consent/', {'consent': True})
+        edit = lambda version: self.client.patch(path, {'notes': 'Hold 293 watts', 'content_version': version}, content_type='application/json').status_code
+        self.assertEqual(edit(own['content_version']), 409)
+        self.assertEqual(self.client.get(path).json()['notes'], 'Meet at 9')
+        self.assertEqual(edit(self.client.get(path).json()['content_version']), 200)
+
     def test_a_riders_own_summary_beside_the_same_target_is_kept(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': 'Hold 150', 'cadence': None, 'ramp': False,
                                           'duration': {'type': 'time', 'seconds': 1200}, 'target': {'type': 'hr_bpm', 'low': 147, 'high': 163}}]}
@@ -470,10 +492,14 @@ class HealthWithdrawalTests(TestCase):
         workout = self.athlete.workouts.first()
         week = self.athlete.training_weeks.get()
         planned = week.analysis
+        # Its guidance says nothing of the figures; its notes or steps still do.
+        session = self.athlete.workouts.filter(plan__session_type='endurance').first()
+        by_heart_rate = {'version': 1, 'steps': [{'kind': 'work', 'instruction': 'Steady', 'target': {'type': 'hr_bpm', 'low': 121, 'high': 135}}]}
         goal = PastGoal.objects.create(athlete=self.athlete, metric='ftp', target=310, target_date=self.today, set_at=timezone.now(),
                                        closed_at=timezone.now(), closed_on=self.today, closing='removed', outcome='behind')
         for item, change in ((self.athlete, {'ftp_proposal': {'watts': 305}}), (self.athlete, {'power_model_proposal': {'cp_watts': 283}}),
-                             (goal, {'last_value': 293}), (workout, {'interval_result': {'ride_id': 1}}),
+                             (session, {'notes': 'HR: 147–163 bpm (from your heart-rate zones)'}),
+                             (session, {'structure': by_heart_rate}), (goal, {'last_value': 293}), (workout, {'interval_result': {'ride_id': 1}}),
                              (workout, {'race_pacing_snapshot': {'sections': [1]}}),
                              (workout, {'assigned_snapshot': {'notes': '2 × 20 min @ 147–163 bpm', 'structure': None}}),
                              (workout, {'wahoo_sent_snapshot': {'notes': '', 'structure': {'version': 1, 'steps': [
@@ -485,6 +511,8 @@ class HealthWithdrawalTests(TestCase):
                              (week, {'analysis': {**planned, 'load_checks': [{**planned['load_checks'][0], 'recent': 'last week 412 min; 8-week avg 390 min'}]}}),
                              (week, {'analysis': {}, 'coach_notes': {'objective': '10% above last week'}}),
                              (week, {'analysis': planned, 'reviewed': True})):
+            if item is session:
+                change = {**change, 'figures_removed': False, 'plan': {**session.plan, 'guidance': {}}}
             type(item).objects.filter(pk=item.pk).update(**change)
             self.assertIn('1 riders', run(), change)
             run('--execute')

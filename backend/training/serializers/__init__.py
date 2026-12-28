@@ -190,12 +190,13 @@ class WorkoutSerializer(serializers.ModelSerializer):
     fueling = serializers.SerializerMethodField()
     # How closely the ride followed the plan, {'state', 'reason'}, or null when there's nothing to judge yet.
     compliance = serializers.SerializerMethodField()
-    # Sent back with an edit of the notes or steps, which is refused if they changed since. Needed with figures_removed.
+    # Sent back with an edit of the notes or steps, which is refused if they or the rider's consent
+    # changed since. Needed once the rider has withdrawn consent.
     content_version = serializers.SerializerMethodField()
 
     def get_content_version(self, workout):
         from training.services.health_withdrawal import content_version
-        return content_version(workout)
+        return content_version(workout, workout.athlete)
 
     def get_fueling(self, workout):
         return carb_target(workout.workout_type, workout.duration_minutes, workout.target_intensity)

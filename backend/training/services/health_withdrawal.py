@@ -97,7 +97,7 @@ def holds_performance(athlete):
             return True
         # A session planned without zones or an FTP holds none, so it needn't have been through a withdrawal.
         if not workout.figures_removed and (workout.from_plan or plan.get('race_pacing_event') or (
-                plan.get('session_type') and GUIDANCE_FIGURE.search(json.dumps(plan.get('guidance') or {})))):
+                plan.get('session_type') and (GUIDANCE_FIGURE.search(json.dumps(plan.get('guidance') or {})) or _holds_any(workout)))):
             return True
     for week in athlete.training_weeks.all():
         targets, facts = week.analysis.get('targets') or {}, week.analysis.get('facts') or {}
@@ -106,6 +106,13 @@ def holds_performance(athlete):
         if not _planned_without_rides(athlete, week):
             return True
     return False
+
+
+def _holds_any(session):
+    """Whether a planned session's own notes or steps hold figures, whatever its guidance says."""
+    notes = session.notes or ''
+    return bool(_holds_figures(notes, session.structure) or SUMMARY_FIGURE.search(notes)
+                or any(target.get('type') in OWN_NUMBERS for target in _targets(session.structure)))
 
 
 def _planned_without_rides(athlete, week):
@@ -255,7 +262,7 @@ def on_edit(athlete, workout, data, request_data):
     # Together, since each may be sent on its own.
     notes, structure = data.get('notes', workout.notes) or '', data.get('structure', workout.structure)
     changed = any(field in data and data[field] != getattr(workout, field) for field in ('notes', 'structure'))
-    if changed and (version is not None or athlete.figures_removed) and version != content_version(workout):
+    if changed and (version is not None or athlete.figures_removed) and version != content_version(workout, athlete):
         raise StaleEdit
     written = changed and (_holds_figures(notes, structure) or bool(written_by_plan(workout) and SUMMARY_FIGURE.search(notes)))
     # It would put deleted figures back.
@@ -264,9 +271,10 @@ def on_edit(athlete, workout, data, request_data):
     return {'from_plan': True, 'figures_removed': False} if written else {}
 
 
-def content_version(workout):
-    """Identifies a workout's notes and steps as they are now."""
-    return hashlib.sha256(json.dumps([workout.notes, workout.structure], sort_keys=True).encode()).hexdigest()[:16]
+def content_version(workout, athlete):
+    """Identifies a workout's notes and steps as they are now, and the consent they are read under: a withdrawal can
+    leave them unchanged, and a form opened before it is out of date all the same."""
+    return hashlib.sha256(json.dumps([workout.notes, workout.structure, consent_stamp(athlete)], sort_keys=True).encode()).hexdigest()[:16]
 
 
 def _holds_figures(notes, structure):
@@ -308,7 +316,8 @@ def _without_plan_text(notes, plan):
         return notes
     old, by_feel = plan.get('guidance') or {}, _guidance(plan)
     edited = False
-    for key in ('summary', 'hr', 'power'):
+    # The longest first: a summary can be part of the heart-rate line, which would then look edited.
+    for key in sorted(('summary', 'hr', 'power'), key=lambda key: len(old.get(key) or ''), reverse=True):
         written = old.get(key)
         if written and written != by_feel.get(key):
             edited = edited or (bool(GUIDANCE_FIGURE.search(written)) and written not in notes)
