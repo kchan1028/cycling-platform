@@ -6,6 +6,7 @@ import RuleNote from './RuleNote';
 import {axisDetail, axisReason, axisValue, radarShares, seriesLabel, SERIES_STYLE, untypedLine, weakestLine} from '../utils/riderProfile';
 import {RACE_TYPES, type RaceType} from '../utils/raceTypes';
 import './riderProfile.css';
+import {STRAVA_ENABLED} from '../features';
 
 // The chart's geometry: five axes around a centre, each running 0 to RADIUS.
 const CENTRE_X = 170, CENTRE_Y = 145, RADIUS = 100, RINGS = [0.25, 0.5, 0.75, 1];
@@ -98,7 +99,7 @@ export default function RiderProfileComparison({athleteId, onLoaded}: {athleteId
    <p>Each axis is the best saved effort in the period: 5 s, 1, 5 and 20-minute power in W/kg from the weight in force
     on that effort’s day, and durability, the best 20 minutes after {data.durability_kj.toLocaleString('en')} kJ of work
     as a share of the best fresh 20 minutes in the same rides, from rides that saved both.</p>
-   <p>Races are rides marked as a race on Strava, filtered by the race type set on each ride. On the chart each power axis runs from 0 to the highest value on it,
+   <p>Races are rides marked as a race{STRAVA_ENABLED && ' on Strava'}, filtered by the race type set on each ride. On the chart each power axis runs from 0 to the highest value on it,
     and durability from 0 to 100%.</p>
    <p>The weakest axis uses the power profile’s rule: over the last {data.window_days} days, each of 5 s, 1, 5 and
     20 minutes is compared with {coached ? 'their' : 'your'} own average across them, and one {data.margin_pct}% or more below it is a limiter.

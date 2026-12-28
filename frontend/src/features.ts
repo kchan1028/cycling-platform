@@ -4,6 +4,13 @@ export const EVENTS_ENABLED = false;
 export const CHALLENGES_ENABLED = false;
 export const AI_COACH_ENABLED = false;
 
+// Connecting to Strava and importing from it. Off in a deployed build unless it is built with VITE_STRAVA_ENABLED=true
+// (accounts launch without Strava: docs/production-launch.md), and on in local development unless that is 'false'.
+// Rides already imported stay readable, and a connected rider can always disconnect.
+export const stravaEnabled = (env?: {VITE_STRAVA_ENABLED?: string; DEV?: boolean}) =>
+ env?.VITE_STRAVA_ENABLED ? env.VITE_STRAVA_ENABLED === 'true' : env?.DEV !== false;
+export const STRAVA_ENABLED = stravaEnabled((import.meta as any).env);
+
 // Accounts (sign-in, sign-up, the request-an-invite form and the signed-in
 // app) are offered wherever the site has an API to reach: any build with
 // VITE_API_BASE_URL set, and this machine, where the local backend answers.

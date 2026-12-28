@@ -11,7 +11,7 @@ import {dateKey, formatDay} from '../utils/calendarDates';
 import {apiFetch, API_BASE} from '../api';
 import {joinEvent, leaveEvent} from '../api/events';
 import {uploadFitActivity} from '../api/dashboard';
-import {AI_COACH_ENABLED, EVENTS_ENABLED} from '../features';
+import {AI_COACH_ENABLED, EVENTS_ENABLED, STRAVA_ENABLED} from '../features';
 import WorkoutStepChart from '../components/workout/WorkoutStepChart';
 import DeviceConnection from '../components/DeviceConnection';
 import DashboardProblem from '../components/DashboardProblem';
@@ -260,19 +260,20 @@ export default function Today({
    <section className="lower">
     <article aria-label="Training load"><span className="kicker">Training load</span><h3>{noLoad ? 'No training load from your rides yet' : formFinding(state.chronic_load, state.acute_load, state.form)}</h3><div className="load"><div><strong>{noLoad ? '—' : state.chronic_load}</strong><span>Fitness</span></div><div><strong>{noLoad ? '—' : state.acute_load}</strong><span>Fatigue</span></div><div><strong>{noLoad ? '—' : state.form}</strong><span>Form</span></div></div></article>
     <article>
-     <span className="kicker">Connections</span>
-     <h3>Connect your training data</h3>
-     <p>Connect Strava to automatically sync your activities and training load.</p>
+     <span className="kicker">{STRAVA_ENABLED ? 'Connections' : 'Your rides'}</span>
+     <h3>{STRAVA_ENABLED ? 'Connect your training data' : 'Add your training data'}</h3>
+     <p>{STRAVA_ENABLED ? 'Connect Strava to automatically sync your activities and training load.'
+      : 'Upload the FIT file from your bike computer after each ride to update your training load.'}</p>
      {strava.msg && <p style={{color:'#9cff78', fontSize:'13px', margin:'8px 0'}}>{strava.msg}</p>}
      <div style={{display:'flex', gap:'10px', marginTop:'12px', flexWrap:'wrap'}}>
       {strava.connected ? (
        <>
-        <button className="outline" onClick={onSyncStrava} disabled={strava.syncing} style={{cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
+        {STRAVA_ENABLED && <button className="outline" onClick={onSyncStrava} disabled={strava.syncing} style={{cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
          <RefreshCw size={17} className={strava.syncing ? 'spin' : ''}/> Sync Strava Activities
-        </button>
+        </button>}
         <button onClick={onDisconnectStrava} disabled={strava.syncing} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>Disconnect</button>
        </>
-      ) : (
+      ) : STRAVA_ENABLED && (
        <AsyncButton onClick={onConnectStrava} style={{background:'#cc3d00', color:'#fff', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
         <Zap size={17}/> Connect Strava
        </AsyncButton>

@@ -1,4 +1,5 @@
 import type {DayKind, StartingPoint, PlanFocus, PlanPreferences, PlanSession, Provenance} from '../../types/types';
+import {STRAVA_ENABLED} from '../../features';
 
 // Display helpers for the weekly plan. Coaching decisions live in the backend
 // (training.services.coaching); these only format what it returns.
@@ -33,7 +34,7 @@ export const shiftWeek = (start: string, weeks: number) => addDays(start, 7 * we
 
 export const PROVENANCE: Record<Provenance, {label: string; title: string}> = {
  strava: {label: 'Strava', title: 'As reported by Strava'},
- calculated: {label: 'Calculated', title: 'Calculated by SurgeIQ Lab from your Strava data'},
+ calculated: {label: 'Calculated', title: `Calculated by SurgeIQ Lab from your ${STRAVA_ENABLED ? 'Strava data' : 'rides'}`},
  coach: {label: 'Coach', title: 'Coach interpretation of the data'},
 };
 

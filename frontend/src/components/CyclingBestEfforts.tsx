@@ -8,6 +8,7 @@ import {effortDuration} from '../utils/rideFormat';
 import ChartHeading from './ChartHeading';
 import {bestEffortsFinding} from '../utils/chartFindings';
 import './cyclingBestEfforts.css';
+import {STRAVA_ENABLED} from '../features';
 
 const METRICS = [
  {key: 'power', label: 'Power'},
@@ -164,6 +165,6 @@ export default function CyclingBestEfforts({stats, first, second, onAnalyzed, sh
      <EffortCell curve={curve} record={b[seconds]} width={valueAt(b[seconds], seconds) / max * 100} formatValue={value => format(value, seconds)}/>
     </tr>)}</tbody>
    </table>
-  </div> : <p>No {metric} efforts available in these periods. Analyze Strava rides or import original FIT activity files.</p>}
+  </div> : <p>No {metric} efforts available in these periods. {STRAVA_ENABLED ? 'Analyze Strava rides or import' : 'Import'} original FIT activity files.</p>}
  </section>;
 }

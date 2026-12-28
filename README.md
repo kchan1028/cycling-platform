@@ -27,6 +27,7 @@ Configure the following environment variables in `.env` or Docker environment to
 - `STRAVA_CLIENT_SECRET`: Your Strava Application Client Secret
 - `STRAVA_REDIRECT_URI`: OAuth callback URL (default: `http://localhost:8000/api/strava/callback/`)
 - `STRAVA_WEBHOOK_VERIFY_TOKEN`: Verification token for Strava webhooks
+- `VITE_STRAVA_ENABLED` (frontend, at build time): whether the app offers Strava connect and import. A deployed build leaves it off unless it is `true`; local development has it on unless it is `false`. With it off, rides already imported stay readable and a connected rider can still disconnect. On the server, leave the Strava client id and secret unset as well, which refuses new connections. The public pages still describe Strava import either way.
 - `GARMIN_CLIENT_ID` / `GARMIN_CLIENT_SECRET`: Garmin Connect Developer Program consumer key and secret. "Send to Garmin Connect" stays hidden until both are set.
 - `WAHOO_CLIENT_ID` / `WAHOO_CLIENT_SECRET`: Wahoo Cloud API app client id and secret. "Send to Wahoo" stays hidden until both are set.
 - `WAHOO_REDIRECT_URI`: Wahoo OAuth callback, registered on the app in the Wahoo developer portal (default: `http://localhost:8000/api/wahoo/callback/`; production: `https://getsurgeiq.com/api/wahoo/callback/`)

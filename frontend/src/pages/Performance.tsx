@@ -13,6 +13,7 @@ import DurabilityTable from '../components/DurabilityTable';
 import DurabilityTrend from '../components/DurabilityTrend';
 import PowerProfile from '../components/PowerProfile';
 import {comparisonFindings, performanceFindings} from '../utils/performanceFindings';
+import {STRAVA_ENABLED} from '../features';
 
 export default function Performance({perfData, loadError, onRetry, onEditProfile}: {
  perfData: PerformanceData | null;
@@ -96,7 +97,7 @@ function PerformanceMetrics({perfData, rideType, onEditProfile}: {
     </div>
     <p data-testid="power-curve-source" style={{color:'#828d9d', fontSize:'13px', margin:0}}>
      {curveRides.with_power} of {curveRides.in_window} rides in the last {perfData.power_curve_window_days} days have saved power efforts.
-     FIT uploads save efforts on import. <Link to="/performance/trends" className="training-analysis-link">Analyze Strava rides in Performance Trends</Link>.
+     FIT uploads save efforts on import.{STRAVA_ENABLED && <> <Link to="/performance/trends" className="training-analysis-link">Analyze Strava rides in Performance Trends</Link>.</>}
     </p>
     <Link className="training-analysis-link" to={POWER_CURVE_PATH}>Compare the last 90 days</Link>
     {perfData.power_curve.length === 0 && <MissingData>No power best efforts saved for this period yet. Ride with a power meter or smart trainer, then import from Strava or a FIT file.</MissingData>}

@@ -8,6 +8,7 @@ import LoadProblem from '../components/LoadProblem';
 import {formatDay} from '../utils/calendarDates';
 import './monthlyRecap.css';
 import './climbs.css';
+import {STRAVA_ENABLED} from '../features';
 
 // The rider's own climbs, or (with athleteId) a coach's read-only view of a coached athlete's.
 interface View {athleteId?: string; path: string}
@@ -20,7 +21,7 @@ function EffortLink({effort, from, view}: {effort: ClimbEffort; from: string; vi
 function ClimbList({climbs, view}: {climbs: Climb[]; view: View}) {
  const unit = useDistanceUnit();
  if (!climbs.length) return <p className="recap-panel">No climbs found yet. Climbs are found on outdoor rides with distance,
-  elevation and GPS (from Strava or a FIT file) when a ride is uploaded or first opened.</p>;
+  elevation and GPS (from {STRAVA_ENABLED && 'Strava or '}a FIT file) when a ride is uploaded or first opened.</p>;
  return <ul className="climb-list">{climbs.map(climb => <li key={climb.id} className="recap-panel">
   <h2><Link to={`${view.path}?climb=${climb.id}`}>{climbFacts(climb, unit)}</Link></h2>
   <p>{climb.efforts} effort{climb.efforts === 1 ? '' : 's'} · Best <strong>{elapsedTime(climb.best.seconds)}</strong> on {formatDay(climb.best.date)}
