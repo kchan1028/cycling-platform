@@ -29,15 +29,22 @@ const unsaved = (edits: Edits, saved: Fields): Edits => Object.fromEntries(Objec
  .filter(([field, {text, from}]) => !same(field, text, from) && !(field in saved && same(field, text, saved[field]))));
 const inside = (text: string, low: number, high: number) => text.trim() !== '' && Number(text) >= low && Number(text) <= high;
 
+// The latest reply for a recording. One whose pairs aren't those already on the page comes from an analysis made elsewhere, such as
+// in another tab: its times don't belong to the recording shown here, so it is `moved` until the page analyses the ride again.
+type Loaded = {result: DragResult; recording: object; moved: boolean};
+const receive = (reply: DragResult, recording: object) => (current: Loaded | null): Loaded =>
+ current?.recording === recording && current.result.pairs.map(pairKey).join() !== reply.pairs.map(pairKey).join()
+  ? {...current, moved: true} : {result: reply, recording, moved: false};
+
 // Out-and-back passes found on the rider's own ride: they name the position used on each pair, and see the drag area.
 // `recording` changes each time the ride is analysed, which is when its passes are found. Until the
 // passes of the current analysis arrive, or while it is `outdated`, nothing is shown, but what the rider typed is kept.
-export default function RideDragTest({rideId, recording, outdated, onFocus}: {
- rideId: string; recording: object; outdated: boolean; onFocus: (start: number, duration: number) => void;
+export default function RideDragTest({rideId, recording, outdated, onFocus, onRefresh}: {
+ rideId: string; recording: object; outdated: boolean; onFocus: (start: number, duration: number) => void; onRefresh: () => void;
 }) {
  const id = useId();
  const unit = useDistanceUnit();
- const [loaded, setLoaded] = useState<{result: DragResult; recording: object} | null>(null);
+ const [loaded, setLoaded] = useState<Loaded | null>(null);
  const result = loaded?.recording === recording ? loaded.result : null;
  const [edits, setEdits] = useState<Edits>({});
  const [busy, setBusy] = useState<'' | 'save' | 'remove'>('');
@@ -54,7 +61,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
   getDragTest(rideId, controller.signal).then(reply => {
    if (controller.signal.aborted) return;
    if (!Array.isArray(reply?.pairs)) { setLoaded(null); return; }
-   setLoaded({result: reply, recording});
+   setLoaded(receive(reply, recording));
    setEdits(current => unsaved(current, savedFields(reply)));
   }).catch(() => { if (!controller.signal.aborted) setLoadError(true); }).finally(() => { current.settled = true; });
   return () => controller.abort();
@@ -64,6 +71,10 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
  if (loadError) return <section className="ride-analysis-panel" aria-label="Drag test">
   <p role="alert">Couldn’t check this ride for a drag test.</p>
   <button type="button" className="outline" onClick={() => setAttempt(value => value + 1)}>Try again</button>
+ </section>;
+ if (result && loaded?.moved) return <section className="ride-analysis-panel" aria-label="Drag test">
+  <p role="alert">{status} This ride was analysed again somewhere else, and its out-and-back passes changed. Refresh the analysis to see them.</p>
+  <button type="button" className="outline" onClick={onRefresh}>Refresh analysis</button>
  </section>;
  if (!result || (!result.pairs.length && !result.saved)) return null;
 
@@ -97,7 +108,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
    // A read that overlapped this change may hold what was there before it, or newer passes than this reply: drop it and
    // read once more.
    if (read.current !== settled) { read.current?.controller.abort(); setAttempt(value => value + 1); }
-   setLoaded({result: next, recording}); setStatus(done);
+   setLoaded(receive(next, recording)); setStatus(done);
    // A save sends only the pairs on the screen: a name typed on a pair this analysis didn't find is still unsaved.
    const sent = ['bike', 'crr', ...nameable.map(pairKey)];
    setEdits(current => kind === 'remove' ? {} : Object.fromEntries(Object.entries(current).filter(([field]) => !sent.includes(field))));

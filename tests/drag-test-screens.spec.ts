@@ -349,6 +349,32 @@ test('a new analysis that arrives during a save does not undo it', async ({page}
  expect(reads).toBe(3);
 });
 
+for (const [action, done] of [['Save', 'Saved.'], ['Remove names and bike details', 'Names and bike details removed.']]) {
+ test(`${action}: passes changed in another tab are not shown until this page analyses the ride again`, async ({page}) => {
+  let analyses = 0, changed = false;
+  const moved = () => result({saved: true, inputs: {rider_kg: 71, bike_kg: 8.5, crr: 0.005}, pairs: [pair(4, 0.305), pair(5, 0.309)]});
+  await stub(page, method => {
+   if (method !== 'GET') { changed = true; return {json: moved()}; }
+   return {json: changed ? moved() : result({saved: true})};
+  });
+  await page.route('http://localhost:8000/api/activities/31/timeline/', async route => {
+   analyses += 1;
+   await route.fulfill({json: timeline});
+  });
+  await page.goto(baseURL + '/activities/31');
+  const card = page.getByRole('region', {name: 'Drag test'});
+  await card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'}).fill('8.5');
+  await card.getByRole('button', {name: action, exact: true}).click();
+  await expect(card.getByRole('alert')).toContainText(`${done} This ride was analysed again somewhere else`);
+  await expect(card.getByRole('button', {name: /on the timeline/})).toHaveCount(0);   // neither the old passes nor the new ones
+  expect(analyses).toBe(1);
+  await card.getByRole('button', {name: 'Refresh analysis'}).click();
+  await expect(card.getByRole('button', {name: '40:20–49:40, show pair 1 on the timeline'})).toBeVisible();
+  await expect(card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'})).toHaveValue('8.5');
+  expect(analyses).toBe(2);
+ });
+}
+
 test('a named pair that can no longer be used keeps its name when something else is saved', async ({page}) => {
  const saves: any[] = [];
  const reply = result({saved: true, pairs: [{...pair(0, 0.331), setup: 'Hoods'}, {...pair(1, null, 'gaps'), setup: 'Aero bars'}]});
@@ -367,7 +393,7 @@ test('a named pair that can no longer be used keeps its name when something else
 });
 
 test('names and bike details can be removed', async ({page}) => {
- await stub(page, method => ({json: method === 'DELETE' ? result() : result({saved: true, positions, comparisons,
+ await stub(page, method => ({json: method === 'DELETE' ? result({pairs: [pair(0, 0.331)]}) : result({saved: true, positions, comparisons,
   inputs: {rider_kg: 71, bike_kg: 9, crr: 0.004},
   pairs: [{...pair(0, 0.331), setup: 'Hoods'}]})}));
  await page.goto(baseURL + '/activities/31');
@@ -783,7 +809,7 @@ test('a saved test whose pairs can no longer be named still offers removal, and 
  const pairs = [pair(0, null, 'short'), pair(1, null, 'hilly')];
  await stub(page, (method, body) => {
   if (method === 'PUT') { saves.push(body); return {json: result({saved: true, pairs})}; }
-  if (method === 'DELETE') return {json: result()};
+  if (method === 'DELETE') return {json: result({pairs: [pair(0, 0.331), pair(1, 0.301)]})};   // the same passes, now usable
   return {json: result({saved: true, pairs})};
  });
  await page.goto(baseURL + '/activities/31');
