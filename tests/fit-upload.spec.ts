@@ -371,18 +371,17 @@ test('the health data policy says an uploaded ride keeps a summary and not the G
  await page.goto(baseURL + '/health-data-privacy/');
  await expect(page.getByRole('heading', {name: 'Where it comes from'})).toBeVisible();
  await expect(page.getByText('From you (profile, workouts, and rides you upload as .FIT files) and, if you connect it, from Strava. From an uploaded ride we keep the same summary as a Strava import, never the GPS track.')).toBeVisible();
- await expect(page.getByText('If you connect Wahoo and import rides, we keep completed cycling summaries, including available power, heart rate and cadence averages.')).toBeVisible();
+ await expect(page.getByText(/Wahoo/)).toHaveCount(0);
 });
 
-test('the about and privacy pages describe Wahoo ride import', async ({page}) => {
+test('the about and privacy pages say Garmin and Wahoo are not available yet', async ({page}) => {
  await page.goto(baseURL + '/about/');
  await expect(page.getByText('Imported rides sit next to the plan, with load, zones and trends.')).toBeVisible();
- await expect(page.getByText('Garmin ride import is unavailable. Import rides from Strava, Wahoo, or a FIT file.')).toBeVisible();
+ await expect(page.getByText('Sending workouts straight to Garmin Connect or Wahoo is not available yet.')).toBeVisible();
+ await expect(page.getByText('Importing rides from Garmin or Wahoo is not available yet. Import rides from Strava or a FIT file.')).toBeVisible();
 
  await page.goto(baseURL + '/privacy/');
- await expect(page.getByRole('heading', {name: 'Wahoo', exact: true})).toBeVisible();
- await expect(page.getByText('When you choose to import Wahoo rides, we fetch your recent workouts with your consent and keep only completed cycling summaries.')).toBeVisible();
- await expect(page.getByText('sport type, start time, duration, distance, ascent, power, heart rate, cadence and training load when available.')).toBeVisible();
- await expect(page.getByText(/delete the tokens, IDs, and imported Wahoo rides/)).toBeVisible();
- await expect(page.getByText(/We don.t read activities or health data from Garmin/)).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Garmin and Wahoo', exact: true})).toBeVisible();
+ await expect(page.getByText(/We don.t receive data from either company or send your data to them/)).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Wahoo', exact: true})).toHaveCount(0);
 });

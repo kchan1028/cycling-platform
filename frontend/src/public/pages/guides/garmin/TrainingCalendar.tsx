@@ -2,6 +2,7 @@ import React from 'react';
 import {Link} from 'react-router-dom';
 import Article from '../../../Article';
 import {Flow, NextSteps} from '../../../components';
+import {DEVICE_SYNC_ENABLED} from '../../../../features';
 import {pageMeta} from '../../../site';
 import {GARMIN, SeriesNav} from './shared';
 
@@ -86,8 +87,8 @@ export default function TrainingCalendar() {
       <tr><td>Build a workout and download a FIT file (free, no account)</td><td>Available now</td></tr>
       <tr><td>Weekly plan with Export to Garmin on each ride, and the whole week as a .zip</td><td>With a free account (invite-only for now)</td></tr>
       <tr><td>Each session linked to the ride that completed it</td><td>With a free account (invite-only for now)</td></tr>
-      <tr><td>Sessions appearing on the Garmin calendar automatically</td><td>Not available: needs Garmin’s Training API approval</td></tr>
-      <tr><td>Edits in SurgeIQ Lab updating your Garmin calendar</td><td>Not available, for the same reason</td></tr>
+      <tr><td>Sessions appearing on the Garmin calendar automatically</td><td>{DEVICE_SYNC_ENABLED ? 'With a free account, once you connect Garmin' : 'Not available yet: needs Garmin’s approval to use its Training API'}</td></tr>
+      <tr><td>Edits in SurgeIQ Lab updating your Garmin calendar</td><td>{DEVICE_SYNC_ENABLED ? 'With a free account, for workouts you’ve sent' : 'Not available yet, for the same reason'}</td></tr>
      </tbody>
     </table>
    </div>

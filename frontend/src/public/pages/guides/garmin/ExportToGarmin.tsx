@@ -2,8 +2,8 @@ import React from 'react';
 import {Link} from 'react-router-dom';
 import Article from '../../../Article';
 import {AccountCta, Flow, NextSteps, WorkoutFigure} from '../../../components';
-import {STRAVA_ENABLED} from '../../../../features';
-import {pageMeta} from '../../../site';
+import {DEVICE_SYNC_ENABLED, STRAVA_ENABLED} from '../../../../features';
+import {DEVICE_SYNC, pageMeta} from '../../../site';
 import {Faq, GARMIN, SeriesNav, THRESHOLD_2X15} from './shared';
 
 const PATH = '/guides/export-workout-to-garmin/';
@@ -29,7 +29,7 @@ export default function ExportToGarmin() {
    tools={[{to: '/tools/workout-builder/', label: 'Build a workout and download its FIT file'}, {to: '/tools/power-zones/', label: 'Check your power zones'}]}
    sources={[GARMIN.followFromConnect, GARMIN.createInConnect, GARMIN.start1050, GARMIN.start1040, GARMIN.start840, GARMIN.start540,
     GARMIN.stop1040, GARMIN.transferFiles, GARMIN.newFiles, GARMIN.fitWorkout, GARMIN.trainingApi]}
-   methodology={<p>Every Garmin step here comes from Garmin’s current owner’s manuals for the Edge 540, 840, 1040 and 1050, checked in October 2026 and linked under Sources. Menus on older Edges can differ. SurgeIQ Lab is described as it works today: free accounts aren’t open yet, so anything that needs one is marked. SurgeIQ Lab has no direct connection to Garmin.</p>}
+   methodology={<p>Every Garmin step here comes from Garmin’s current owner’s manuals for the Edge 540, 840, 1040 and 1050, checked in October 2026 and linked under Sources. Menus on older Edges can differ. SurgeIQ Lab is described as it works today: free accounts aren’t open yet, so anything that needs one is marked. {DEVICE_SYNC}</p>}
   >
    <SeriesNav current={PATH}/>
 
@@ -88,8 +88,8 @@ export default function ExportToGarmin() {
     <li><strong>Export to Garmin</strong>: <strong>Download .FIT</strong> for the Edge, plus trainer-app files for indoor sessions.</li>
    </ul>
    <p>
-    You can also download every ride in the week as one .zip. What you won’t find is a button that sends workouts to Garmin Connect. The page says
-    so: sending workouts into someone’s Garmin account needs Garmin’s approval for its Training API, and SurgeIQ Lab doesn’t have it.
+    You can also download every ride in the week as one .zip. {DEVICE_SYNC}
+    {!DEVICE_SYNC_ENABLED && ' It needs Garmin’s approval to use its Training API.'}
    </p>
    <AccountCta className="btn btn-ghost" event="training_plan_cta" soon>Open your weekly plan</AccountCta>
    <h3>Check it before you export</h3>
@@ -195,7 +195,7 @@ export default function ExportToGarmin() {
       <tr>
        <td>Build a workout, download the FIT file and ride it from the Edge’s workout list.</td>
        <td>A weekly plan with Export to Garmin on each ride or the whole week; {STRAVA_ENABLED ? 'rides imported from Strava' : 'rides you upload as FIT files'}; each planned session matched to the ride that completed it, with time against plan and average heart rate and power.</td>
-       <td>Upcoming sessions that adjust themselves to what you rode. Direct sending to Garmin Connect only if Garmin approves it.</td>
+       <td>Upcoming sessions that adjust themselves to what you rode.{!DEVICE_SYNC_ENABLED && ' Sending workouts straight to Garmin Connect or Wahoo.'}</td>
       </tr>
      </tbody>
     </table>

@@ -4,7 +4,7 @@ import WorkoutStepChart from '../../components/workout/WorkoutStepChart';
 import {AccountCta, Flow, NextSteps, PublicLayout} from '../components';
 import LoadChart from '../LoadChart';
 import StatsDemo from '../StatsDemo';
-import {ADD_RIDES, pageMeta} from '../site';
+import {ADD_RIDES, DEVICE_SYNC, pageMeta} from '../site';
 import {EXAMPLES} from '../training-data';
 
 const meta = pageMeta('/');
@@ -132,8 +132,7 @@ export default function HomePage() {
        the activity files a ride recording produces. Copy it to a Garmin Edge over USB and it appears in your workouts.
       </p>
       <p>
-       Direct sending to Garmin Connect or Wahoo isn’t available: both require developer-program approval we don’t have yet.
-       Downloading a file never sends anything to an account.
+       {DEVICE_SYNC} Downloading a file never sends anything to an account.
       </p>
       <p><Link to="/guides/fit-workout-files/" data-track="fit_info_viewed">What’s inside a FIT workout file →</Link></p>
      </div>

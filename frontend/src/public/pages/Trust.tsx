@@ -1,13 +1,17 @@
 import React from 'react';
 import {Link} from 'react-router-dom';
 import {PageHead, PublicLayout} from '../components';
-import {STRAVA_ENABLED} from '../../features';
-import {pageMeta} from '../site';
+import {CHALLENGES_ENABLED, DEVICE_SYNC_ENABLED, EVENTS_ENABLED, STRAVA_ENABLED} from '../../features';
+import {DEVICE_SYNC, pageMeta} from '../site';
 
 const env = (import.meta as any).env || {};
 const CONTACT_EMAIL: string | undefined = env.VITE_CONTACT_EMAIL;
 const ADS_ENABLED = Boolean(env.VITE_ADSENSE_CLIENT);
 const GA_ENABLED = Boolean(env.VITE_GA_MEASUREMENT_ID);
+const ERROR_REPORTS_ENABLED = Boolean(env.VITE_SENTRY_DSN);
+// The services whose access tokens we hold, as the policy lists them.
+const TOKENS = [STRAVA_ENABLED && 'Strava', DEVICE_SYNC_ENABLED && 'Garmin and Wahoo'].filter(Boolean).join(', ');
+const JOINING_ENABLED = EVENTS_ENABLED || CHALLENGES_ENABLED;
 
 function TrustPage({path, lede, children}: {path: string; lede: string; children: React.ReactNode}) {
  const meta = pageMeta(path);
@@ -37,14 +41,15 @@ export function AboutPage() {
     <li>Every ride is built from structured steps — durations and targets, with real repeat blocks.</li>
     <li>Plans arrange those workouts over weeks and apply them to a calendar.</li>
     <li>Workouts download as FIT workout files for bike computers, or .ZWO / .ERG for trainer apps.</li>
-    <li>If you connect Garmin or Wahoo, a workout can go straight to your Garmin Connect calendar or Wahoo account and sync to your watch, Edge or ELEMNT.</li>
+    {DEVICE_SYNC_ENABLED && <li>{DEVICE_SYNC}</li>}
     <li>Coaches author plans once and assign them to athletes as drafts before publishing.</li>
     <li>Imported rides sit next to the plan, with load, zones and trends.</li>
     <li>The public tools and guides are free with no subscription, and accounts are free too, by invite for now.</li>
    </ul>
    <h2>What it doesn’t do (yet)</h2>
    <ul>
-    <li>Garmin ride import is unavailable. {STRAVA_ENABLED ? 'Import rides from Strava, Wahoo, or a FIT file' : 'Upload rides as FIT files'}.</li>
+    {!DEVICE_SYNC_ENABLED && <li>{DEVICE_SYNC}</li>}
+    <li>Importing rides from Garmin{!DEVICE_SYNC_ENABLED && ' or Wahoo'} is not available yet. {STRAVA_ENABLED ? `Import rides from Strava${DEVICE_SYNC_ENABLED ? ', Wahoo' : ''} or a FIT file` : 'Upload rides as FIT files'}.</li>
     <li>No running workouts with pace targets.</li>
     <li>It doesn’t diagnose, treat or give medical advice, and it doesn’t promise performance gains.</li>
    </ul>
@@ -107,18 +112,28 @@ export function PrivacyPage() {
    <ul>
     <li><strong>Sign-in details:</strong> your email address, the display name you choose, a hashed password (we never store the password itself), whether you signed up as an athlete or coach, and whether you’ve confirmed your email.</li>
     <li><strong>Age:</strong> your year of birth, so we can keep under-13s out and ask for a parent or guardian’s agreement for riders under 16. We don’t store your full date of birth.</li>
-    <li><strong>Profile:</strong> details you choose to add: gender, FTP, weight, weekly training hours, goal, target race date and home location.</li>
-    <li><strong>Training data:</strong> your workouts and plans, completion status, and daily training state such as load and readiness.</li>
+    <li><strong>Profile:</strong> details you choose to add: gender, FTP, weight, heart-rate zones, weekly training hours, goal, target race date, home location, time zone and units. We keep a dated history of your FTP, weight and zones, so past rides are judged by the values you had then.</li>
+    <li><strong>Training data:</strong> your workouts and plans, completion status, and daily figures such as load, form and readiness.</li>
+    <li><strong>Daily check-ins:</strong> on days you fill one in, your resting heart rate, heart-rate variability, sleep, muscle soreness, weight, whether you’re well, sick or injured, and any note you write.</li>
+    <li><strong>What you add to a ride:</strong> how hard it felt, a comment, the carbohydrate you ate, a route name, whether it was a race, and drag test results.</li>
+    <li><strong>Goals, races and bikes:</strong> performance goals and past ones, races with their results and any course file you upload (including its route), and bikes with their parts.</li>
+    <li><strong>Coaching:</strong> if you have a coach or are one, the messages between you, team announcements, feedback on rides and notes. A coach can keep private notes about you, including your goals and injury history, that you don’t see in the app.</li>
+    <li><strong>Settings:</strong> the emails and alerts you’ve turned on, and which guides you’ve read.</li>
     <li><strong>Consent records:</strong> when you gave or withdrew consent to the processing of training and health-related data.</li>
    </ul>
 
    <h2>Health-related data</h2>
    <p>
-    Heart rate, power, FTP, weight and the load and readiness figures we calculate from them can reveal things about your health, so we treat
-    them as health data. We process them only with your explicit consent, given at sign-up, and only to run your training: to show it back to you,
-    calculate zones, load and readiness, plan sessions, and show it to coaches you accept. You can withdraw consent in My profile at any time;
-    doing so {STRAVA_ENABLED && 'disconnects Strava and '}deletes your rides, readiness history and daily check-ins. Washington, Nevada and Connecticut residents: see
-    our <Link to="/health-data-privacy/">consumer health data policy</Link>.
+    Heart rate, power, FTP, weight, your daily check-ins and the load and readiness figures we calculate can reveal things about your
+    health, so we treat them as health data. We process them only with your explicit consent, given at sign-up, and only to run your training: to show it back to you,
+    calculate zones, load and readiness, plan sessions, and show it to coaches you accept. If you mark yourself sick or injured, your plan
+    is paused.
+   </p>
+   <p>
+    You can withdraw consent in My profile at any time. That {STRAVA_ENABLED && 'disconnects Strava and '}deletes your rides, heart-rate zones, readiness history, daily
+    check-ins and share links. Your FTP and weight, with their history, and your goals, workouts, plans, messages and coaches’ notes stay
+    until you delete your account, and weekly summaries already made are deleted after eight weeks. To have any of them removed sooner, contact <ContactLink/>. Washington, Nevada and Connecticut residents: see our{' '}
+    <Link to="/health-data-privacy/">consumer health data policy</Link>.
    </p>
 
    <h2>Rides you upload</h2>
@@ -133,9 +148,7 @@ export function PrivacyPage() {
     remove a kept file at any time. If you import a zip of FIT files, each file waits on our server until it has been read.
    </p>
    <p>
-    A coach sees your route maps only if you turn that on in My profile. If you create a link to share a ride, anyone with the link can see
-    that ride, and its route if you include it, until you remove the link. If you turn on the street map under a route, your browser loads
-    map images for that area from OpenStreetMap.
+    If you turn on the street map under a route, your browser loads map images for that area from OpenStreetMap.
    </p>
 
    {STRAVA_ENABLED && <>
@@ -154,6 +167,14 @@ export function PrivacyPage() {
    </p>
    </>}
 
+   {!DEVICE_SYNC_ENABLED && <>
+   <h2>Garmin and Wahoo</h2>
+   <p>
+    {DEVICE_SYNC} We don’t receive data from either company or send your data to them. We’ll update this policy before that changes.
+   </p>
+   </>}
+
+   {DEVICE_SYNC_ENABLED && <>
    <h2>Garmin Connect</h2>
    <p>
     Connecting Garmin is optional. If you connect it, we can send a workout you choose to your Garmin Connect calendar, and from there it
@@ -182,23 +203,44 @@ export function PrivacyPage() {
     When you disconnect Wahoo or delete your account, we revoke our access on Wahoo’s side and delete the tokens, IDs, and imported Wahoo rides. Deleting a workout
     here removes it from Wahoo too; workouts already in your Wahoo account otherwise stay there until you remove them.
    </p>
+   </>}
 
    <h2>Who can see your data</h2>
    <ul>
-    <li><strong>Coaches:</strong> a coach can invite you by your email address. Until you accept, the coach sees only your display name and that the invitation is pending. Once you accept, the coach can see your profile, calendar, workouts and generated weekly plans (including the training analysis behind them), and can place draft workouts on your calendar. Removing a coach ends their access. Coaches never see your email, your password or the access tokens of services you connect.</li>
-    <li><strong>Other riders:</strong> if you join an event or challenge, your display name appears on its participant list or leaderboard.</li>
-    <li><strong>Home location</strong> is used only to show you announcements for your area; it isn’t shown to other riders.</li>
+    <li><strong>Coaches:</strong> a coach can invite you by your email address. Until you accept, the coach sees only your display name and that the invitation is pending. Once you accept, the coach can see your profile, goals, calendar, workouts, weekly plans, rides and the analysis of them, and your check-in answers except the note. The coach can also place draft workouts on your calendar. They see your route maps only if you turn that on in My profile. Removing a coach ends their access and deletes your messages with them and their private notes. Coaches never see your email, your password or the access tokens of services you connect.</li>
+    <li><strong>Anyone you give a link to:</strong> if you make a link to share a ride or a monthly recap, anyone with it can see that ride, and its route if you include it, or that recap, until you remove the link. A calendar link shows your planned workouts in a calendar app, to you or to a coach who made one, and works for anyone who has it until it’s turned off. A personal access token you create lets another program download your data for 90 days, or until you remove it.</li>
+    {JOINING_ENABLED && <li><strong>Other riders:</strong> if you join an event or challenge, your display name appears on its participant list or leaderboard.</li>}
+    <li><strong>Home location</strong> {JOINING_ENABLED ? 'is used only to show you announcements for your area; it ' : ''}isn’t shown to other riders.</li>
     <li>We don’t sell personal data or share it for targeted advertising, and we don’t use your training data to target ads.</li>
    </ul>
+
+   <h2>Emails and browser alerts</h2>
+   <p>
+    We send account emails when they’re needed: confirming your address, resetting your password, invites, and a warning before an inactive
+    account is deleted. Workout reminders, weekly summaries, message counts, bike service reminders and goal progress are emailed only if you
+    turn them on in My profile. Coaches also get a daily email unless they turn it off.
+   </p>
+   <p>
+    Some of these emails contain training or health details. A weekly summary includes your hours, load, best efforts and goal progress. The
+    coaches’ daily email lists what needs attention across their athletes, such as a missed session, a change in your check-ins
+    or a day you marked sick. Emails about messages give only how many there are.
+   </p>
+   <p>
+    If you turn on browser alerts, we store the address and keys your browser gives us for them (the address and secret key encrypted) until
+    you turn them off. Alerts
+    are delivered by your browser’s own push service, such as Google’s, Apple’s or Mozilla’s, and their content is encrypted on the way.
+   </p>
 
    <h2>Service providers</h2>
    <ul>
     <li><strong>Supabase</strong> hosts our PostgreSQL database.</li>
     <li>Our <strong>application and website hosting providers</strong> run the server and deliver the pages.</li>
-    <li>Our <strong>email provider</strong> sends account emails (confirmation, password reset, retention notices).</li>
+    <li>Our <strong>email provider</strong> sends the emails described above, so it handles what they contain.</li>
+    <li>Your <strong>browser’s push service</strong>, only if you turn on browser alerts.</li>
+    {ERROR_REPORTS_ENABLED && <li><strong>Sentry</strong> receives a report when something breaks in the app: the type of error, where in our code it happened, which page it was on, and your browser and system version. Reports leave out your name, email, messages, check-ins and rides, and the public pages don’t send them from your browser.</li>}
     {STRAVA_ENABLED && <li><strong>Strava</strong>, only if you connect it.</li>}
-    <li><strong>Garmin</strong>, only if you connect it, and only for workouts you send.</li>
-    <li><strong>Wahoo</strong>, only if you connect it, and only for workouts you send.</li>
+    {DEVICE_SYNC_ENABLED && <li><strong>Garmin</strong>, only if you connect it, and only for workouts you send.</li>}
+    {DEVICE_SYNC_ENABLED && <li><strong>Wahoo</strong>, only if you connect it, for workouts you send and rides you import.</li>}
     {GA_ENABLED && <li><strong>Google Analytics</strong> measures visits to the public pages.</li>}
     {ADS_ENABLED && <li><strong>Google AdSense</strong> serves ads on public pages (see “Advertising”).</li>}
    </ul>
@@ -212,7 +254,8 @@ export function PrivacyPage() {
    <ul>
     <li><strong>Contract:</strong> to provide your account, workouts, plans and files.</li>
     <li><strong>Explicit consent:</strong> for health-related training data{STRAVA_ENABLED && ' and Strava imports'}.</li>
-    <li><strong>Legitimate interests:</strong> to keep the service secure, for example rate-limiting sign-in attempts.</li>
+    <li><strong>Legitimate interests:</strong> to keep the service secure, for example rate-limiting sign-in attempts{ERROR_REPORTS_ENABLED && ', and to find and fix errors'}.</li>
+    <li><strong>Consent:</strong> for the optional emails and browser alerts you turn on.</li>
     {GA_ENABLED && <li><strong>Legitimate interests:</strong> to understand which public pages and tools are used. In the EU, EEA, UK and Switzerland this is measured without analytics cookies.</li>}
     {ADS_ENABLED && <li><strong>Consent:</strong> for advertising cookies, where the law requires it.</li>}
    </ul>
@@ -220,7 +263,8 @@ export function PrivacyPage() {
    <h2>Cookies and browser storage</h2>
    <p>
     We use two cookies that are needed for signing in and security: a session cookie that keeps you signed in, and a CSRF cookie that protects
-    forms from cross-site attacks. We don’t use local storage.{GA_ENABLED
+    forms from cross-site attacks. When you’re signed in, your browser also keeps a list of the guides you’ve read (local storage), and, if
+    you turn on browser alerts, a small script that shows them (a service worker).{GA_ENABLED
      ? ' On the public pages, Google Analytics sets its own cookies (_ga and _ga_ followed by an ID) to tell visits apart, except for visitors in the EU, EEA, UK and Switzerland and for browsers that send a Global Privacy Control signal, who are measured without cookies.'
      : ' We don’t use tracking cookies.'}{ADS_ENABLED ? ' Advertising cookies are described below.' : ''}
    </p>
@@ -242,6 +286,10 @@ export function PrivacyPage() {
     <li>Your account and training data: until you delete your account. Accounts not signed in to for 24 months are deleted, after an email warning 30 days beforehand.</li>
     <li>Uploaded rides: until you withdraw consent or delete your account. A kept FIT file: until you remove it, withdraw consent or delete your account.</li>
     {STRAVA_ENABLED && <li>Strava data: until you disconnect Strava, revoke access, delete the activity on Strava, or withdraw consent.</li>}
+    <li>Weekly summaries: eight weeks.</li>
+    <li>Past goals: until you delete them or your account.</li>
+    <li>Messages with a coach and a coach’s private notes about you: until either of you ends the coaching or deletes their account.</li>
+    <li>Share links: until you remove them, withdraw consent or delete your account.</li>
     <li>Invite requests: until we invite you (the request is then replaced by your invite) or turn the request down. An invite you haven’t used stays until we remove it; once you sign up, it’s deleted with your account.</li>
     <li>Sign-in sessions expire after two weeks.</li>
     <li>Database backups kept by our hosting provider expire on their own schedule; deleted data disappears from them as they expire.</li>
@@ -256,15 +304,15 @@ export function PrivacyPage() {
 
    <h2>Security</h2>
    <p>
-    Connections use HTTPS, passwords are hashed, {STRAVA_ENABLED && 'Strava, '}Garmin and Wahoo tokens are encrypted, and sign-in attempts are rate-limited. If a breach affects your
+    Connections use HTTPS, passwords are hashed, {TOKENS && `${TOKENS} tokens are encrypted, `}and sign-in attempts are rate-limited. If a breach affects your
     data, we’ll notify you and the relevant regulators as the law requires.
    </p>
 
    <h2>Your rights</h2>
    <ul>
-    <li><strong>Access and portability:</strong> download everything we store about you under Privacy &amp; data in My profile.</li>
+    <li><strong>Access and portability:</strong> download your account data under Privacy &amp; data in My profile. Contact us for a copy of anything the download leaves out, such as a coach’s private notes about you.</li>
     <li><strong>Correction:</strong> edit your profile and training data in the app.</li>
-    <li><strong>Deletion:</strong> delete your account in My profile. It’s removed immediately, and our access to {STRAVA_ENABLED && 'Strava, '}Garmin and Wahoo is revoked.</li>
+    <li><strong>Deletion:</strong> delete your account in My profile. It’s removed immediately{TOKENS && `, and our access to ${TOKENS} is revoked`}.</li>
     <li><strong>Withdraw consent:</strong> in My profile, at any time.</li>
     <li><strong>Objection and restriction:</strong> contact us.</li>
    </ul>
@@ -285,14 +333,17 @@ export function HealthDataPage() {
   <TrustPage path="/health-data-privacy/" lede="Our consumer health data privacy policy, for residents of Washington, Nevada, Connecticut and anyone else who wants the detail.">
    <h2>Health data we collect</h2>
    <ul>
-    <li>Average and maximum heart rate, and heart-rate zones.</li>
+    <li>Average and maximum heart rate, resting heart rate, heart-rate variability, and heart-rate zones.</li>
     <li>Power (average, normalised and best efforts), FTP and power zones.</li>
     <li>Body weight, if you enter it.</li>
-    <li>Figures we calculate from these: training load, fitness, fatigue, readiness and relative effort.</li>
+    <li>Your daily check-in: sleep, muscle soreness, whether you’re well, sick or injured, and any note you write.</li>
+    <li>How hard a ride felt, your comment on it, and the carbohydrate you ate, if you add them.</li>
+    <li>Injury history and other notes a coach you’ve accepted writes about you.</li>
+    <li>Figures we calculate from these: training load, fitness, fatigue, readiness{STRAVA_ENABLED && ', relative effort'} and changes in your check-ins.</li>
    </ul>
    <h2>Where it comes from</h2>
-   <p>From you (profile, workouts, and rides you upload as FIT files){STRAVA_ENABLED && ' and, if you connect it, from Strava'}. From an uploaded ride we keep a summary and the figures worked out from it. We keep the file itself, with its GPS route and second-by-second heart rate and power, only if you choose to keep it. The <Link to="/privacy/">privacy policy</Link> lists what we store.</p>
-   <p>If you connect Wahoo and import rides, we keep completed cycling summaries, including available power, heart rate and cadence averages.</p>
+   <p>From you (profile, workouts, daily check-ins, and rides you upload as FIT files){STRAVA_ENABLED ? ', from a coach you’ve accepted and, if you connect it, from Strava' : ' and from a coach you’ve accepted'}. From an uploaded ride we keep a summary and the figures worked out from it. We keep the file itself, with its GPS route and second-by-second heart rate and power, only if you choose to keep it. The <Link to="/privacy/">privacy policy</Link> lists what we store.</p>
+   {DEVICE_SYNC_ENABLED && <p>If you connect Wahoo and import rides, we keep completed cycling summaries, including available power, heart rate and cadence averages.</p>}
    <h2>Why we collect and use it</h2>
    <p>
     Only to provide the training features you use: showing your data back to you, calculating zones, load and readiness, planning sessions and
@@ -300,19 +351,21 @@ export function HealthDataPage() {
    </p>
    <h2>Who we share it with</h2>
    <ul>
-    <li>Coaches you have accepted.</li>
-    <li>Our service providers, which process it on our instructions: Supabase (database hosting), our application hosting provider and, for account emails only, our email provider.</li>
+    <li>Coaches you have accepted. They see your check-in answers but not the note you write with them.</li>
+    <li>Anyone you give a link to a shared ride or monthly recap.</li>
+    <li>Our service providers, which process it on our instructions: Supabase (database hosting), our application hosting provider and our email provider, when an email to you or your coach includes training details. If you turn on browser alerts, your browser’s push service delivers them encrypted.</li>
    </ul>
    <h2>Consent</h2>
    <p>
     We collect and share health data only with your consent, given at sign-up. You can withdraw it in My profile. That {STRAVA_ENABLED && 'disconnects Strava and '}deletes
-    your rides, readiness history and daily check-ins.
+    your rides, heart-rate zones, readiness history, daily check-ins and share links. Your FTP and weight, with their history, your goals and
+    coaches’ notes stay until you delete your account or ask us to remove them. Weekly summaries already made are deleted after eight weeks.
    </p>
    <h2>Your rights</h2>
    <ul>
-    <li>Confirm whether we process your health data, and get a copy (Download my data in My profile).</li>
+    <li>Confirm whether we process your health data, and get a copy (Download my data in My profile, or contact us for a coach’s notes about you).</li>
     <li>Get a list of the third parties and service providers we share it with (above).</li>
-    <li>Delete it (Delete my account in My profile, or withdraw consent).</li>
+    <li>Delete it: delete your account in My profile to remove all of it, or withdraw consent to remove the data listed under “Consent”.</li>
     <li>Withdraw consent at any time.</li>
    </ul>
    <p>

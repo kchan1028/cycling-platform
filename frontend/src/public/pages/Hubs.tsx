@@ -4,7 +4,7 @@ import Article from '../Article';
 import WorkoutStepChart from '../../components/workout/WorkoutStepChart';
 import {AccountCta, Flow, NextSteps, PageHead, PublicLayout, WorkoutFigure, ZoneScale} from '../components';
 import {STRAVA_ENABLED} from '../../features';
-import {ADD_RIDES, PAGES, pageMeta} from '../site';
+import {ADD_RIDES, DEVICE_SYNC, PAGES, pageMeta} from '../site';
 import {EXAMPLES} from '../training-data';
 import {GARMIN_SERIES} from './guides/garmin/shared';
 
@@ -153,8 +153,8 @@ export function CyclingHub() {
    <h2 id="devices">Bike computers and FIT</h2>
    <p>
     Structured workouts reach a bike computer as FIT workout files. SurgeIQ Lab exports every structured ride as one, and a whole week or
-    plan as a zip of files named by date or plan day. Load them on a Garmin Edge over USB; Garmin Connect can’t import workout files, and direct
-    Garmin Connect or Wahoo sync isn’t available.
+    plan as a zip of files named by date or plan day. Load them on a Garmin Edge over USB; Garmin Connect can’t import workout files.{' '}
+    {DEVICE_SYNC}
    </p>
    <Flow label="From workout to bike computer" steps={[{title: 'Workout'}, {title: 'FIT workout file'}, {title: 'Garmin/NewFiles'}, {title: 'Edge workouts'}]}/>
    <p style={{marginTop: 14}}>

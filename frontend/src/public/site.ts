@@ -2,10 +2,15 @@
 // breadcrumb trail and sitemap inclusion. Used by the client (head updates),
 // the pre-renderer (static HTML per route) and sitemap/robots generation.
 
-import {STRAVA_ENABLED} from '../features';
+import {DEVICE_SYNC_ENABLED, STRAVA_ENABLED} from '../features';
 
 // How a rider's rides get into an account, for the pages that describe one.
 export const ADD_RIDES = STRAVA_ENABLED ? 'Import rides from Strava' : 'Upload your rides as FIT files';
+
+// Sending workouts to Garmin or Wahoo: the one sentence every page uses.
+export const DEVICE_SYNC = DEVICE_SYNC_ENABLED
+ ? 'If you connect Garmin or Wahoo, you can send a workout straight to your Garmin Connect calendar or Wahoo account.'
+ : 'Sending workouts straight to Garmin Connect or Wahoo is not available yet.';
 
 export const SITE_NAME = 'SurgeIQ Lab';
 export const DEFAULT_DESCRIPTION =
@@ -107,7 +112,7 @@ const ACCOUNT_FAQ = [
  {q: 'Can coaches use accounts?',
   a: 'Yes, with an invite. Coaches write multi-week plans once, assign them to athletes who accept an invitation, review them as drafts and publish them when they are ready.'},
  {q: `Do accounts sync with ${STRAVA_ENABLED ? 'Strava or ' : ''}my bike computer?`,
-  a: `${STRAVA_ENABLED ? 'You can import rides from Strava once you connect it.' : 'You add rides by uploading the FIT files your bike computer records.'} Workouts download as FIT files for bike computers such as a Garmin Edge, or as .ZWO and .ERG files for trainer apps. If you connect Garmin or Wahoo, you can also send a workout straight to your Garmin Connect calendar or your Wahoo ELEMNT.`},
+  a: `${STRAVA_ENABLED ? 'You can import rides from Strava once you connect it.' : 'You add rides by uploading the FIT files your bike computer records.'} Workouts download as FIT files for bike computers such as a Garmin Edge, or as .ZWO and .ERG files for trainer apps. ${DEVICE_SYNC}`},
 ];
 
 // Plain text: rendered on the guides and mirrored as FAQPage markup. Garmin
@@ -128,7 +133,9 @@ const GARMIN_EXPORT_FAQ = [
  {q: 'Can I use Garmin workouts outdoors?',
   a: 'Yes. The Edge steps you through a workout on the road just as it does on a trainer, but the road has to suit the session: long threshold intervals need a climb or a stretch without stops, and no interval is worth riding through a red light.'},
  {q: 'Does SurgeIQ Lab sync workouts directly to Garmin Connect?',
-  a: 'No. SurgeIQ Lab downloads workouts as FIT workout files that you copy onto your Edge. Sending workouts straight to Garmin Connect would need approval for Garmin’s Training API, which SurgeIQ Lab doesn’t have.'},
+  a: DEVICE_SYNC_ENABLED
+   ? `Yes, with an account. ${DEVICE_SYNC} Without one, download the workout as a FIT workout file and copy it onto your Edge.`
+   : `Not yet. ${DEVICE_SYNC} It needs Garmin’s approval to use its Training API. For now, download the workout as a FIT workout file and copy it onto your Edge.`},
 ];
 
 const GARMIN_TROUBLE_FAQ = [
@@ -503,11 +510,11 @@ export const PAGES: PageMeta[] = [
   title: 'How to Read a Structured Cycling Workout',
   description: 'Decode workout notation like "4 × 5 min @ 105–110% FTP / 3 min": step types, repeat blocks, target ranges, ramps, cadence and the workout chart.'},
  {path: '/guides/fit-workout-files/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('FIT workout files', '/guides/fit-workout-files/')],
-  published: PUBLISHED, updated: PUBLISHED,
+  published: PUBLISHED, updated: '2026-12-28',
   title: 'What Is a FIT Workout File? How Structured Workouts Reach a Bike Computer',
   description: 'How a structured cycling workout becomes a FIT workout file: workout vs activity files, workout steps, how power and heart-rate targets and repeats are stored.'},
  {path: '/guides/export-workout-to-garmin/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Export a workout to Garmin', '/guides/export-workout-to-garmin/')],
-  published: GARMIN_PUBLISHED, updated: GARMIN_PUBLISHED, faq: GARMIN_EXPORT_FAQ,
+  published: GARMIN_PUBLISHED, updated: '2026-12-28', faq: GARMIN_EXPORT_FAQ,
   title: 'How to Export a Cycling Workout to Your Garmin Edge',
   description: 'Get a structured workout from SurgeIQ Lab onto a Garmin Edge for tomorrow’s ride: download the FIT file, copy it over USB or rebuild it in Garmin Connect.'},
  {path: '/guides/send-workout-to-garmin-edge/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Send a workout from Garmin Connect', '/guides/send-workout-to-garmin-edge/')],
@@ -519,7 +526,7 @@ export const PAGES: PageMeta[] = [
   title: 'How to Start a Structured Workout on a Garmin Edge',
   description: 'Where to find a workout on an Edge 540, 840, 1040 or 1050, how to start it, what the screen shows, and how to skip, repeat or end a step mid-ride.'},
  {path: '/guides/garmin-training-calendar/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Garmin training calendar', '/guides/garmin-training-calendar/')],
-  published: GARMIN_PUBLISHED, updated: GARMIN_PUBLISHED,
+  published: GARMIN_PUBLISHED, updated: '2026-12-28',
   title: 'How to Put a Cycling Training Plan on the Garmin Calendar',
   description: 'How a week of cycling workouts gets onto the Garmin Connect calendar and your Edge, what Garmin supports, and what SurgeIQ Lab can and can’t do today.'},
  {path: '/guides/garmin-workout-targets/', kind: 'article', sitemap: true, crumbs: [GUIDES, crumb('Garmin workout targets', '/guides/garmin-workout-targets/')],

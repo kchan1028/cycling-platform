@@ -11,6 +11,11 @@ export const stravaEnabled = (env?: {VITE_STRAVA_ENABLED?: string; DEV?: boolean
  env?.VITE_STRAVA_ENABLED ? env.VITE_STRAVA_ENABLED === 'true' : env?.DEV !== false;
 export const STRAVA_ENABLED = stravaEnabled((import.meta as any).env);
 
+// Whether the public pages and policies describe Garmin and Wahoo connections as working. The signed-in app doesn't
+// follow this: it shows each one once the backend has that provider's keys. Build with VITE_DEVICE_SYNC_ENABLED=true
+// only when both do.
+export const DEVICE_SYNC_ENABLED = (import.meta as any).env?.VITE_DEVICE_SYNC_ENABLED === 'true';
+
 // Accounts (sign-in, sign-up, the request-an-invite form and the signed-in
 // app) are offered wherever the site has an API to reach: any build with
 // VITE_API_BASE_URL set, and this machine, where the local backend answers.
