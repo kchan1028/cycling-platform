@@ -113,42 +113,35 @@ class HealthWithdrawalTests(TestCase):
     PACING = ('Pacing plan for Hill: about 45 min at 266 W average, from CP 281 W and W′ 19.4 kJ, '
               'keeping 2.5 kJ of W′ for the finish.')
 
-    def test_an_edited_pacing_sentence_goes_and_the_other_notes_stay(self):
-        before, after = 'CP 244 W last year. Warm up at 140 W. ', '\nLap 2: hold 240 W average\nPrevious test: CP 250 W and W′ 18 kJ'
-        for old, new in (('average, from', 'average, calm, from'), ('CP 281 W and', 'CP 281 W (tested Tuesday) and'),
-                         ('at 266 W', '(calm) at 266 W'), (' at 266 W', '\nat 266 W'), ('W average', 'W\naverage'),
-                         (', keeping', ',\nkeeping'), ('W average', 'W avg'), ('266 W average', '266 watts average'),
-                         ('266 W', '266'), (' of W′ for the finish.', ''), ('CP 281 W', 'threshold 281 W')):
-            cleaned = _notes_without_figures(before + self.PACING.replace(old, new) + after, {'race_pacing_event': 5})
-            self.assertEqual(cleaned, before + after, new)
-        # Its first words gone: the rest is still known by its own.
-        self.assertEqual(_notes_without_figures('Lap 2: hold 240 W\n' + self.PACING.split(': about ')[1], {'race_pacing_event': 5}),
-                         'Lap 2: hold 240 W')
-        for notes in ('Lap 2: hold 240 W average', 'CP 250 W and W′ 18 kJ last year\nEat early, 900 kJ before lap 3'):
-            self.assertEqual(_notes_without_figures(notes, {'race_pacing_event': 5}), notes)   # replaced altogether
+    def test_pacing_notes_lose_the_sentence_or_once_edited_every_line_with_a_number(self):
+        clean = lambda notes: _notes_without_figures(notes, {'race_pacing_event': 5})
+        typed = 'Previous test: CP 250 W and W′ 18 kJ\nRide home from CP with Sam'
+        self.assertEqual(clean(f'Warm up at 140 W. {self.PACING}\n{typed}'), 'Warm up at 140 W. \n' + typed)
+        for old, new in (('average, from', 'average, calm, from'), (' at 266 W', '\nat 266 W'), ('W average', 'watts average'),
+                         ('266 W', '266'), ('Pacing plan for Hill: ', ''), (', from CP', ',\nfrom CP'), ('CP 281', 'threshold 281')):
+            self.assertNotRegex(clean(f'{self.PACING.replace(old, new)}\n{typed}'), r'\d', new)
+            self.assertIn('Ride home from CP with Sam', clean(f'{self.PACING.replace(old, new)}\n{typed}'))
+        self.assertEqual(clean('Ride home from CP with Sam'), 'Ride home from CP with Sam')
 
-    def test_edited_session_lines_go_and_the_other_notes_stay(self):
+    def test_session_notes_lose_the_plans_text_or_once_edited_every_line_with_a_number(self):
         plan = {'session_type': 'tempo', 'params': {}, 'guidance': {
             'summary': '2 × 20 min · 147–163 bpm', 'hr': '147–163 bpm (from your heart-rate zones)',
             'power': '76–90% FTP (223–264 W) from your Profile FTP of 293 W'}}
-        typed = ('RPE: 5–6/10\nCoach · hold 150–180 W seated\nHold 293 W on the climb, 147–163 bpm\n'
-                 'Meet at km 293 by the bridge')
-        for summary, hr, power in (
-                ('2 × 20 min easy start · 147–163 bpm', 'HR: 147–163 bpm seated', 'Power: 76–90% FTP (223–264 W, indoors) from your Profile FTP of 293 W'),
-                ('2 × 20 min · 147-163bpm', 'HR: 147 to 163', 'Power: FTP 293W'),
-                ('2 × 20 min · 147 – 163', 'HR: 147+', 'Power: 76–90% FTP\n(223-264W) from your Profile FTP of 293 watts')):
-            self.assertEqual(_notes_without_figures(f'Bring a jacket\n{summary}\n{hr}\n{power}\n{typed}', plan),
-                             'Bring a jacket\n' + typed)
-        # Guidance replaced by someone's own words.
-        for notes in ('Meet at km 293 by the bridge', 'Sprint at 1293 W', 'Hold 293 W on the climb', 'Hold 1147–1163 W'):
-            self.assertEqual(_notes_without_figures(notes, plan), notes)
-        # Unedited, with words added after a line and the same numbers typed below.
-        cleaned = _notes_without_figures(
-            '2 × 20 min · 147–163 bpm\nHR: 147–163 bpm (from your heart-rate zones), seated\n'
-            'Power: 76–90% FTP (223–264 W) from your Profile FTP of 293 W\n' + typed, plan)
-        self.assertTrue(cleaned.endswith('\n' + typed), cleaned)
-        self.assertIn(', seated\n', cleaned)
+        written = '\n'.join([plan['guidance']['summary'], f"HR: {plan['guidance']['hr']}", f"Power: {plan['guidance']['power']}"])
+        typed = '\nCoach · hold 150–180 W seated\nHold 293 W on the climb\nBring a jacket'
+        # As written, with words around it and the same label or number typed elsewhere.
+        cleaned = _notes_without_figures('Power: charge meter\n' + written + ', stay low' + typed, plan)
+        self.assertTrue(cleaned.startswith('Power: charge meter\n') and cleaned.endswith(', stay low' + typed), cleaned)
         self.assertNotRegex(cleaned.removesuffix(typed), r'bpm|\d W')
+        for old, new in (('293 W', '293W'), ('· 147–163', '· 147-163'), ('HR: 147–163 bpm', 'HR: 147+'),
+                         ('(223–264 W)', '\n(223–264 W, indoors)'), ('293 W', 'two')):
+            edited = written.replace(old, new) + typed
+            cleaned = _notes_without_figures('Power: charge meter\n' + edited, plan)
+            self.assertNotRegex(cleaned, r'\d', new)
+            self.assertTrue(cleaned.startswith('Power: charge meter\n') and cleaned.endswith('Bring a jacket'), cleaned)
+        # A plan by feel or share of FTP held none of the rider's numbers, so an edit costs nothing.
+        by_feel = {**plan, 'guidance': {'summary': '2 × 20 min · 76–90% FTP', 'hr': 'No heart-rate zones'}}
+        self.assertEqual(_notes_without_figures('20 min easy' + typed, by_feel), '20 min easy' + typed)
 
     def test_race_pacing_loses_its_watts_and_a_riders_own_workout_is_left_alone(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Climb', 'instruction': '', 'cadence': None, 'ramp': False,

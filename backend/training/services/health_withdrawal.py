@@ -19,14 +19,11 @@ OWN_NUMBERS = ('hr_bpm', 'power_watts')
 # The same numbers as an interval's instruction words them (coaching/sessions.py:_instruction).
 OWN_NUMBERS_TEXT = re.compile(r'\s*(?:HR [^ ]+ bpm|Power [^ ]+ W \([^)]*\)(?: if it agrees with HR)?)\.')
 
-# Where each part of a session's notes starts (coaching/persist.py:_notes): the summary first, then a line each.
-NOTE_LABEL = re.compile(r'^(?:HR|Power|RPE|Talk test|Camp):', re.MULTILINE)
-# What race pacing writes (views/events.py:race_pacing_workout), then how it's recognised once edited: the words it
-# starts with (else the line of others only it has), and where it ends.
+# A session's guidance holding the rider's own numbers (coaching/sessions.py:guidance).
+GUIDANCE_FIGURE = re.compile(r'\d (?:bpm|W)\b')
+# What race pacing writes (views/events.py:race_pacing_workout).
 PACING_SENTENCE = re.compile(r'Pacing plan for .*?: about \d+ min at \d+ W average, from CP \d+ W and W′ [\d.]+ kJ, '
                              r'keeping [\d.]+ kJ of W′ for the finish\.')
-PACING_STARTS = [re.compile(r'Pacing plan for'), re.compile(r'^.*(?:from CP\b|of W′ for the finish)', re.MULTILINE)]
-PACING_ENDS = [re.compile(pattern) for pattern in (r'for the finish\.?', r'W′.*', r'\bCP\b.*', r'.*')]
 
 
 def forget_performance(athlete):
@@ -91,56 +88,26 @@ def _forget_sessions(athlete, notes):
 
 
 def _notes_without_figures(notes, plan):
-    """The notes with what the plan wrote put by feel. Text of the plan's that someone edited goes whole, as its
-    figures can't be told from theirs; everything else in the notes stays. The privacy policies say so."""
+    """The notes without the figures the plan wrote. Where its text stands as written, only that text changes. Once
+    someone edited it, its figures can't be told from theirs, so every line with a number goes: a line without one
+    can't hold a figure. The privacy policies say so."""
     if plan.get('race_pacing_event'):
-        return _without_pacing(notes).strip()
+        cleaned, found = PACING_SENTENCE.subn('', notes)
+        return (cleaned if found else _lines_without_numbers(notes)).strip()
     if not plan.get('session_type'):
         return notes
     old, by_feel = plan.get('guidance') or {}, _guidance(plan)
-    for key, label in (('summary', None), ('hr', 'HR:'), ('power', 'Power:')):
+    edited = False
+    for key in ('summary', 'hr', 'power'):
         written = old.get(key)
-        if not written or written == by_feel.get(key):
-            continue
-        start, end = _part(notes, label)
-        part = notes[start:end]
-        if written in part:
-            part = part.replace(written, by_feel.get(key, ''), 1)
-        else:
-            figures = _figures(written)
-            part = ''.join(line for line in part.splitlines(keepends=True)
-                           if not (label and line.startswith(label)) and not any(f.search(line) for f in figures))
-        notes = notes[:start] + part + notes[end:]
-    return notes
+        if written and written != by_feel.get(key):
+            edited = edited or (bool(GUIDANCE_FIGURE.search(written)) and written not in notes)
+            notes = notes.replace(written, by_feel.get(key, ''))
+    return _lines_without_numbers(notes) if edited else notes
 
 
-def _figures(written):
-    """Finds the plan's figures however they are now spaced: a range ('147–163'), an upper limit ('<133'), or the
-    FTP beside the word FTP, since a single number could be anything."""
-    found = [re.compile(rf'(?<!\d){low}\s*(?:-|–|—|to)\s*{high}(?!\d)') for low, high in re.findall(r'(\d+)–(\d+) (?:bpm|W)', written)]
-    found += [re.compile(rf'<\s*{top}(?!\d)') for top in re.findall(r'<(\d+) (?:bpm|W)', written)]
-    return found + [re.compile(rf'FTP.*(?<!\d){watts}(?!\d)') for watts in re.findall(r'FTP of (\d+) W', written)]
-
-
-def _part(notes, label):
-    """Where a part of a session's notes runs: from its label (the summary: the top) to the next one. All of the
-    notes when the label was edited away."""
-    labels = list(NOTE_LABEL.finditer(notes))
-    if label is None:
-        return 0, labels[0].start() if labels else len(notes)
-    at = next((i for i, found in enumerate(labels) if found[0] == label), None)
-    if at is None:
-        return 0, len(notes)
-    return labels[at].start(), labels[at + 1].start() if at + 1 < len(labels) else len(notes)
-
-
-def _without_pacing(notes):
-    whole, count = PACING_SENTENCE.subn('', notes, count=1)
-    begins = next((found for pattern in PACING_STARTS if (found := pattern.search(notes))), None)
-    if count or begins is None:
-        return whole
-    end = next(found.end() for pattern in PACING_ENDS if (found := pattern.search(notes, begins.start())))
-    return notes[:begins.start()] + notes[end:]
+def _lines_without_numbers(notes):
+    return '\n'.join(line for line in notes.split('\n') if not re.search(r'\d', line))
 
 
 def _guidance(plan):
