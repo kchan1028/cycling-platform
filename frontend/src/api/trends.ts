@@ -139,6 +139,16 @@ export function getPowerAtHeartRate(athleteId: string | undefined, rideType: Cyc
  return apiFetch(`${API_BASE}${path}${rideType === 'all' ? '' : `?ride_type=${rideType}`}`, {signal}).then(response => response.json());
 }
 
+// Pedalling time by torque and cadence: one ride (activityId) or the last `weeks`, for the rider or a coached athlete.
+export function getPedalQuadrants({athleteId, activityId, weeks, rideType, signal}: {
+ athleteId?: string; activityId?: string; weeks: number; rideType: CyclingRideType; signal?: AbortSignal;
+}): Promise<unknown> {
+ const path = athleteId ? `/coach/athletes/${encodeURIComponent(athleteId)}/pedalling/` : '/performance/pedalling/';
+ const params = new URLSearchParams(activityId ? {activity: activityId} : {weeks: String(weeks)});
+ if (!activityId && rideType !== 'all') params.set('ride_type', rideType);
+ return apiFetch(`${API_BASE}${path}?${params}`, {signal}).then(response => response.json());
+}
+
 export interface MonthlyRecap {
  month: string; start: string; end: string; complete: boolean;
  rides: number; hours: number; distance_km: number; elevation_m: number | null; previous_hours: number;

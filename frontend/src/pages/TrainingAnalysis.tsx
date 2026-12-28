@@ -4,6 +4,7 @@ import CriticalPowerTest from '../components/CriticalPowerTest';
 import GoalProgress from '../components/GoalProgress';
 import ThresholdTrend from '../components/ThresholdTrend';
 import type {ThresholdTrend as Trend} from '../utils/thresholdTrend';
+import PedalQuadrants from '../components/PedalQuadrants';
 import VariabilityTrend from '../components/VariabilityTrend';
 import TrainingConsistency from '../components/TrainingConsistency';
 import type {Consistency} from '../utils/trainingConsistency';
@@ -202,6 +203,7 @@ function TrainingAnalysisPage({athleteId}: {athleteId?: string}) {
    <RpeDrift athleteId={athleteId} rideType={rideType}/>
    {analysis.aerobic_progress && <AerobicProgress progress={analysis.aerobic_progress} today={analysis.today} isCoach={Boolean(athleteId)}/>}
    <VariabilityTrend athleteId={athleteId} rideType={rideType}/>
+   <PedalQuadrants athleteId={athleteId} rideType={rideType}/>
    <PowerAtHeartRate athleteId={athleteId} rideType={rideType}/>
    <BlockResponse athleteId={athleteId} rideType={rideType}/>
   </>}

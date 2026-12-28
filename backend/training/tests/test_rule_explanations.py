@@ -40,6 +40,7 @@ class OneSourceTests(TestCase):
         self.assertEqual((rules.ENVIRONMENT_DAYS, rules.ENVIRONMENT_MIN_MINUTES, rules.ENVIRONMENT_MIN_RIDES_PER_SIDE,
                           rules.ENVIRONMENT_MIN_TEMPERATURE_GAP, rules.ENVIRONMENT_MIN_ALTITUDE_GAP,
                           rules.ENVIRONMENT_CHANGE_PCT), (365, 10, 5, 5, 300, 3))
+        self.assertEqual((rules.QUADRANT_CADENCE_DAYS, rules.QUADRANT_CADENCE_MIN_RIDES), (90, 5))
 
     def test_every_value_belongs_to_one_rule_unless_it_is_shared(self):
         own = {name for name, value in vars(rules).items() if name.isupper() and name != 'RULE_VALUES'}
