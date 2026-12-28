@@ -1,7 +1,7 @@
 import {apiFetch, API_BASE} from './index';
 import type {CyclingRideType} from './trends';
 import type {RaceType} from '../utils/raceTypes';
-import type {Performance} from '../types/types';
+import type {Performance, WeightUnit} from '../types/types';
 import type {CoachExplanation} from './goals';
 
 export function getPerformance(rideType: CyclingRideType = 'all', signal?: AbortSignal): Promise<Performance> {
@@ -151,7 +151,13 @@ export interface RecoveryDay extends RecoveryValues {
  date: string; checked_in: boolean; status: 'well' | 'sick' | 'injured' | null;
  usual: RecoveryValues; flag_line: RecoveryValues; flags: CheckInFlag[];
  load: number | null; form: number | null;
+ // Logged on the check-in; w_per_kg uses the confirmed FTP in force that day (null without one).
+ weight_kg: number | null; w_per_kg: number | null;
 }
+
+// Seven days counted back from today. work_kj: energy spent on rides with measured power, 0 without rides, null when
+// no ride had measured power or before the rider's first ride.
+export interface RecoveryWeek {date: string; end: string; work_kj: number | null; rides: number; without_power: number}
 
 export interface RecoveryRules {
  sustained: number; recent_days: number; baseline_days: [number, number]; baseline_min: number;
@@ -159,7 +165,7 @@ export interface RecoveryRules {
 }
 
 export interface RecoveryData {
- today: string; days: RecoveryDay[]; check_ins: number; current_flags: CheckInFlag[]; rules: RecoveryRules;
+ today: string; days: RecoveryDay[]; weeks: RecoveryWeek[]; weight_unit: WeightUnit; check_ins: number; current_flags: CheckInFlag[]; rules: RecoveryRules;
 }
 
 // The rider's own last 12 weeks of check-ins, load and form, or, with athleteId, a coached athlete's.

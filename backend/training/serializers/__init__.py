@@ -3,7 +3,7 @@ from zoneinfo import available_timezones
 from django.db import transaction
 from rest_framework import serializers
 
-from training.models import Activity, Athlete, Challenge, DailyState, Workout
+from training.models import Activity, Athlete, Challenge, DailyCheckIn, DailyState, Workout
 from training.services import analysis_rules
 from training.services.category import estimate_category
 from training.services.coaching.persist import profile_ftp, refresh_targets
@@ -14,7 +14,7 @@ from training.services.workout_structure import StructureError, summary, validat
 from training.services.workout_compliance import compliance
 
 # A rider's plausible weight; anything outside is a typo (frontend/src/utils/weight.ts uses the same range).
-MIN_WEIGHT_KG, MAX_WEIGHT_KG = 25, 300
+MIN_WEIGHT_KG, MAX_WEIGHT_KG = DailyCheckIn.WEIGHT_KG_RANGE
 
 
 class AthleteSerializer(serializers.ModelSerializer):

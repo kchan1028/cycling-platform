@@ -1,3 +1,4 @@
+import type {WeightUnit} from '../types/types';
 import {apiFetch, API_BASE} from './index';
 
 export type CheckInStatus = 'well' | 'sick' | 'injured';
@@ -8,6 +9,7 @@ export interface CheckIn {
  hrv_ms: number | null;
  sleep_hours: number | null;
  soreness: number | null;
+ weight_kg: number | null;
  status: CheckInStatus;
  note: string;
  updated_at: string;
@@ -17,7 +19,7 @@ export interface CheckIn {
 // for_today: refuse the save unless the date is still the rider's today (a save from Today's card).
 export type CheckInInput = Omit<CheckIn, 'date' | 'updated_at'> & {expected_updated_at: string | null; for_today?: boolean};
 
-export function getCheckIns(days = 7): Promise<{today: string; check_ins: CheckIn[]}> {
+export function getCheckIns(days = 7): Promise<{today: string; weight_unit: WeightUnit; check_ins: CheckIn[]}> {
  return apiFetch(`${API_BASE}/check-ins/?days=${days}`).then(r => r.json());
 }
 

@@ -610,6 +610,7 @@ class DailyCheckIn(models.Model):
     HRV_RANGE = (5, 300)
     SLEEP_HOURS_RANGE = (0, 16)
     SORENESS_RANGE = (1, 5)   # 1 none, 5 very sore
+    WEIGHT_KG_RANGE = (25, 300)   # the profile weight uses it too
 
     athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name='check_ins')
     date = models.DateField()
@@ -617,6 +618,8 @@ class DailyCheckIn(models.Model):
     hrv_ms = models.PositiveSmallIntegerField(null=True, blank=True)
     sleep_hours = models.DecimalField(max_digits=3, decimal_places=1, null=True, blank=True)
     soreness = models.PositiveSmallIntegerField(null=True, blank=True)
+    # For the recovery chart only: W/kg, plans and fueling elsewhere use the weight in the rider's profile.
+    weight_kg = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     status = models.CharField(max_length=8, choices=STATUSES, default='well')
     note = models.CharField(max_length=500, blank=True, default='')
     updated_at = models.DateTimeField(auto_now=True)
