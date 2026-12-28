@@ -184,7 +184,7 @@ The split is the one that divides the rides most evenly. Which minutes count, an
 
 ## Out-and-back drag test (`drag_test`)
 
-Used by `services/drag_test.py`. The same road ridden both ways gives a drag area (CdA): the slope cancels between the two passes, and a steady wind along the road is solved from the difference between them.
+Used by `services/drag_test.py` and `services/drag_results.py`. The same road ridden both ways gives a drag area (CdA): the slope cancels between the two passes, and a steady wind along the road is solved from the difference between them.
 
 | Value | Current | What it does |
 | --- | --- | --- |
@@ -198,6 +198,8 @@ Used by `services/drag_test.py`. The same road ridden both ways gives a drag are
 | `DRAG_MAX_GRADE_PCT` | 2% | The steepest average gradient a result is given for. |
 | `DRAG_MAX_WIND_MS` | 4 m/s (14 km/h) | The strongest wind along the road a result is given for. |
 | `DRAG_MIN_STRAIGHT_SHARE` | 98% | How straight each pass must be: the distance between its ends, as a share of its length. A steady bend of about 40° in all is the most this allows. On a bending road the wind along it changes with the heading. |
+| `DRAG_MIN_PAIRS` | 2 pairs | Usable out-and-back pairs each position needs before two positions are compared. |
+| `DRAG_CHANGE_PCT` | 2% | The smallest difference between positions worth naming. It must also be larger than the spread between pairs would give by chance 1 time in 20 (Student's t), so a position with uneven pairs needs more of them. |
 
 The lengths of both passes, each by its speeds, its GPS track and its recorded distance, must also all agree within 5%, so a wheel sensor set to the wrong size isn't believed. The rest is physics, shared with race pacing: 97.5% drivetrain efficiency, and air density from the ride's altitude and, when recorded, its temperature. A side wind and drafting can't be detected, so the result is an estimate for that day's road and air.
 
