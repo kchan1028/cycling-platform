@@ -1,5 +1,8 @@
 // A rider's threshold heart rate becomes the plan's heart-rate targets. Fewer or more than five
 // zones (Strava can send either) are ignored, and the plan is by effort.
+// Deleting Strava's data records when that happened. An import that loaded the rider before then
+// is refused even when the Strava account id is the same afterwards, and one loaded after is saved.
+// @covers backend/training/migrations/0100_strava_purged_at.py
 // @covers backend/training/services/rider_heart_rate_zones.py
 // @covers backend/training/services/analysis_rules.py
 // @covers backend/training/services/coaching/persist.py
@@ -373,4 +376,58 @@ test('a disconnect keeps the rider\'s zones, and an import that already loaded t
  expect(await activities(rider)).toEqual([]);
  // The disconnect in the shell removed Strava's data and left the zones the rider entered.
  expect((await athlete(rider)).heart_rate_zones).toMatchObject({source: 'rider', threshold_hr: 165, zones: OWN});
+});
+
+test('a purge is recorded, and an import loaded before it is refused when the Strava account id is unchanged @smoke', async () => {
+ const rider = await register('Fay');
+ await saveThreshold(rider, 165);
+ const id = activityId++;
+ const file = exportFile({hr_zones: STRAVA, ftp: 261}, id);
+ const payload = readFileSync(file, 'utf8');
+ rmSync(file, {force: true});
+ // Never linked, and linked again to the same account: the account id matches what the import loaded.
+ const out = manage(['shell', '-c', [
+  'import json, os',
+  'from django.contrib.auth import get_user_model',
+  'from training.models import Activity, Athlete',
+  'from training.services.coaching.persist import ImportRefused, import_strava',
+  'from training.services.strava import purge_strava_data',
+  'athlete = get_user_model().objects.get(email=os.environ["RIDER_EMAIL"]).athlete',
+  'payload = json.loads(os.environ["EXPORT_JSON"])',
+  'row = Athlete.objects.filter(pk=athlete.pk)',
+  'for label, linked, again in (("UNLINKED", None, None), ("RELINKED", 77, 77)):',
+  '    row.update(strava_athlete_id=linked, strava_purged_at=None)',
+  '    early = row.get()',
+  '    purge_strava_data(row.get())',
+  '    print(label, "STAMPED", row.get().strava_purged_at is not None)',
+  '    row.update(strava_athlete_id=again)',
+  '    print(label, "SAMEID", row.get().strava_athlete_id == early.strava_athlete_id)',
+  '    before = Athlete.objects.values("ftp", "training_zones").get(pk=athlete.pk)',
+  '    try:',
+  '        import_strava(early, payload)',
+  '        print(label, "IMPORTED")',
+  '    except ImportRefused as exc:',
+  '        print(label, "REFUSED", exc)',
+  '    after = Athlete.objects.values("ftp", "training_zones").get(pk=athlete.pk)',
+  '    print(label, "UNCHANGED", after == before and not Activity.objects.filter(athlete_id=athlete.pk).exists())',
+  'result = import_strava(row.get(), payload)',
+  'print("LATER", result["created"])',
+ ].join('\n')], {...serverEnv, RIDER_EMAIL: rider.email, EXPORT_JSON: payload});
+ expect(out).toContain('UNLINKED STAMPED True');
+ expect(out).toContain('UNLINKED SAMEID True');
+ expect(out).toContain('UNLINKED REFUSED The rider disconnected Strava during the import. Nothing was imported.');
+ expect(out).not.toContain('UNLINKED IMPORTED');
+ expect(out).toContain('UNLINKED UNCHANGED True');
+ expect(out).toContain('RELINKED STAMPED True');
+ expect(out).toContain('RELINKED SAMEID True');
+ expect(out).toContain('RELINKED REFUSED The rider disconnected Strava during the import. Nothing was imported.');
+ expect(out).not.toContain('RELINKED IMPORTED');
+ expect(out).toContain('RELINKED UNCHANGED True');
+ expect(out).toContain('LATER 1');
+ const imported = await activities(rider);
+ expect(imported).toHaveLength(1);
+ expect(imported[0].name).toBe('Imported ride');
+ const profile = await athlete(rider);
+ expect(profile.ftp).toBe(261);
+ expect(profile.heart_rate_zones).toMatchObject({source: 'rider', threshold_hr: 165, zones: OWN});
 });
