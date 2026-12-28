@@ -191,8 +191,8 @@ export function PrivacyPage() {
    </p>
    <p>
     When you disconnect Garmin or delete your account, we end our access on Garmin’s side and delete the tokens and IDs. If a workout you
-    deleted was still waiting to be removed from Garmin, we keep your Garmin user ID and that workout’s ID until you reconnect or delete
-    your account. Workouts already on
+    deleted was still waiting to be removed from Garmin, we keep your Garmin user ID and that workout’s ID until it has been
+    removed there or you delete your account. We can only try again if you reconnect the same account. Workouts already on
     your Garmin calendar stay there until you remove them in Garmin Connect. Garmin’s own privacy policy covers data on Garmin.
    </p>
    </>}
@@ -211,8 +211,8 @@ export function PrivacyPage() {
    </p>
    <p>
     When you disconnect Wahoo or delete your account, we revoke our access on Wahoo’s side and delete the tokens, IDs, and imported Wahoo rides. If a workout
-    you deleted was still waiting to be removed from Wahoo, we keep your Wahoo user ID and that workout’s ID until you reconnect or delete
-    your account. Deleting a workout
+    you deleted was still waiting to be removed from Wahoo, we keep your Wahoo user ID and that workout’s ID until it has been
+    removed there or you delete your account. We can only try again if you reconnect the same account. Deleting a workout
     here removes it from Wahoo too; workouts already in your Wahoo account otherwise stay there until you remove them.
    </p>
    </>}

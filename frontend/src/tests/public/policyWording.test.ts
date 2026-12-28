@@ -85,7 +85,8 @@ test('the policies say what outlasts a withdrawal, a disconnect and a coach, and
  assert.match(all, /Garmin receives the workout\u2019s name, any notes on it/);
  assert.match(all, /Wahoo receives the workout\u2019s name, any notes on it.*your FTP if you\u2019ve confirmed it/);
  assert.match(all, /already worked out from those rides stay with your account/);
- assert.match(all, /we keep your Wahoo user ID and that workout\u2019s ID until you reconnect or delete your account/);
+ assert.match(all, /we keep your Garmin user ID and that workout\u2019s ID until it has been\s+removed there or you delete your account\. We can only try again if you reconnect the same account/);
+ assert.match(all, /we keep your Wahoo user ID and that workout\u2019s ID until it has been\s+removed there or you delete your account\. We can only try again if you reconnect the same account/);
  assert.match(text((await full)('/health-data-privacy/')), /Garmin or Wahoo, if you connect it, for each workout you send.*for Wahoo your FTP/);
  assert.doesNotMatch(text((await garminOnly)('/health-data-privacy/')), /for Wahoo your FTP/);
  assert.doesNotMatch(text((await launch)('/health-data-privacy/')), /for each workout you send/);
