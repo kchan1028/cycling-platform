@@ -236,9 +236,10 @@ async function stubDevices(page: Page, connected: boolean, configured = true) {
 test('Garmin and Wahoo are not offered, even when the server has their keys', async ({page}) => {
  await stubApp(page);
  await stubDevices(page, false);
- const asked = page.waitForResponse(/wahoo\/status/);
+ const asked = Promise.all([page.waitForResponse(/garmin\/status/), page.waitForResponse(/wahoo\/status/)]);
  await page.goto(`${baseURL}/today`);
  await asked;
+ await page.waitForLoadState('networkidle');
  await expect(page.getByRole('heading', {name: 'Demo Athlete'}).or(page.getByText('Aerobic Endurance')).first()).toBeVisible();
  await expect(page.getByRole('button', {name: /Connect (Garmin|Wahoo)/})).toHaveCount(0);
 });

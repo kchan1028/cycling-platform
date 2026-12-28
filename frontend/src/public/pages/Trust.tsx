@@ -351,7 +351,11 @@ export function HealthDataPage() {
    </ul>
    <h2>Where it comes from</h2>
    <p>From you (profile, workouts, daily check-ins, and rides you upload as FIT files){STRAVA_ENABLED ? ', from a coach you’ve accepted and, if you connect it, from Strava' : ' and from a coach you’ve accepted'}. From an uploaded ride we keep a summary and the figures worked out from it. We keep the file itself, with its GPS route and second-by-second heart rate and power, only if you choose to keep it. The <Link to="/privacy/">privacy policy</Link> lists what we store.</p>
-   {WAHOO_ENABLED && <p>If you connect Wahoo and import rides, we keep completed cycling summaries, including available power, heart rate and cadence averages.</p>}
+   <p>
+    {WAHOO_ENABLED
+     ? 'If you connect Wahoo and import rides, we keep completed cycling summaries, including available power, heart rate and cadence averages.'
+     : 'Connecting Wahoo is not available yet. If you connected it while that was on offer, we keep the completed cycling summaries you imported, including available power, heart rate and cadence averages, until you disconnect it, withdraw consent or delete your account.'}
+   </p>
    <h2>Why we collect and use it</h2>
    <p>
     Only to provide the training features you use: showing your data back to you, calculating zones, load and readiness, planning sessions and

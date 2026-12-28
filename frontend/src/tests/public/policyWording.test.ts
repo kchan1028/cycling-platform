@@ -60,7 +60,7 @@ test('with only one of them on, the policy covers that one and says the other is
  assert.match(text(wahoo), /Connecting Garmin is not available yet\. Unless you connected an account while that was on offer, we don\u2019t receive data from it/);
  assert.match(text(garmin), /Garmin tokens are encrypted/);
  assert.match(text((await wahooOnly)('/health-data-privacy/')), /If you connect Wahoo and import rides, we keep completed cycling summaries, including available power, heart rate and cadence averages/);
- assert.doesNotMatch(text((await garminOnly)('/health-data-privacy/')), /Wahoo/);
+ for (const off of [await garminOnly, await launch]) assert.match(text(off('/health-data-privacy/')), /Connecting Wahoo is not available yet\. If you connected it while that was on offer, we keep the completed cycling summaries you imported, including available power, heart rate and cadence averages, until you disconnect it/);
  assert.match(text((await wahooOnly)('/about/')), /Importing rides from Garmin is not available yet\. Import rides from Wahoo or a FIT file/);
  assert.match(text((await garminOnly)('/')), /Sending to Wahoo is not available yet/);
  assert.match(text((await wahooOnly)('/')), /Sending to Garmin Connect is not available yet/);
