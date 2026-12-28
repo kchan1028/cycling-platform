@@ -175,9 +175,11 @@ export function PrivacyPage() {
    <h2>{DEVICES_OFF}</h2>
    <p>
     Connecting {DEVICES_OFF.replace(' and ', ' or ')} is not available yet. Unless you connected an account while that was on offer, we don’t receive data from{' '}
-    {DEVICES_OFFERED ? 'it or send your data to it' : 'either company or send your data to them'}. If you did, workouts you’ve already sent may still be updated or
-    removed there until you disconnect the account in the app. Disconnecting also deletes the access tokens we hold for it and any rides
-    imported from it, and the IDs, except those of a workout still waiting to be removed there. We’ll update this policy before connecting becomes available.
+    {DEVICES_OFFERED ? 'it or send your data to it' : 'either company or send your data to them'}. If you did, we still act on workouts you’ve already sent, until
+    you disconnect the account in the app.{!GARMIN_ENABLED && ' When you change or delete a workout you’ve already sent to Garmin, its copy there is updated or removed.'}{!WAHOO_ENABLED && ' When you delete a workout you’ve already sent to Wahoo, its copy there is removed; other changes aren’t sent to Wahoo.'}{' '}
+    Disconnecting deletes the access tokens and IDs we hold for the account, and any rides imported from it. If a workout you deleted was still
+    waiting to be removed there, we keep your user ID for that account and the workout’s ID until it has been removed there or you delete your
+    SurgeIQ Lab account. We’ll update this policy before connecting becomes available.
    </p>
    </>}
 
@@ -254,7 +256,8 @@ export function PrivacyPage() {
     {STRAVA_ENABLED && <li><strong>Strava</strong>, only if you connect it.</li>}
     {GARMIN_ENABLED && <li><strong>Garmin</strong>, only if you connect it, and only for workouts you send.</li>}
     {WAHOO_ENABLED && <li><strong>Wahoo</strong>, only if you connect it, for workouts you send and rides you import.</li>}
-    {DEVICES_OFF && <li><strong>{DEVICES_OFF}</strong>, only if you connected an account while that was on offer, for updates to and removals of workouts you’ve already sent, until you disconnect it.</li>}
+    {!GARMIN_ENABLED && <li><strong>Garmin</strong>, only if you connected an account while that was on offer, for updates to and removals of workouts you’ve already sent, until you disconnect it.</li>}
+    {!WAHOO_ENABLED && <li><strong>Wahoo</strong>, only if you connected an account while that was on offer, for removals of workouts you’ve already sent, until you disconnect it.</li>}
     {GA_ENABLED && <li><strong>Google Analytics</strong> measures visits to the public pages.</li>}
     {ADS_ENABLED && <li><strong>Google AdSense</strong> serves ads on public pages (see “Advertising”).</li>}
    </ul>
@@ -373,7 +376,8 @@ export function HealthDataPage() {
     <li>Coaches you have accepted. They see your check-in answers but not the note you write with them.</li>
     <li>Anyone you give a link to a shared ride or monthly recap.</li>
     {DEVICES_OFFERED && <li>{DEVICES_OFFERED}, if you connect it, for each workout you send: its power and heart-rate targets and any notes on it{WAHOO_ENABLED && ', and for Wahoo your FTP if you’ve confirmed it'}.</li>}
-    {DEVICES_OFF && <li>{DEVICES_OFF}, only if you connected an account while that was on offer: updates to workouts you’ve already sent, with their targets and notes, until you disconnect it.</li>}
+    {!GARMIN_ENABLED && <li>Garmin, only if you connected an account while that was on offer: updates to workouts you’ve already sent, with their targets and notes, until you disconnect it.</li>}
+    {!WAHOO_ENABLED && <li>Wahoo, only if you connected an account while that was on offer: requests to remove workouts you’ve already sent, without their targets or notes, until you disconnect it.</li>}
     <li>Our service providers, which process it on our instructions: Supabase (database hosting), our application hosting provider and our email provider, when an email to you or your coach includes training details. If you turn on browser alerts, your browser’s push service delivers them encrypted.</li>
    </ul>
    <h2>Consent</h2>

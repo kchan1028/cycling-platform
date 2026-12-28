@@ -93,9 +93,20 @@ test('the policies say what outlasts a withdrawal, a disconnect and a coach, and
 });
 
 test('a service that is off is still named as a recipient for riders who connected it earlier', async () => {
- for (const [render, off] of [[await launch, 'Garmin and Wahoo'], [await garminOnly, 'Wahoo'], [await wahooOnly, 'Garmin']] as const) {
-  assert.match(text(render('/privacy/')), new RegExp(`${off} , only if you connected an account while that was on offer, for updates to and removals of workouts you\u2019ve already sent, until you disconnect it`));
-  assert.match(text(render('/health-data-privacy/')), new RegExp(`${off}, only if you connected an account while that was on offer: updates to workouts you\u2019ve already sent, with their targets and notes, until you disconnect it`));
+ // Garmin copies follow edits; Wahoo copies change only when the rider sends again, so an off Wahoo gets removals alone.
+ const FACTS = {
+  Garmin: {'/privacy/': [/Garmin , only if you connected an account while that was on offer, for updates to and removals of workouts you\u2019ve already sent, until you disconnect it/,
+    /When you change or delete a workout you\u2019ve already sent to Garmin, its copy there is updated or removed\./],
+   '/health-data-privacy/': [/Garmin, only if you connected an account while that was on offer: updates to workouts you\u2019ve already sent, with their targets and notes, until you disconnect it/]},
+  Wahoo: {'/privacy/': [/Wahoo , only if you connected an account while that was on offer, for removals of workouts you\u2019ve already sent, until you disconnect it/,
+    /When you delete a workout you\u2019ve already sent to Wahoo, its copy there is removed; other changes aren\u2019t sent to Wahoo\./],
+   '/health-data-privacy/': [/Wahoo, only if you connected an account while that was on offer: requests to remove workouts you\u2019ve already sent, without their targets or notes, until you disconnect it/]},
+ };
+ for (const [render, off] of [[await launch, ['Garmin', 'Wahoo']], [await garminOnly, ['Wahoo']], [await wahooOnly, ['Garmin']]] as const) {
+  for (const [name, pages] of Object.entries(FACTS)) for (const [path, facts] of Object.entries(pages)) for (const fact of facts) {
+   if ((off as readonly string[]).includes(name)) assert.match(text(render(path)), fact); else assert.doesNotMatch(text(render(path)), fact);
+  }
+  assert.match(text(render('/privacy/')), /we keep your user ID for that account and the workout\u2019s ID until it has been removed there or you delete your SurgeIQ Lab account/);
  }
  for (const path of ['/privacy/', '/health-data-privacy/']) assert.doesNotMatch(text((await full)(path)), /only if you connected an account while/);
 });
