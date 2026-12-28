@@ -47,8 +47,7 @@ class AthleteSerializer(serializers.ModelSerializer):
                 if new_zones:
                     if value is not None and not instance.has_health_consent:
                         raise serializers.ValidationError({'threshold_hr': NO_HEART_RATE_CONSENT})
-                    if value is not None:
-                        check_consent(instance, self.initial_data)
+                    check_consent(instance, self.initial_data)   # removing one too: it may be newer than the page
                     validated_data['training_zones'] = with_threshold(instance.training_zones, value)
             before = profile_ftp(instance)     # the profile FTP planning may use (confirmed), else None
             for field, value in validated_data.items():

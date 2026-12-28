@@ -284,6 +284,9 @@ class HealthWithdrawalTests(TestCase):
         put_back = self.client.patch(f'/api/workouts/{pacing.pk}/', {
             'notes': self.PACING + '\nEat early', 'content_version': content_version(pacing)}, content_type='application/json')
         self.assertFalse(put_back.json()['figures_removed'])
+        # That doesn't let a form from before the withdrawal back in.
+        late = self.client.patch(f'/api/workouts/{pacing.pk}/', {'notes': 'Hold 266 watts'}, content_type='application/json')
+        self.assertEqual(late.status_code, 409)
         self.withdraw()
         pacing.refresh_from_db()
         self.assertEqual(pacing.notes, 'Eat early')
@@ -383,9 +386,9 @@ class HealthWithdrawalTests(TestCase):
                                          'duration': {'type': 'time', 'seconds': 1200}, 'target': {'type': 'hr_bpm', 'low': 147, 'high': 163}}]}
         half = self.post('/api/workouts/', {**typed, 'notes': '', 'structure': aims}).json()
         path = f"/api/workouts/{half['id']}/"
-        second = self.client.patch(path, {'notes': typed['notes']}, content_type='application/json')
+        second = self.client.patch(path, {'notes': typed['notes'], 'content_version': half['content_version']}, content_type='application/json')
         self.assertEqual((second.status_code, self.client.get(path).json()['notes']), (400, ''))
-        self.assertEqual(self.client.patch(path, {'notes': 'Meet at 9'}, content_type='application/json').status_code, 200)
+        self.assertEqual(self.client.patch(path, {'notes': 'Meet at 9', 'content_version': half['content_version']}, content_type='application/json').status_code, 200)
         self.assertEqual(self.post('/api/workouts/', {**typed, 'structure': aims}).status_code, 400)
         own = self.post('/api/workouts/', {**day, 'name': 'Mine', 'workout_type': 'Tempo', 'notes': 'Hold 270 W, 150 bpm'}).json()
         self.assertEqual(own['notes'], 'Hold 270 W, 150 bpm')   # what a rider types stays
@@ -535,5 +538,12 @@ class HealthWithdrawalTests(TestCase):
         self.assertEqual(self.client.get(f'/api/training-week/?start={start}').json()['consent_stamp'], now)
         self.assertEqual(self.post('/api/training-week/ftp/', {**week_ftp, 'consent_stamp': now}).status_code, 200)
         self.assertEqual(patch_profile({**entered, 'consent_stamp': now}).status_code, 200)
+        # Nor can that page clear what was entered since.
+        self.post('/api/training-week/ftp/', {**week_ftp, 'consent_stamp': now})
+        for sent in ({}, {'consent_stamp': before}):
+            self.assertEqual(patch_profile({'threshold_hr': None, **sent}).status_code, 409)
+            self.assertEqual(self.post('/api/training-week/generate/', {'start': start, 'ftp': None, **sent}).status_code, 409)
+        self.athlete.refresh_from_db()
+        self.assertEqual((self.athlete.plan_ftp, self.athlete.training_zones['threshold_hr']), (293, 165))
         self.athlete.refresh_from_db()
         self.assertEqual(self.athlete.setting_on('ftp', timezone.now() - timedelta(days=400)), (280, None))

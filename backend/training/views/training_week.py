@@ -358,8 +358,8 @@ def generate_training_week(request):
         athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
         if asked_ftp and ftp and not athlete.has_health_consent:
             return Response({'detail': CONSENT_NEEDED}, status=403)
-        if asked_ftp and ftp and ftp != athlete.plan_ftp:
-            check_consent(athlete, request.data)
+        if asked_ftp and ftp != athlete.plan_ftp:
+            check_consent(athlete, request.data)   # clearing it too: it may be newer than the page
         # With no cycling in the last 8 weeks, the week is built from the rider's
         # starting point (sent now, or saved on the profile), so one is needed.
         starting = prefs['starting_point'] if prefs and 'starting_point' in prefs else athlete.plan_preferences.get('starting_point')

@@ -247,15 +247,15 @@ class StaleEdit(APIException):
 
 
 def on_edit(athlete, workout, data, request_data):
-    """As on_create, for an edit of `workout`. New notes or steps for one a withdrawal cleaned must name the version
-    they were written from (content_version), also once consent is given again: a form opened before the withdrawal
-    can't, and is refused rather than guessed at from its text. Any other workout needs no version, but one that is
+    """As on_create, for an edit of `workout`. Once a rider has withdrawn, new notes or steps must name the version
+    they were written from (content_version), for good and for any workout: a form opened before the withdrawal can't,
+    and is refused rather than guessed at from its text. A rider who never withdrew needs no version, but one that is
     sent has to match."""
     version = request_data.get('content_version')
     # Together, since each may be sent on its own.
     notes, structure = data.get('notes', workout.notes) or '', data.get('structure', workout.structure)
     changed = any(field in data and data[field] != getattr(workout, field) for field in ('notes', 'structure'))
-    if changed and (version is not None or workout.figures_removed) and version != content_version(workout):
+    if changed and (version is not None or athlete.figures_removed) and version != content_version(workout):
         raise StaleEdit
     written = changed and (_holds_figures(notes, structure) or bool(written_by_plan(workout) and SUMMARY_FIGURE.search(notes)))
     # It would put deleted figures back.
