@@ -4,6 +4,7 @@ import {FtpIntervalHolds, SuggestionEfforts} from './week/FtpSuggestion';
 import {ChevronLeft, ChevronRight} from 'lucide-react';
 import {decideFtpProposal, getCoachRoster, type RosterAthlete} from '../api/coach';
 import {formatMinutes, shiftWeek, shortDate, weekRange} from './week/weekFormat';
+import {STRAVA_ENABLED} from '../features';
 
 const STATUS: Record<string, {label: string; color: string}> = {
  completed: {label: 'Done', color: '#9cff78'},
@@ -122,7 +123,7 @@ function FtpProposal({athleteId, proposal, onDone}: {
    <p style={{margin:'0 0 6px'}}>{proposal.source === 'test' && proposal.date
      ? <>FTP test on {shortDate(proposal.date)} ({proposal.ride}): best 20 minutes {proposal.twenty_minute} W, so FTP about </>
      : proposal.source === 'suggestion' ? <>The athlete's critical power from their last 90 days of best efforts puts FTP at about </>
-     : proposal.watts === null ? <>The athlete asks to go back to their Strava or profile FTP</> : <>The athlete entered a new FTP of </>}
+     : proposal.watts === null ? <>The athlete asks to go back to their {STRAVA_ENABLED && 'Strava or '}profile FTP</> : <>The athlete entered a new FTP of </>}
     {proposal.watts !== null && <strong>{proposal.watts} W</strong>}{proposal.current_ftp ? ` (now ${proposal.current_ftp} W)` : ''}.</p>
    {proposal.source === 'suggestion' && proposal.efforts?.length
     ? <SuggestionEfforts efforts={proposal.efforts} rideLink={rideId => `/coaching/${athleteId}/rides/${rideId}`}/> : null}

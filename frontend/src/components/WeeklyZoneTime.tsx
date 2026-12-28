@@ -4,6 +4,7 @@ import {getWeeklyZoneTime, type WeeklyZoneTime as ZoneData, type ZoneMetric, typ
 import {TexturePatterns, textureFill, textureSwatch, type Texture, type Textured} from './chartTextures';
 import RuleNote from './RuleNote';
 import './weeklyIntensity.css';
+import {STRAVA_ENABLED} from '../features';
 
 // The ride page's power zone colours, Z1 to Z6, with a texture each so zones never differ by colour alone.
 // Zone 3 (tempo) has flat stripes of its own. Heart-rate zones use the same pairs by zone number.
@@ -54,7 +55,7 @@ const periodOf = (data: ZoneSeries, weeks: number) => data.periods.find(period =
 export function zoneFinding(data: ZoneData, weeks: number): {title: string; detail: string} {
  const span = `the last ${weeks} weeks`;
  if (!data.rides) return {title: `No rides in the last ${data.weeks.length} weeks`,
-  detail: 'Import rides from Strava or upload FIT files on Activities to see your time in each zone.'};
+  detail: `${STRAVA_ENABLED ? 'Import rides from Strava or upload' : 'Upload'} FIT files on Activities to see your time in each zone.`};
  const metric: ZoneMetric | null = sum(periodOf(data.power, weeks)?.seconds ?? []) ? 'power'
   : sum(periodOf(data.heart_rate, weeks)?.seconds ?? []) ? 'heart_rate' : null;
  if (!metric) return {title: `No zone time in ${span}`,

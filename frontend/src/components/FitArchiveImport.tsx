@@ -3,6 +3,7 @@ import {Link} from 'react-router-dom';
 import type {FitArchiveFile} from '../api/fitArchive';
 import BusyButton from './BusyButton';
 import type {FitArchiveControls} from '../hooks/useFitArchiveImport';
+import {STRAVA_ENABLED} from '../features';
 
 const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
@@ -41,8 +42,7 @@ export default function FitArchiveImport({controls}: {controls: FitArchiveContro
    <h2 id="fit-archive-heading">Import ride history from FIT files</h2>
    {!active && (
     <>
-     <p className="fit-archive-hint">Upload a zip of .FIT files, such as a Garmin Connect or Wahoo account export, to add rides that
-      aren’t on Strava. Up to 1,000 files and 200 MB per zip. Rides that overlap one you already have go to the duplicate
+     <p className="fit-archive-hint">Upload a zip of .FIT files, such as a Garmin Connect or Wahoo account export, to add {STRAVA_ENABLED ? 'rides that aren’t on Strava' : 'your past rides'}. Up to 1,000 files and 200 MB per zip. Rides that overlap one you already have go to the duplicate
       review so you can choose which to keep.</p>
      <div className="fit-archive-actions">
       <input ref={input} type="file" accept=".zip,application/zip" hidden onChange={choose} aria-label="Ride history zip file"/>

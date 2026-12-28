@@ -48,8 +48,15 @@ only some of the questions, Strava comes back with just those parts.
 
 ### What riders lose without Strava
 
-They upload each ride's FIT file by hand. Planning, the calendar, workout downloads for bike computers, coaching and
-ride analysis all work from FIT files. Gear from Strava and automatic import don't. That is a real chore, and some
+They upload each ride's FIT file by hand. Planning, the calendar, workout downloads for bike computers and the rider's
+own ride analysis all work from FIT files. Heart-rate zones do too, once the rider enters a threshold heart rate in
+Profile. These don't, because their data comes only from Strava today:
+
+- marking a ride as a race, which race comparisons need,
+- the ride timeline a coach opens (coaches still see the ride's summary, highlights and feedback),
+- automatic import and gear.
+
+Decide before inviting anyone whether to build the first two for FIT rides. Uploading by hand is a real chore, and some
 invited riders will give up on it. It is acceptable for a first group you know personally, and too much to ask of the
 public.
 
@@ -95,11 +102,11 @@ yours.
 
 Each is a small pull request:
 
-- A setting that turns Strava off. Without credentials the backend already refuses to connect, but the app still shows
-  its Connect buttons, and the public pages still describe Strava import.
+- A setting that turns Strava off: `VITE_STRAVA_ENABLED`, off in deployed builds unless set to `true`. The signed-in app
+  follows it. The public pages and privacy policy, which still describe Strava import, come next.
 - The Strava webhook ignores every event while `STRAVA_WEBHOOK_SUBSCRIPTION_ID` is empty, except on a local machine.
-  Today it accepts them, so anyone could send a fake one. Strava's address check still has to work, because it comes
-  before the number exists.
+  Today it reads them and checks with Strava before deleting anything, so a fake one can't remove a ride, but it can use up
+  the app's Strava requests. Strava's address check still has to work, because it comes before the number exists.
 - A command that creates the first admin. Sign-up needs an invite, invites need an admin, and the only existing command
   (`seed_demo_admin`) uses a public password.
 - A test for each scheduled job that kills it partway and runs it again, checking that nothing is lost or emailed twice.

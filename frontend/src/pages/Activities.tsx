@@ -18,6 +18,7 @@ import {getRideDataStatus} from '../api/rideAnalysis';
 import {analyzeStravaEfforts} from '../api/trends';
 import {DATA_STATUS_FILTERS, dataStatusText, matchesDataStatus, type DataStatusFilter, type RideDataStatus} from '../utils/rideDataStatus';
 import './activities.css';
+import {STRAVA_ENABLED} from '../features';
 
 const ACTIVITIES_PER_PAGE = 20;
 
@@ -142,7 +143,8 @@ export default function Activities({activities, activitiesStatus, loaded, workou
  const page = Math.min(requestedPage, pageCount);
  const offset = (page - 1) * ACTIVITIES_PER_PAGE;
  const visibleActivities = filteredActivities.slice(offset, offset + ACTIVITIES_PER_PAGE);
- const sourceOptions = [{value: 'all', label: 'All'}, {value: 'strava', label: 'Strava'}];
+ const sourceOptions = [{value: 'all', label: 'All'}];
+ if (STRAVA_ENABLED || activities.some(activity => activity.source === 'strava')) sourceOptions.push({value: 'strava', label: 'Strava'});
  if (hasWahooRides) sourceOptions.push({value: 'wahoo', label: 'Wahoo'});
  sourceOptions.push({value: 'fit', label: 'FIT File'});
 
@@ -178,10 +180,10 @@ export default function Activities({activities, activitiesStatus, loaded, workou
     <Card label="Total Load" value={`${Math.round(totalTSS)} TSS`} sub="Cumulative load"/>
     <Card label="Sources" value={sources !== 'FIT' ? sources : activities.length ? 'FIT only' : 'None yet'} sub="Connected integrations"/>
    </section>}
-   <div className="activities-sync" role="group" aria-label="Strava connection">
+   {(STRAVA_ENABLED || strava.connected) && <div className="activities-sync" role="group" aria-label="Strava connection">
      {strava.connected ? (
       <>
-       <button className="outline" onClick={onSyncStrava} disabled={strava.syncing} style={{cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
+       {STRAVA_ENABLED && <><button className="outline" onClick={onSyncStrava} disabled={strava.syncing} style={{cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
         <RefreshCw size={17} className={strava.syncing ? 'spin' : ''}/> Sync Strava
        </button>
        {stravaHistory.running ? (
@@ -193,7 +195,7 @@ export default function Activities({activities, activitiesStatus, loaded, workou
        )}
        {stravaHistory.needsConnection && (
         <AsyncButton className="outline" onClick={onConnectStrava}>Reconnect Strava</AsyncButton>
-       )}
+       )}</>}
        <button onClick={onDisconnectStrava} disabled={strava.syncing} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>Disconnect</button>
       </>
      ) : (
@@ -201,7 +203,7 @@ export default function Activities({activities, activitiesStatus, loaded, workou
        <Zap size={17}/> Connect Strava
       </AsyncButton>
      )}
-   </div>
+   </div>}
 
    {strava.msg && <p role="status" style={{color:'#9cff78', fontSize:'14px', margin:'16px 0 0'}}>{strava.msg}</p>}
 

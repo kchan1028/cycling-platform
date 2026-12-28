@@ -1,7 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
 import {apiFetch, API_BASE, ApiRequestError, setCsrfToken} from '../api';
-import {CHALLENGES_ENABLED} from '../features';
+import {CHALLENGES_ENABLED, STRAVA_ENABLED} from '../features';
 import RequestInvite from '../public/RequestInvite';
 import {applyAppHead} from '../public/seo';
 import AccountLinks, {isAccountLinkPath} from './AccountLinks';
@@ -153,7 +153,7 @@ export function AuthGate({children}: {children: React.ReactNode}) {
    {!register && <button className="auth-switch" onClick={() => {setForgot(!forgot); setError(''); setNotice('');}}>{forgot ? 'Back to log in' : 'Forgot your password?'}</button>}
    {!hasCsrfToken && <button onClick={refresh}>Retry connection</button>}
    <button className="auth-switch" onClick={() => switchForm(!register)}>{register ? 'Already have an account? Log in' : 'New here? Create an account'}</button>
-   <div className="auth-strava"><strong>Connect your Strava account</strong><p>After signing in, connect Strava from Activities to import rides into your personal training profile.</p></div>
+   {STRAVA_ENABLED && <div className="auth-strava"><strong>Connect your Strava account</strong><p>After signing in, connect Strava from Activities to import rides into your personal training profile.</p></div>}
   </section>
  </main>;
 }

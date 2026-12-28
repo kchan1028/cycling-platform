@@ -2,6 +2,7 @@
 // itself and tick off from real account state; the library links to the
 // public training guides, grouped into reading tracks.
 import type {SetupStepKey} from '../../types/types';
+import {STRAVA_ENABLED} from '../../features';
 
 export type SetupSlug = 'bring-in-rides' | 'set-ftp' | 'read-today' | 'plan-week' | 'send-to-device' | 'read-a-ride'
  | 'see-power-profile' | 'set-goal' | 'choose-notifications';
@@ -31,12 +32,16 @@ export const SETUP_GUIDES: SetupGuide[] = [
   doneLabel: 'Rides are coming in',
   doneWhen: 'rides',
   why: 'Fitness, form, your bests and the weekly plan are all worked out from the rides you import. With no rides, the app has nothing to measure.',
-  steps: [
+  steps: STRAVA_ENABLED ? [
    'Open Activities and choose Connect Strava.',
    'Approve access on Strava. You come straight back to the app.',
    'Choose Sync Strava to pull in your recent rides. Older history can be imported from the same page.',
+  ] : [
+   'Copy the ride’s FIT file from your bike computer, or download it from the app your computer syncs to.',
+   'On Today, choose Upload FIT file and pick that file.',
+   'For older rides, open Activities and import a zip of FIT files in one go.',
   ],
-  tip: 'Not on Strava? On Activities, upload the FIT file your bike computer saved for a ride.',
+  tip: !STRAVA_ENABLED ? undefined : 'Not on Strava? On Activities, upload the FIT file your bike computer saved for a ride.',
   cta: {label: 'Go to Activities', to: '/activities'},
   next: {path: '/guides/training-load-fitness-fatigue/', label: 'How rides turn into fitness, fatigue and form'},
  },

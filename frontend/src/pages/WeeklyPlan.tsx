@@ -18,6 +18,7 @@ import SessionCard from '../components/week/SessionCard';
 import WeeklyIntensity from '../components/WeeklyIntensity';
 import PlanPreviewDialog from '../components/PlanPreviewDialog';
 import {addDays, formatMinutes, PROVENANCE, shiftWeek, shortDate, weekRange} from '../components/week/weekFormat';
+import {STRAVA_ENABLED} from '../features';
 
 function Source({source}: {source: SourcedValue['source']}) {
  return <span className={`wk-src ${source}`}>{PROVENANCE[source].label}</span>;
@@ -250,7 +251,7 @@ export default function WeeklyPlan() {
     <div>
      <span className="kicker">This week</span>
      <h1>{weekRange(data.week_start, addDays(data.week_start, 6))}</h1>
-     <p>{week ? `Planned from your Strava data · generated ${formatDay(week.generated_at)}${week.reviewed ? ' · coach-reviewed' : ''}` : 'No plan for this week yet.'}</p>
+     <p>{week ? `Planned from your ${STRAVA_ENABLED ? 'Strava data' : 'rides'} · generated ${formatDay(week.generated_at)}${week.reviewed ? ' · coach-reviewed' : ''}` : 'No plan for this week yet.'}</p>
     </div>
     <div className="wk-toolbar">
      <button type="button" className="outline" aria-label="Previous week" disabled={busy} onClick={() => go(-1)}><ChevronLeft size={16}/></button>
@@ -296,7 +297,7 @@ export default function WeeklyPlan() {
    {!week && !data.has_activities && (
     <section className="wk-box" style={{marginTop:'24px'}}>
      <h2>No training data yet</h2>
-     <p>The plan is built from your recent rides. Connect Strava from Activities, or choose Generate this week and tell us how you ride now.</p>
+     <p>The plan is built from your recent rides. {STRAVA_ENABLED ? 'Connect Strava from' : 'Upload FIT files in'} Activities, or choose Generate this week and tell us how you ride now.</p>
     </section>
    )}
    {/* Keyed by the week too, so "Keep my FTP" and a save message don't carry over to another week. */}

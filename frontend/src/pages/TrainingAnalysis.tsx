@@ -22,6 +22,7 @@ import ChartHeading from '../components/ChartHeading';
 import {loadFinding} from '../utils/chartFindings';
 import {parseDateKey} from '../utils/calendarDates';
 import './trainingAnalysis.css';
+import {STRAVA_ENABLED} from '../features';
 
 interface Model {
  date: string;
@@ -100,7 +101,7 @@ function LoadChart({load, today}: {load: SeasonLoad; today: string}) {
 
  return <section className="training-analysis-panel" aria-label="Fitness, fatigue and form">
   <ChartHeading kind="Fitness, fatigue and form" finding={loadFinding(days, todayIndex, load.projected_form)}/>
-  {!day ? <p>Import rides with training load to see your season here: connect Strava or upload FIT files from rides with a power meter or heart-rate strap.</p> : <>
+  {!day ? <p>Import rides with training load to see your season here: {STRAVA_ENABLED && 'connect Strava or '}upload FIT files from rides with a power meter or heart-rate strap.</p> : <>
    <div className="training-analysis-heading">
     <strong>{dateFull(day.date)}{day.projected ? ' (projected)' : ''}</strong>
     {load.race_date && <span>Goal race {dateLabel(load.race_date)}
@@ -143,7 +144,7 @@ function PowerModel({model, isCoach}: {model: Model; isCoach: boolean}) {
    <div><dt>Work above critical power</dt><dd>{kilojoules(model.w_prime_joules)}</dd></div>
   </dl> : <p>{model.status === 'poor_fit'
    ? 'Recent efforts do not form a reliable power curve. Analyzed rides with hard efforts of different lengths can improve the fit.'
-   : 'Analyze rides with power from the last 90 days (a power meter or smart trainer, imported from Strava or FIT files). The fit needs at least three effort lengths between 3 and 20 minutes.'}</p>}
+   : `Analyze rides with power from the last 90 days (a power meter or smart trainer, imported from ${STRAVA_ENABLED ? 'Strava or ' : ''}FIT files). The fit needs at least three effort lengths between 3 and 20 minutes.`}</p>}
   <p>Estimates use the best recorded averages from the last 90 days. Easy rides alone can underestimate your capacity.</p>
   {!!model.efforts.length && <dl className="training-analysis-efforts">
    {model.efforts.map(effort => <div key={effort.seconds}>

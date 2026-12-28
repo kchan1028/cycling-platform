@@ -12,6 +12,7 @@ import BikesPanel from '../components/BikesPanel';
 import PrivacyPanel from '../components/PrivacyPanel';
 import {displayWeight, MAX_WEIGHT_KG, MIN_WEIGHT_KG, weightInKilograms} from '../utils/weight';
 import HeartRateZoneField from '../components/HeartRateZoneField';
+import {STRAVA_ENABLED} from '../features';
 
 // What the picker starts on: the saved zone, else the browser's, else UTC, but only zones the server accepts.
 const initialZone = (saved: string | undefined, zones: string[]) =>
@@ -221,11 +222,11 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
        {accountError && <p className="profile-error" role="alert">{accountError}</p>}
       </form>
      </section>
-     <section className="profile-panel"><h2>Strava connection</h2><strong className={connection?.connected ? 'profile-connected' : ''}>{connection?.connected ? 'Connected' : 'Not connected'}</strong>
+     {(STRAVA_ENABLED || connection?.connected) && <section className="profile-panel"><h2>Strava connection</h2><strong className={connection?.connected ? 'profile-connected' : ''}>{connection?.connected ? 'Connected' : 'Not connected'}</strong>
       <p>{connection?.connected ? 'Your Strava rides are linked to this account.' : 'Connect Strava to import rides into your training profile.'}</p>
       {connection?.connected && <p>Strava athlete ID: {connection.strava_athlete_id}</p>}
       <button type="button" className="outline" onClick={onActivities}>{connection?.connected ? 'Manage connection' : 'Connect Strava'}</button>
-     </section>
+     </section>}
      <PrivacyPanel account={account} onChanged={refreshAccount} />
     </div>
    </div>}

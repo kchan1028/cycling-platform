@@ -5,7 +5,7 @@ Names only; values live in `.env` (git-ignored) or the host's secrets.
 | Service | Used for | Code | Config |
 |---|---|---|---|
 | Postgres / Supabase | Database (Django ORM only, no Supabase SDK) | `backend/core/settings.py` | `DATABASE_URL`, `DATABASE_SSL_REQUIRE` |
-| Strava | OAuth, ride import, history, webhook, streams for analysis | `backend/training/services/strava.py`, `views/__init__.py:strava_*` | `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `STRAVA_REDIRECT_URI`, `STRAVA_WEBHOOK_VERIFY_TOKEN`, `STRAVA_WEBHOOK_SUBSCRIPTION_ID` |
+| Strava | OAuth, ride import, history, webhook, streams for analysis | `backend/training/services/strava.py`, `views/__init__.py:strava_*` | `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET`, `STRAVA_REDIRECT_URI`, `STRAVA_WEBHOOK_VERIFY_TOKEN`, `STRAVA_WEBHOOK_SUBSCRIPTION_ID`; frontend build flag `VITE_STRAVA_ENABLED` (`frontend/src/features.ts:STRAVA_ENABLED`, off in deployed builds by default; `tests/strava-off.spec.ts`) |
 | Garmin Connect (Training API) | Send workouts, follow moves/edits/deletes | `backend/training/services/garmin.py`, `views/garmin.py` | `GARMIN_CLIENT_ID`, `GARMIN_CLIENT_SECRET`, `GARMIN_REDIRECT_URI` |
 | Wahoo Cloud API | Send workouts (plan.json), recent ride summaries | `backend/training/services/wahoo.py`, `wahoo_import.py`, `views/wahoo.py` | `WAHOO_CLIENT_ID`, `WAHOO_CLIENT_SECRET`, `WAHOO_REDIRECT_URI` |
 | Email (SMTP) | Verification, password reset, coach digest, message reminders | `services/account.py`, `coach_email.py`, `message_email.py` | `EMAIL_BACKEND`, `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL` |

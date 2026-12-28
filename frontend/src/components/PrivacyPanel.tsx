@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {apiFetch, API_BASE} from '../api';
 import PersonalAccessPanel from './PersonalAccessPanel';
+import {STRAVA_ENABLED} from '../features';
 
 type Account = {email: string; email_verified?: boolean; health_consent?: boolean; coach_route_sharing?: boolean} | null;
 
@@ -37,7 +38,7 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
  const resend = () => run(async () => (await post('/auth/verify-email/resend/')).detail);
 
  const setConsent = (consent: boolean) => run(async () => {
-  if (!consent && !window.confirm('Withdrawing consent disconnects Strava and permanently deletes your imported activities and readiness history. Continue?')) return;
+  if (!consent && !window.confirm(`Withdrawing consent ${STRAVA_ENABLED ? 'disconnects Strava and ' : ''}permanently deletes your imported activities and readiness history. Continue?`)) return;
   await post('/account/health-consent/', {consent});
   if (!consent) setSavedSharing(false);   // withdrawing consent also stops route sharing
   onChanged();
@@ -79,7 +80,7 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
    <p>Email address: <strong>{account.email_verified ? 'confirmed' : 'not confirmed yet'}</strong></p>
    {!account.email_verified && <button type="button" className="outline" disabled={busy} onClick={resend}>Resend confirmation email</button>}
   </>}
-  <p>Training and heart-rate data: <strong>{account?.health_consent ? 'consent given' : 'no consent'}</strong>. It lets us import Strava activities and calculate load and readiness. See the <a href="/privacy/">privacy policy</a> and <a href="/health-data-privacy/">consumer health data policy</a>.</p>
+  <p>Training and heart-rate data: <strong>{account?.health_consent ? 'consent given' : 'no consent'}</strong>. It lets us import {STRAVA_ENABLED ? 'Strava activities' : 'your rides'} and calculate load and readiness. See the <a href="/privacy/">privacy policy</a> and <a href="/health-data-privacy/">consumer health data policy</a>.</p>
   <button type="button" className="outline" disabled={busy} onClick={() => setConsent(!account?.health_consent)}>{account?.health_consent ? 'Withdraw consent' : 'Give consent'}</button>
   {account?.health_consent && <>
    <p>Route maps: <strong>{sharing ? 'shared with your coaches' : 'only you see them'}</strong>. A route shows where you start and finish, which is often home. Coaches always see power, heart rate and intervals.</p>
@@ -89,7 +90,7 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
   <button type="button" className="outline" disabled={busy} onClick={download}>Download my data</button>
   {account && <PersonalAccessPanel key={account.email}/>}
   <form onSubmit={remove}>
-   <p>Delete your account, activities, plans and coach links permanently. Strava access is revoked too.</p>
+   <p>Delete your account, activities, plans and coach links permanently.{STRAVA_ENABLED && ' Strava access is revoked too.'}</p>
    <fieldset disabled={busy} className="profile-fields">
     <label>Current password<input name="password" type="password" required autoComplete="current-password" /></label>
    </fieldset>

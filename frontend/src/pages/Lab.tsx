@@ -14,6 +14,7 @@ import RiderProfileComparison from '../components/RiderProfileComparison';
 import {riderProfileFinding} from '../utils/riderProfile';
 import {performanceFindings} from '../utils/performanceFindings';
 import {Link} from 'react-router-dom';
+import {STRAVA_ENABLED} from '../features';
 
 export default function Lab({perfData}: {perfData: Performance | null}) {
  const [labCategoryFilter, setLabCategoryFilter] = useState('all');
@@ -206,7 +207,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       tagBg: 'rgba(156,255,120,0.15)',
       tagColor: '#9cff78',
       content: !perfData ? noData : perfData.power_curve.length === 0
-       ? <MissingData>No power best efforts saved in the last {perfData.power_curve_window_days} days. Upload a FIT file or analyze Strava rides in Performance Trends.</MissingData>
+       ? <MissingData>No power best efforts saved in the last {perfData.power_curve_window_days} days. Upload a FIT file{STRAVA_ENABLED && ' or analyze Strava rides in Performance Trends'}.</MissingData>
        : (
        <div style={{display:'flex', flexDirection:'column', gap:'8px'}}>
         <div style={{display:'grid', gridTemplateColumns:'repeat(auto-fit, minmax(64px, 1fr))', gap:'6px', textAlign:'center'}}>

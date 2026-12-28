@@ -3,6 +3,7 @@ import {getPastRides, getRideTimeline, type PastRide, type RideTimelineData} fro
 import {elapsedTime} from '../utils/rideFormat';
 import RideTimeline, {type TimelineComparison, type TimelineRange} from './RideTimeline';
 import RouteCoverage from './RouteCoverage';
+import {STRAVA_ENABLED} from '../features';
 
 const dateFormat = new Intl.DateTimeFormat(undefined, {month: 'short', day: 'numeric'});
 const CACHED_TIMELINES = 5;
@@ -127,7 +128,7 @@ export default function RideTimelineCompare({rideId, data, range, setRange, coac
      setRides(undefined);
      setSameRoute(event.target.value === 'route');
     }}>
-     <option value="recent">Recent Strava rides</option>
+     <option value="recent">{STRAVA_ENABLED ? 'Recent Strava rides' : 'Recent rides'}</option>
      <option value="route">Same route · {routeName}</option>
     </select>
    </label>}
