@@ -28,7 +28,9 @@ def mark_existing_copies(apps, schema_editor):
             if plan.get('session_type') or plan.get('race_pacing_event'):
                 continue   # known by its plan
             versions = [{'notes': row.notes, 'structure': row.structure}, *(getattr(row, field) or {} for field in kept)]
-            if row.name.startswith('Race pacing: ') or any(_written_by_app(version) for version in versions):
+            # Copying a pacing plan to another day left an empty plan; a workout someone built has none at all.
+            pacing_copy = getattr(row, 'plan', None) == {} and row.name.startswith('Race pacing: ')
+            if pacing_copy or any(_written_by_app(version) for version in versions):
                 found.append(row.pk)
         for start in range(0, len(found), 500):
             rows.filter(pk__in=found[start:start + 500]).update(from_plan=True)

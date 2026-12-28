@@ -157,7 +157,7 @@ class HealthWithdrawalTests(TestCase):
                 ('Tempo', 'Power: 76–85% FTP (223–249 W) from your Profile FTP of 293 W', None, True),
                 ('Endurance ride', '', step('Steady; flat or rolling terrain. RPE 3–4/10. HR 121–135 bpm.'), True),
                 ('Climb', '', step('275 W on +4.0% for 0.9 km, about 3 min'), True),
-                ('Race pacing: Hill', 'Start easy', None, True),
+                ('Race pacing: Hill', 'Hold 270 W', None, False),   # named by the rider: no plan on it
                 ('By heart rate', '', step('Build gradually. RPE 2–3/10.'), True),
                 ('Rated', 'RPE 5–6/10, HR 140–150 bpm. Around 250 W (80% FTP)', step('RPE 5–6/10.'), False),
                 ('Mine', 'Hold 270 W, 150 bpm', step('Hold 270 W'), False)]
@@ -171,6 +171,8 @@ class HealthWithdrawalTests(TestCase):
         rewritten = [Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name=f'Rewritten {field}', workout_type='Tempo',
                                             notes='Ride with Sam', **{field: {'notes': notes, 'structure': structure}})
                      for field, notes, structure in (('assigned_snapshot', '', steps), ('wahoo_sent_snapshot', rows[0][1], None))]
+        rewritten.append(Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Race pacing: Copied',
+                                                workout_type='Race', notes='Start easy', plan={}))
         rows += [(w.name, None, None, True) for w in rewritten]
         import_module('training.migrations.0101_workout_from_plan').mark_existing_copies(apps, None)
         for model in (Workout, SavedWorkout):
@@ -258,6 +260,29 @@ class HealthWithdrawalTests(TestCase):
             self.assertFalse(item.from_plan)
         pacing.refresh_from_db()
         self.assertEqual((copy.notes, pacing.notes), ('Bring a jacket', 'Start easy'))
+
+    def test_a_form_opened_before_the_withdrawal_cannot_bring_the_figures_back(self):
+        generate(self.athlete, self.start + timedelta(days=7))
+        session = self.athlete.workouts.filter(notes__contains='bpm (from your heart-rate zones)').first()
+        draft = self.post(f'/api/workouts/{session.pk}/save-to-library/', {}).json()
+        day = {'scheduled_date': session.scheduled_date.isoformat()}
+        self.withdraw()
+        for path in ('/api/workouts/', '/api/workout-library/'):
+            for marked in (True, False):
+                body = {**draft, **day, 'from_plan': marked, 'notes': draft['notes'] + '\nBring a jacket'}
+                saved = self.post(path, body)
+                self.assertEqual(saved.status_code, 201)
+                self.assertNotRegex(json.dumps(saved.json()), r'bpm|293|\d W')
+                self.assertIn('Bring a jacket', saved.json()['notes'])
+                self.assertFalse(saved.json()['from_plan'])
+        edited = self.client.patch(f'/api/workouts/{session.pk}/', {'notes': draft['notes'], 'structure': draft['structure']},
+                                   content_type='application/json')
+        self.assertEqual(edited.status_code, 200)
+        self.assertNotRegex(json.dumps([edited.json()['notes'], edited.json()['structure']]), r'bpm|293|\d W')
+        own = self.post('/api/workouts/', {**day, 'name': 'Mine', 'workout_type': 'Tempo', 'notes': 'Hold 270 W, 150 bpm'}).json()
+        self.assertEqual(own['notes'], 'Hold 270 W, 150 bpm')   # what a rider types stays
+        self.post('/api/account/health-consent/', {'consent': True})
+        self.assertEqual(self.post('/api/workouts/', {**draft, **day}).json()['notes'], draft['notes'])
 
     def test_workouts_the_rider_built_keep_everything(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': 'RPE 5–6/10.', 'cadence': None, 'ramp': False,

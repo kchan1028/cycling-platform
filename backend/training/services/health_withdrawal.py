@@ -1,6 +1,7 @@
 """What withdrawing training data consent clears besides the rides and check-ins themselves
 (views/account.py:health_consent): FTP and weight with their history, tested critical power, and the figures worked
 out from rides or heart-rate zones that saved weeks and workouts keep. The workouts, dates and durations stay."""
+import json
 import re
 
 from django.db import transaction
@@ -28,6 +29,10 @@ PACING_STEP = re.compile(r'\d+ W on ([+-][\d.]+% for [\d.]+ km), about \d+ min')
 BY_FEEL_SENTENCES = frozenset({*(f'RPE {rpe}.' for rpe in (*lib.RPE.values(), lib.TEST_RPE)), 'Spin 85–95 rpm, no efforts.',
                                'Your best even effort for 20 minutes: start a little conservative, finish strong.'})
 ROAD = re.compile(r'[+-][\d.]+% for [\d.]+ km')
+# The rider's figures as the app words them in a session's or pacing plan's notes, and in a step's instruction.
+NOTE_FIGURES = re.compile(r'bpm \(from your heart-rate zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
+                          + PACING_SENTENCE.pattern)
+STEP_FIGURES = re.compile(r'\bRPE [^".]+\. (?:HR (?:<|\d+–)\d+ bpm\.|Power (?:<|\d+–)\d+ W \([^)]*% FTP\))|' + PACING_STEP.pattern)
 CLEANED = 'figures_removed'   # in a pacing workout's plan, so a later withdrawal doesn't take its notes for edited ones
 
 
@@ -117,6 +122,19 @@ def _clean_copy(copy):
     copy.notes = _lines_without_numbers(copy.notes or '')
     copy.structure = _without_own_numbers(copy.structure)
     copy.from_plan = False
+
+
+def clean_submitted(athlete, data):
+    """What to save instead of a workout's submitted notes and steps while consent is off. A form or library draft
+    opened before the withdrawal still holds the plan's figures, and saving it would bring them back."""
+    if athlete.health_data_consent_at:
+        return {}
+    notes, structure = data.get('notes') or '', data.get('structure')
+    if not (data.get('from_plan') or NOTE_FIGURES.search(notes)
+            or STEP_FIGURES.search(json.dumps(structure, ensure_ascii=False))):
+        return {}
+    cleaned = {'notes': _lines_without_numbers(notes), 'structure': _without_own_numbers(structure), 'from_plan': False}
+    return {field: value for field, value in cleaned.items() if field in data}
 
 
 def _notes_without_figures(notes, plan):
