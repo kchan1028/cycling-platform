@@ -218,7 +218,9 @@ for this plan. Both are waiting on the roadmap (items 2 and 3).
   clean, and recover later rides and check-ins from the copy where you can. An older backup also brings back what riders
   have since removed. Before starting either service, use the copy to repeat every deleted account and ride, withdrawn
   consent, ended coach link, disconnected service and password change made since the backup. If the copy can't be
-  trusted for that, ask each rider to confirm their choices before their account opens again. Backups go back seven days, so damage
+  trusted for that, ask each rider to confirm their choices before their account opens again. Change `DJANGO_SECRET_KEY`
+  as well, before either service starts: the backup also holds old sign-ins, and used invite and password links would
+  work again. Remove any invite in the restored list that was already used or withdrawn. Backups go back seven days, so damage
   noticed later than that can't be undone this way.
 
 ## Start here
