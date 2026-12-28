@@ -16,7 +16,7 @@ from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySum
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build
-from training.services.health_withdrawal import STEP_FIGURES, SUMMARY_FIGURE, _by_feel, _notes_without_figures, _summary_beside_its_target, content_version, holds_performance
+from training.services.health_withdrawal import STEP_FIGURES, SUMMARY_FIGURE, _by_feel, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, content_version, holds_performance
 from training.services.workout_block import copy_fields
 
 HR_ZONES = [[0, 121], [121, 147], [147, 163], [163, 179], [179, None]]
@@ -526,6 +526,37 @@ class HealthWithdrawalTests(TestCase):
         self.assertEqual((copy.notes, self.athlete.saved_workouts.get().notes), ('Eat early', 'Eat early'))
         # Clean now, so a copy of it isn't marked.
         self.assertFalse(self.post(f'/api/workouts/{event_plan.pk}/save-to-library/', {}).json()['from_plan'])
+
+    def test_a_renamed_session_keeps_its_name(self):
+        generate(self.athlete, self.start + timedelta(days=7))
+        session = self.athlete.workouts.filter(notes__contains='bpm (from your heart-rate zones)').first()
+        for name in ('Loop with Sam', 'Loop with Alex'):   # at a first withdrawal and at a later one
+            Workout.objects.filter(pk=session.pk).update(name=name)
+            self.withdraw()
+            session.refresh_from_db()
+            self.assertEqual((session.name, session.figures_removed), (name, True))
+            self.post('/api/account/health-consent/', {'consent': True})
+
+    def test_reasons_taken_from_rides_are_found_and_others_are_not(self):
+        self.athlete.activities.all().delete()
+        Athlete.objects.filter(pk=self.athlete.pk).update(training_zones=None, health_data_consent_at=None)
+        self.athlete.refresh_from_db()
+        call_command('clean_accounts_without_consent', '--execute', stdout=StringIO())
+        self.athlete.refresh_from_db()
+        for number, preferences in enumerate(({}, {'ride_days': [0, 1, 2, 3, 4, 5, 6]}, {'rest_days': [0, 4]}, {'ride_days': [1, 3, 5, 6], 'strength_sessions': 2},
+                                              {'weekly_hours': 12}), start=1):
+            Athlete.objects.filter(pk=self.athlete.pk).update(plan_preferences=preferences)
+            self.athlete.refresh_from_db()
+            generate(self.athlete, self.start + timedelta(days=7 * number))
+        self.assertEqual([w.plan['why'] for w in self.athlete.workouts.all() if _reasons_from_rides(w.plan)], [])
+        self.assertFalse(holds_performance(self.athlete))
+        session = self.athlete.workouts.filter(plan__session_type='endurance').first()
+        for left in ({'why': 'Your recent Sunday rides of 90 min+ were hard (2 h 10 min).'}, {'limiter': 'Aimed at your limiter'},
+                     {'limiter_how': 'your weakest is 5 min at 91'}, {'original': {'title': 'Ride', 'why': "It follows yesterday's Loop."}}):
+            Workout.objects.filter(pk=session.pk).update(plan={**session.plan, **left}, figures_removed=False)
+            self.assertTrue(holds_performance(self.athlete), left)
+            call_command('clean_accounts_without_consent', '--execute', stdout=StringIO())
+            self.assertFalse(holds_performance(Athlete.objects.get(pk=self.athlete.pk)), left)
 
     def test_steps_saved_before_they_were_checked_stop_nothing(self):
         odd = [{'steps': [1]}, {'steps': 'x'}, {'steps': [None, {'kind': 'repeat'}, {'kind': 'repeat', 'steps': [2]}]}, [1],

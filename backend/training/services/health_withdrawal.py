@@ -62,6 +62,20 @@ PLANNER_ENDS = [('warmup', 'Warm-up', lib.WARMUP_TEXT), ('cooldown', 'Cool-down'
 # rides or heart-rate zones add to its coach notes. Their objective compares with last week: '(n/a)' without rides.
 RIDELESS_REASON = re.compile(r'There are no rides in the last 8 weeks|Your target race is in \d+ days|Your B race, ')
 RIDDEN_NOTE = re.compile(r'\bbpm\b|heart rate for a given power|\d% vs last week')
+# The reasons the planner gives a session when there are no rides to go by (coaching/planner.py:why, strength_why;
+# coaching/persist.py:_why_after). Any other may tell of them.
+RIDELESS_WHY = re.compile('|'.join((
+    r'', r'Rest day(?: you asked for)?\.',
+    rf"(?:The FTP test you asked for, in place of this week's hard session|You swapped this day for an FTP test)\. {re.escape(lib.TEST_HOW)}",
+    r'You swapped this day for [^.]*\.',
+    r'Longest ride of the week at [^,]*, no longer than (?:your longest ride in the last 14 days \(0 min\)|'
+    r'the longest ride you said you could do now \([^)]*\)), kept aerobic\.',
+    r'Aerobic only, the day after the hard ride, so the weekend adds volume without a second hard day\.',
+    r'A short, very easy spin the day before the hard ride\. \D*',
+    r"Very easy riding between the endurance days[^.]*, close to last week's 0 min\.",
+    r'[^.]* of steady aerobic riding keeps your weekday routine going \(0 weekday riding days in the last 4 weeks\) without adding a hard day\.',
+    r"Intensity exposure: unknown — No rides in the last 14 days\. This is the week's structured session\.",
+    r'Strava shows no strength sessions in the last 8 weeks, so this starts light\.\D*')))
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
@@ -106,7 +120,7 @@ def holds_performance(athlete):
             return True
         if workout.interval_result or workout.race_pacing_snapshot:
             return True
-        if _workout_holds_figures(workout):
+        if _workout_holds_figures(workout) or (not workout.figures_removed and _reasons_from_rides(workout.plan or {})):
             return True
     for week in athlete.training_weeks.all():
         targets, facts = week.analysis.get('targets') or {}, week.analysis.get('facts') or {}
@@ -123,6 +137,13 @@ def _workout_holds_figures(workout):
     plan = workout.plan or {}
     return not workout.figures_removed and bool(workout.from_plan or plan.get('race_pacing_event') or (
         plan.get('session_type') and (GUIDANCE_FIGURE.search(json.dumps(plan.get('guidance') or {})) or _holds_any(workout))))
+
+
+def _reasons_from_rides(plan):
+    """Whether the reasons kept with a planned session may come from the rider's rides or power."""
+    reasons = (plan.get('why'), (plan.get('original') or {}).get('why'))
+    return bool(plan.get('session_type')) and (bool(plan.get('limiter') or plan.get('limiter_how')) or any(
+        not RIDELESS_WHY.fullmatch(planner.CAMP_WHY.sub('', reason or '')) for reason in reasons))
 
 
 def marks_copy(workout, athlete):
@@ -188,12 +209,13 @@ def _forget_sessions(athlete, held):
         plan = dict(workout.plan or {})
         before = (workout.structure, workout.notes)
         old, cleaned_notes = held[workout.pk]
+        renamed, workout.name = workout.name != old.name, old.name   # the rebuild gave it the planner's name again
         if old.figures_removed:   # what was typed since is theirs; putting the figures back clears this (on_edit, _rebuild)
-            if not workout.figures_removed or before != (old.structure, old.notes) or workout.plan != old.plan:   # rebuilt above
+            if renamed or not workout.figures_removed or before != (old.structure, old.notes) or workout.plan != old.plan:   # rebuilt above
                 for field in (*STEP_FIELDS, 'notes', 'plan'):
                     setattr(workout, field, getattr(old, field))
                 workout.figures_removed = True
-                workout.save(update_fields=[*STEP_FIELDS, 'notes', 'plan', 'figures_removed'])
+                workout.save(update_fields=['name', *STEP_FIELDS, 'notes', 'plan', 'figures_removed'])
             continue
         if plan.get('session_type'):
             if not _steps_as_planned(old):   # steps someone changed stay theirs; the rebuild wrote over them
@@ -220,7 +242,7 @@ def _forget_sessions(athlete, held):
         if workout.wahoo_sent_snapshot is not None:
             # The copy as sent held the same figures. An empty one still marks an upcoming copy as out of date.
             workout.wahoo_sent_snapshot = {} if upcoming else None
-        workout.save(update_fields=[*STEP_FIELDS, 'notes', 'plan', 'figures_removed', 'assigned_snapshot', 'wahoo_sent_snapshot'])
+        workout.save(update_fields=['name', *STEP_FIELDS, 'notes', 'plan', 'figures_removed', 'assigned_snapshot', 'wahoo_sent_snapshot'])
         if upcoming and before != (workout.structure, workout.notes):
             garmin.mark_needs_sync(workout.pk)
             changed.append(workout)
