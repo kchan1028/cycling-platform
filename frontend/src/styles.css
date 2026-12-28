@@ -196,6 +196,12 @@ button.calendar-ride:hover{background:#192a22}
 
 .profile-fields .profile-confirm{grid-column:1/-1;flex-direction:row;align-items:start;line-height:1.5}
 .profile-fields .profile-confirm input{width:auto;margin-top:3px}
+.heart-rate-zone-field{grid-column:1/-1;min-width:0;font-size:13px;color:#b5becc;line-height:1.5}
+.heart-rate-zone-field label{max-width:calc(50% - 10px)}
+.heart-rate-zone-field p{margin:9px 0 0}
+.heart-rate-zone-field ul{display:flex;flex-wrap:wrap;gap:6px 18px;margin:9px 0 0;padding:0;list-style:none}
+.heart-rate-zone-field .rule-note{margin-top:9px}
+@media(max-width:560px){.heart-rate-zone-field label{max-width:none}}
 .notification-group{margin:16px 0;gap:12px}
 .notification-group legend{font-size:13px;font-weight:700;color:#f5f7fb;padding:0;margin-bottom:8px}
 .notification-group>p{grid-column:1/-1;margin:0;font-size:13px;color:#b5becc}

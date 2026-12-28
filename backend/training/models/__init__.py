@@ -64,6 +64,9 @@ class Athlete(models.Model):
     # Snapshot of the rider's Strava training zones as last imported:
     # {"source": "strava", "fetched_on", "ftp", "ftp_is_estimated",
     #  "ftp_unchanged_since", "hr_zone_source", "hr_zones": [[min, max|null], ...]}.
+    # Heart-rate zones from the threshold heart rate a rider enters in Profile are kept here too, with
+    # "hr_zone_source": "rider" and "threshold_hr"; Strava's zones then wait in "strava_hr_zones"
+    # (services/rider_heart_rate_zones.py).
     # Read by the weekly planner; never invented when Strava has no value.
     training_zones=models.JSONField(null=True,blank=True)
     # Year only (data minimisation): sign-up requires 13+, and riders under 16
@@ -164,6 +167,10 @@ class Athlete(models.Model):
         def hr_zones(training_zones):
             return training_zones.get('hr_zones') if isinstance(training_zones, dict) else None
         old, new = hr_zones(before.get('training_zones')), hr_zones(after['training_zones'])
+        # Set or removed by the rider rather than Strava, so the row outlives a Strava disconnect.
+        from training.services.rider_heart_rate_zones import is_rider_zones
+        was_riders, now_riders = is_rider_zones(before.get('training_zones')), is_rider_zones(after['training_zones'])
+        rider_entered = now_riders or (was_riders and not new)
         history = self.heart_rate_zone_history
         undated = history.filter(effective_at__isnull=True).first()
         # An empty or unusable list (Strava can send []) counts as no zones yet, so the first usable
@@ -171,10 +178,11 @@ class Athlete(models.Model):
         from training.services.ride_zones import parse_heart_rate_zones
         baseline_unset = undated is None or not parse_heart_rate_zones(undated.zones)
         if not history.filter(effective_at__isnull=False).exists() and baseline_unset:
-            HeartRateZoneSetting.objects.update_or_create(athlete=self, effective_at=None, defaults={'zones': new})
-        elif old != new:
+            HeartRateZoneSetting.objects.update_or_create(athlete=self, effective_at=None, defaults={'zones': new, 'rider_entered': rider_entered})
+        elif old != new or was_riders != now_riders:
             from django.utils import timezone
-            HeartRateZoneSetting.objects.create(athlete=self, zones=new, effective_at=timezone.now())
+            HeartRateZoneSetting.objects.create(athlete=self, zones=new, effective_at=timezone.now(),
+                                                rider_entered=rider_entered)
 
     def heart_rate_zones_lookup(self):
         """moment -> the saved heart-rate zones (as Strava sends them) in force then, or None. Reads the
@@ -271,11 +279,13 @@ class AthleteSetting(models.Model):
 
 
 class HeartRateZoneSetting(models.Model):
-    """The rider's heart-rate zones (Strava's hr_zones list, or null for none) and the moment they took
+    """The rider's heart-rate zones (a list as Strava sends hr_zones, or null for none) and the moment they took
     effect. effective_at is null for the zones in use before dated records began: when they were set
     isn't known, so they cover every earlier ride."""
     athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name='heart_rate_zone_history')
     zones = models.JSONField(null=True, blank=True)
+    # Set or removed by the rider in Profile; other rows came from Strava and go when Strava's data does.
+    rider_entered = models.BooleanField(default=False)
     effective_at = models.DateTimeField(null=True, blank=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
 

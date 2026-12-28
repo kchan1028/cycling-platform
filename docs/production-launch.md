@@ -49,14 +49,14 @@ only some of the questions, Strava comes back with just those parts.
 ### What riders lose without Strava
 
 They upload each ride's FIT file by hand. Planning, the calendar, workout downloads for bike computers and the rider's
-own ride analysis all work from FIT files. These don't, because their data comes only from Strava today:
+own ride analysis all work from FIT files. Heart-rate zones do too, once the rider enters a threshold heart rate in
+Profile. These don't, because their data comes only from Strava today:
 
-- heart-rate zones, so there is no time in heart-rate zones and no heart-rate zone targets,
 - marking a ride as a race, which race comparisons need,
 - the ride timeline a coach opens (coaches still see the ride's summary, highlights and feedback),
 - automatic import and gear.
 
-Decide before inviting anyone whether to build the first three for FIT rides. Uploading by hand is a real chore, and some
+Decide before inviting anyone whether to build the first two for FIT rides. Uploading by hand is a real chore, and some
 invited riders will give up on it. It is acceptable for a first group you know personally, and too much to ask of the
 public.
 

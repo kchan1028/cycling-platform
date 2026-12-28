@@ -216,6 +216,22 @@ test('heart rate alone with other than five zones names why there is no index', 
  await expect(page.getByText(/Zone 3 \(tempo\)/)).toHaveCount(0);
 });
 
+test('with no saved heart-rate zones, Trends links to Profile to add a threshold @smoke', async ({page}) => {
+ const base = zoneTime();
+ await stub(page, () => ({status: 200, body: {...base, heart_rate: {
+  ...base.heart_rate, zones: [], rides: 12, left_out: {no_zones: 12},
+  weeks: starts.map(() => []),
+  periods: base.heart_rate.periods.map(period => ({...period, seconds: [], pct: [], zone3_pct: null, polarization: null})),
+ }}}));
+ await page.goto(baseURL + '/performance/trends');
+ const heart = page.getByRole('region', {name: 'Heart-rate zones'});
+ await expect(heart.getByText('12 rides counted. Left out: 12 with no heart-rate zones for their day.')).toBeVisible();
+ await expect(heart.getByText('No heart-rate zones are saved, so heart-rate time can’t be zoned.')).toBeVisible();
+ await expect(heart.getByRole('link', {name: 'Add your threshold heart rate in Profile'})).toHaveAttribute('href', '/profile');
+ await expect(heart.getByRole('list', {name: 'Heart-rate zones legend'})).toHaveCount(0);
+ await expect(page.getByRole('region', {name: 'Power zones'})).toBeVisible();
+});
+
 test('after a failed load the rider can pick another range and the chart loads', async ({page}) => {
  let fail = true;
  await stub(page, weeks => fail ? {status: 500, body: {detail: 'Time in each zone isn’t available right now.'}} : {status: 200, body: zoneTime(weeks)});

@@ -10,11 +10,14 @@ from training.services.coaching.persist import profile_ftp, refresh_targets
 from training.services.coaching.planner import limiter_how
 from training.services.fueling import carb_target, ride_fueling
 from training.services.gamification import TRACKS
+from training.services.ride_zones import heart_rate_zones
+from training.services.rider_heart_rate_zones import MAX_THRESHOLD_HR, MIN_THRESHOLD_HR, threshold_hr, with_threshold
 from training.services.workout_structure import StructureError, summary, validate_structure
 from training.services.workout_compliance import compliance
 
 # A rider's plausible weight; anything outside is a typo (frontend/src/utils/weight.ts uses the same range).
 MIN_WEIGHT_KG, MAX_WEIGHT_KG = DailyCheckIn.WEIGHT_KG_RANGE
+NO_HEART_RATE_CONSENT = 'Turn on consent for training and heart-rate data in Privacy & data before adding your threshold heart rate.'
 
 
 class AthleteSerializer(serializers.ModelSerializer):
@@ -27,10 +30,18 @@ class AthleteSerializer(serializers.ModelSerializer):
         # Write only the fields sent, so a save that started before another
         # request changed, say, the time zone doesn't put the old value back.
         touches_ftp = 'ftp' in validated_data or 'performance_data_confirmed' in validated_data
+        touches_zones = 'threshold_hr' in validated_data
         with transaction.atomic():
-            if touches_ftp:
-                # Compared under the lock, so a save racing another can't act on a stale FTP.
+            if touches_ftp or touches_zones:
+                # Compared under the lock, so a save racing another can't act on a stale FTP or zones.
                 instance = Athlete.objects.select_for_update().get(pk=instance.pk)
+            new_zones = touches_zones and validated_data['threshold_hr'] != threshold_hr(instance)
+            if touches_zones:
+                value = validated_data.pop('threshold_hr')
+                if new_zones:
+                    if value is not None and not instance.has_health_consent:
+                        raise serializers.ValidationError({'threshold_hr': NO_HEART_RATE_CONSENT})
+                    validated_data['training_zones'] = with_threshold(instance.training_zones, value)
             before = profile_ftp(instance)     # the profile FTP planning may use (confirmed), else None
             for field, value in validated_data.items():
                 setattr(instance, field, value)
@@ -42,14 +53,31 @@ class AthleteSerializer(serializers.ModelSerializer):
                 fields.append('plan_ftp')
             if fields:                         # nothing sent: nothing to write
                 instance.save(update_fields=fields)
-            if after != before:
-                refresh_targets(instance)      # sessions still to ride follow the FTP now in use
+            if after != before or new_zones:
+                refresh_targets(instance)      # sessions still to ride follow the FTP and zones now in use
         return instance
 
     def validate_timezone(self, value):
         if value and value not in available_timezones():
             raise serializers.ValidationError('Choose a time zone from the list.')
         return value
+
+    # The threshold heart rate the rider entered; null removes it and the zones worked out from it.
+    threshold_hr = serializers.IntegerField(min_value=MIN_THRESHOLD_HR, max_value=MAX_THRESHOLD_HR, required=False,
+                                            allow_null=True, write_only=True)
+    heart_rate_zones = serializers.SerializerMethodField()
+
+    def get_heart_rate_zones(self, athlete):
+        """The zones in use: whose they are ('rider', 'strava' or null for none), each zone's inclusive bpm range, and
+        whether the owner has confirmed how a threshold becomes zones."""
+        if not hasattr(self, '_zones_confirmed'):   # one lookup for a coach's whole roster
+            self._zones_confirmed = analysis_rules.confirmed('heart_rate_zones')
+        zones = heart_rate_zones(athlete)
+        entered = threshold_hr(athlete)
+        return {'source': None if not zones else 'rider' if entered else 'strava', 'threshold_hr': entered,
+                'zones': [{'zone': zone['zone'], 'min': zone['min'],
+                           'max': None if zone['max'] is None else zone['max'] - 1} for zone in zones],
+                'confirmed': self._zones_confirmed}
 
     ftp = serializers.IntegerField(min_value=1, max_value=2000, required=False)
 
@@ -79,7 +107,7 @@ class AthleteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model=Athlete
-        fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weight_unit','weekly_hours','primary_goal','a_race_date','home_location','distance_unit','timezone','strava_athlete_id','strava_token_expires_at','guides_read','setup_done']
+        fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weight_unit','weekly_hours','primary_goal','a_race_date','home_location','distance_unit','timezone','strava_athlete_id','strava_token_expires_at','guides_read','setup_done','threshold_hr','heart_rate_zones']
         read_only_fields=['role','strava_athlete_id','strava_token_expires_at','guides_read','setup_done']
 def visible_to_coach(note, coach_id):
     """A coach (coach_id) sees every coach's notes, as before replies existed, but only the

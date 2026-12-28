@@ -7,7 +7,7 @@ const doc = readFileSync(new URL('../../../../docs/analysis-rules.md', import.me
 
 test('every rule section of the doc is read with its title and values in plain words', () => {
  const sections = parseRuleSections(doc);
- assert.deepEqual(Object.keys(sections), ['power_profile', 'ramp_band', 'limiter_sessions', 'suggested_goal', 'polarization',
+ assert.deepEqual(Object.keys(sections), ['power_profile', 'ramp_band', 'limiter_sessions', 'suggested_goal', 'heart_rate_zones', 'polarization',
   'rpe_drift', 'aerobic_progress', 'variability', 'block_response', 'durability_retention', 'repeatability', 'power_at_heart_rate', 'fueling_fade', 'pedal_quadrants', 'ride_environment', 'drag_test', 'interval_execution']);
  assert.equal(sections.ramp_band.title, 'Fitness ramp band');
  assert.deepEqual(sections.ramp_band.rows[0], {name: 'RAMP_BAND_LOW', label: 'RAMP_BAND_LOW', current: '+3 a week',

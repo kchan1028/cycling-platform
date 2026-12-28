@@ -11,6 +11,7 @@ import NotificationsPanel from '../components/NotificationsPanel';
 import BikesPanel from '../components/BikesPanel';
 import PrivacyPanel from '../components/PrivacyPanel';
 import {displayWeight, MAX_WEIGHT_KG, MIN_WEIGHT_KG, weightInKilograms} from '../utils/weight';
+import HeartRateZoneField from '../components/HeartRateZoneField';
 import {STRAVA_ENABLED} from '../features';
 
 // What the picker starts on: the saved zone, else the browser's, else UTC, but only zones the server accepts.
@@ -103,6 +104,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
   setError('');
   setMessage('');
   const fields = new FormData(event.currentTarget);
+  const thresholdHr = fields.get('threshold_hr') ? Number(fields.get('threshold_hr')) : null;
   const payload = {
    name: String(fields.get('name') || '').trim(),
    gender: fields.get('gender'),
@@ -111,6 +113,8 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    // Pounds shown to two decimals can land just outside a limit, so an edited weight is held to it.
    weight_kg: weightKg === null || !weightEdited ? weightKg : Math.min(MAX_WEIGHT_KG, Math.max(MIN_WEIGHT_KG, weightKg)),
    weight_unit: weightUnit,
+   // Only when changed, so saving other details never touches zones set in another tab.
+   ...(thresholdHr !== (profile.heart_rate_zones?.threshold_hr ?? null) ? {threshold_hr: thresholdHr} : {}),
    weekly_hours: Number(fields.get('weekly_hours')),
    primary_goal: String(fields.get('primary_goal') || '').trim(),
    a_race_date: fields.get('a_race_date') || null,
@@ -174,6 +178,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
         const value = event.target.valueAsNumber;
         setWeightKg(Number.isFinite(value) ? weightInKilograms(value, weightUnit) : null);
        }}/></label>
+      <HeartRateZoneField saved={profile.heart_rate_zones}/>
       <label>Distance units<select name="distance_unit" defaultValue={profile.distance_unit ?? 'km'}>
        <option value="km">Kilometers (km)</option>
        <option value="mi">Miles (mi)</option>

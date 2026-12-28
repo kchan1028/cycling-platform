@@ -4,7 +4,7 @@ import sys
 from django.core.management.base import BaseCommand, CommandError
 
 from training.models import Athlete
-from training.services.coaching.persist import import_strava
+from training.services.coaching.persist import ImportRefused, import_strava
 
 
 class Command(BaseCommand):
@@ -25,7 +25,10 @@ class Command(BaseCommand):
             raise CommandError(f'Could not read the export: {exc}')
         if not isinstance(payload, dict) or not isinstance(payload.get('activities'), list):
             raise CommandError('The export must be an object with an "activities" list.')
-        result = import_strava(athlete, payload)
+        try:
+            result = import_strava(athlete, payload)
+        except ImportRefused as exc:
+            raise CommandError(str(exc))
         self.stdout.write(self.style.SUCCESS(f"Imported {result['created']} new and updated {result['updated']} activities."))
         for line in result['skipped']:
             self.stdout.write(self.style.WARNING(f'Skipped {line}'))

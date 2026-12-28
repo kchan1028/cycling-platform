@@ -72,7 +72,7 @@ MIN_STEP_SECONDS = 10
 
 
 def hr_range(key, zones):
-    """Bpm range for an intensity, from the rider's 5 Strava HR zones."""
+    """Bpm range for an intensity, from the rider's 5 HR zones."""
     if not zones:
         return None
     z1, z2, z3 = zones[0], zones[1], zones[2]
@@ -275,8 +275,8 @@ def guidance(session_type, ctx):
         'primary': {'power': 'Power (% FTP)', 'hr': 'Heart rate', 'rpe': 'RPE (no device target)'}[
             'hr' if ctx['mode'] == 'hr' and hr else 'rpe' if ctx['mode'] != 'power' else 'power'],
         'power': power,
-        'hr': (f'{"<" + str(hr[1]) if not hr[0] else f"{hr[0]}–{hr[1]}"} bpm (from your Strava HR zones)' if hr
-               else 'RPE only — heart rate lags short efforts' if key in SHORT_KEYS else 'No HR zones in Strava'),
+        'hr': (f'{"<" + str(hr[1]) if not hr[0] else f"{hr[0]}–{hr[1]}"} bpm (from your heart-rate zones)' if hr
+               else 'RPE only — heart rate lags short efforts' if key in SHORT_KEYS else 'No heart-rate zones'),
         'rpe': RPE[key],
         'talk': TALK[key],
     }
