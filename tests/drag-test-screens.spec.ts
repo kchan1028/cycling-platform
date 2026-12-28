@@ -133,15 +133,26 @@ test('the rider names the position on each pair and sees which had less drag @sm
  await expect(card.getByRole('combobox', {name: 'Position on pair 4'})).toHaveCount(0);
  const save = card.getByRole('button', {name: 'Save'});
  await expect(save).toBeDisabled();
+ await expect(card.getByRole('button', {name: 'Remove names'})).toHaveCount(0);
  await card.getByRole('combobox', {name: 'Position on pair 1'}).fill('Hoods');
  await card.getByRole('combobox', {name: 'Position on pair 2'}).fill(' Aero bars ');
  await card.getByRole('combobox', {name: 'Position on pair 3'}).fill('Hoods');
+ const suggestions = card.locator('datalist option');
+ await expect(suggestions).toHaveCount(2);
+ await expect(suggestions.nth(0)).toHaveJSProperty('value', 'Hoods');
+ await expect(suggestions.nth(1)).toHaveJSProperty('value', 'Aero bars');
  await save.click();
  const named = page.getByRole('region', {name: 'Aero bars had 9.3% less drag than Hoods'});
  await expect(named.getByText('Saved.')).toBeVisible();
  await expect(named.getByText('Aero bars had 9.3% less drag than Hoods')).toHaveCount(1);   // said once, in the heading
  await expect(named.getByRole('row', {name: /Aero bars/})).toContainText('0.301');
  await expect(named.getByRole('row', {name: /Aero bars/})).toContainText('0.300–0.302');
+ const table = named.getByRole('table', {name: 'Lowest drag first'});
+ await expect(table.getByRole('columnheader', {name: 'Position'})).toBeVisible();
+ await expect(table.getByRole('columnheader', {name: 'CdA (m²)'})).toBeVisible();
+ await expect(table.getByRole('columnheader', {name: 'Range'})).toBeVisible();
+ await expect(table.getByRole('columnheader', {name: 'Pairs'})).toBeVisible();
+ await expect(table.getByRole('row', {name: /Hoods/}).getByRole('cell').last()).toHaveText('2');
  await expect(named.getByRole('button', {name: 'Save'})).toBeDisabled();
  expect(saves).toEqual([{bike_kg: 9, crr: 0.005, setups: [{start_seconds: 20, end_seconds: 580, name: 'Hoods'}, {start_seconds: 620, end_seconds: 1180, name: 'Aero bars'},
   {start_seconds: 1220, end_seconds: 1780, name: 'Hoods'}]}]);
@@ -340,6 +351,7 @@ test('a windy pair can still be named, bad tyres are refused, and the pair opens
  await card.getByText('How this is worked out').click();
  await expect(card.getByText('Working estimate: the app’s own values, not a published standard.')).toBeVisible();
  await expect(card.getByText('Each way needs 800 m of road at 25 km/h or more.')).toBeVisible();
+ await expect(card.getByText(/the 71 kg you weighed that day plus 9 kg/)).toBeVisible();
 });
 
 test('wind along the road uses miles when that is the rider’s unit', async ({page}) => {
@@ -406,6 +418,7 @@ test('Lab without a test explains how to do one, and a failed load can be tried 
  await page.goto(baseURL + '/lab');
  const card = page.getByRole('article', {name: 'Aerodynamics'});
  await expect(card.getByRole('heading', {name: 'No drag test yet'})).toBeVisible();
+ await expect(card.getByText('Which position is fastest for the same power?')).toBeVisible();
  await expect(card.getByRole('listitem')).toHaveCount(4);
  await expect(card.getByRole('listitem')).toHaveText([
   'Pick a quiet, flat, straight road at least 1.5 km long, on a calm day.',
@@ -459,13 +472,19 @@ test('bike weight and rolling resistance accept only the stated range', async ({
  await expect(save).toBeEnabled();
  await bike.fill('3.9');
  await expect(card.getByText('Enter 4 to 30 kg.')).toBeVisible();
+ await expect(bike).toHaveAttribute('aria-invalid', 'true');
  await expect(save).toBeDisabled();
  await bike.fill('30.1');
  await expect(save).toBeDisabled();
  await bike.fill('');
  await expect(save).toBeDisabled();
  await bike.fill('9');
+ await expect(bike).toHaveAttribute('aria-invalid', 'false');
  await expect(save).toBeDisabled();
+ await bike.fill('9kg');
+ await expect(card.getByText('Enter 4 to 30 kg.')).toBeVisible();
+ await expect(save).toBeDisabled();
+ await bike.fill('9');
  await crr.fill('0.002');
  await expect(card.getByText('Enter 0.002 to 0.015. A road tyre is about 0.005.')).toHaveCount(0);
  await expect(save).toBeEnabled();
@@ -473,9 +492,15 @@ test('bike weight and rolling resistance accept only the stated range', async ({
  await expect(save).toBeEnabled();
  await crr.fill('0.0019');
  await expect(card.getByText('Enter 0.002 to 0.015. A road tyre is about 0.005.')).toBeVisible();
+ await expect(crr).toHaveAttribute('aria-invalid', 'true');
  await expect(save).toBeDisabled();
  await crr.fill('0.0151');
  await expect(save).toBeDisabled();
+ await crr.fill('fast');
+ await expect(card.getByText('Enter 0.002 to 0.015. A road tyre is about 0.005.')).toBeVisible();
+ await expect(save).toBeDisabled();
+ await crr.fill('0.005');
+ await expect(crr).toHaveAttribute('aria-invalid', 'false');
 });
 
 test('an impossible pair can still be named, and wind behind you or none is said plainly', async ({page}) => {
@@ -624,4 +649,79 @@ test('Lab hides the working-estimate line once the rule is confirmed', async ({p
  await card.getByText('How this is worked out').click();
  await expect(card.getByText('Working estimate')).toHaveCount(0);
  await expect(card.getByText('side wind and drafting can’t be seen in the data.')).toBeVisible();
+});
+
+test('a pair that can’t be used says why, and has no position to name', async ({page}) => {
+ const reasons: [string, string][] = [
+  ['short', 'Turned back too soon for a full pass.'],
+  ['gaps', 'Part of the recording is missing.'],
+  ['lengths', 'The recorded speed doesn’t match the distance ridden. Check the speed sensor’s wheel size.'],
+  ['bends', 'The road bends too much, so the wind changes along it.'],
+  ['long_stop', 'Stopped too long at the turn: the wind may have changed.'],
+  ['no_altitude', 'No altitude was recorded.'],
+  ['hilly', 'The road is too steep.'],
+ ];
+ const pairs = [pair(0, 0.331), ...reasons.map(([problem], index) => pair(index + 1, null, problem))];
+ await stub(page, () => ({json: result({pairs})}));
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ await expect(card.getByRole('combobox')).toHaveCount(1);
+ await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toBeVisible();
+ await expect(card.getByRole('button', {name: '10:20–19:40, show pair 2 on the timeline'})).toBeVisible();
+ for (const [index, [, message]] of reasons.entries()) {
+  await expect(card.getByText(message)).toBeVisible();
+  await expect(card.getByRole('combobox', {name: `Position on pair ${index + 2}`})).toHaveCount(0);
+ }
+});
+
+test('when nothing is clearly lower, that is the heading and each comparison stays listed', async ({page}) => {
+ const compared = [
+  {lower: 'Aero bars', higher: 'Hoods', cda: 0.001, pct: 0.4, status: 'unclear' as const},
+  {lower: 'Aero bars', higher: 'Drops', cda: 0.002, pct: 1, status: 'too_few' as const},
+ ];
+ const drops = {name: 'Drops', pairs: 2, cda: 0.34, low: 0.339, high: 0.341};
+ await stub(page, () => ({json: result({positions: [...positions, drops], comparisons: compared})}));
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'No clear difference between your positions'});
+ await expect(card.getByRole('heading', {level: 2, name: 'No clear difference between your positions'})).toBeVisible();
+ await expect(card.getByRole('listitem').filter({hasText: 'No clear difference between Aero bars and Hoods'})).toBeVisible();
+ await expect(card.getByRole('listitem').filter({hasText: 'Too few pairs to compare Aero bars with Drops: each needs 2'})).toBeVisible();
+ await expect(card.getByRole('listitem').filter({hasText: 'No clear difference between your positions'})).toHaveCount(0);
+});
+
+test('a saved test whose pairs can no longer be named still offers removal, and does not save an empty list', async ({page}) => {
+ const saves: any[] = [];
+ const pairs = [pair(0, null, 'short'), pair(1, null, 'hilly')];
+ await stub(page, (method, body) => {
+  if (method === 'PUT') { saves.push(body); return {json: result({saved: true, pairs})}; }
+  if (method === 'DELETE') return {json: result()};
+  return {json: result({saved: true, pairs})};
+ });
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ await expect(card.getByText('Turned back too soon for a full pass.')).toBeVisible();
+ await expect(card.getByText('The road is too steep.')).toBeVisible();
+ await expect(card.getByRole('combobox')).toHaveCount(0);
+ await card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'}).fill('8.5');
+ await expect(card.getByRole('button', {name: 'Save'})).toBeDisabled();
+ expect(saves).toEqual([]);
+ await card.getByRole('button', {name: 'Remove names'}).click();
+ await expect(card.getByText('Names removed.')).toBeVisible();
+ await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toBeVisible();
+});
+
+test('an earlier Lab test with no drag area says to open that ride', async ({page}) => {
+ const tests = [
+  {ride: 31, name: 'Drag test', started_at: '2026-12-13T18:11:22Z', positions, comparisons},
+  {ride: 12, name: 'Morning', started_at: '2026-11-01T18:00:00Z', positions: [], comparisons: []},
+ ];
+ await stub(page, () => ({json: result()}), {json: {tests, rule_confirmed: false}});
+ await page.goto(baseURL + '/lab');
+ const card = page.getByRole('article', {name: 'Aerodynamics'});
+ await expect(card.getByRole('heading', {name: 'Aero bars had 9.3% less drag than Hoods'})).toBeVisible();
+ await card.getByText('Earlier tests (1)').click();
+ const earlier = card.getByRole('region', {name: 'Drag test Nov 1, 2026'});
+ await expect(earlier.getByRole('link', {name: 'Morning'})).toHaveAttribute('href', '/activities/12');
+ await expect(earlier.getByText('No drag area could be worked out. Open the ride to see why.')).toBeVisible();
+ await expect(earlier.getByRole('table')).toHaveCount(0);
 });
