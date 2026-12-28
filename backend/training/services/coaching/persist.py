@@ -731,14 +731,16 @@ class ImportRefused(ValueError):
 def import_strava(athlete, payload):
     """Upserts activities and zones from a Strava MCP export (see the
     weekly-training-plan skill for the shape). Returns counts. Refuses with ImportRefused unless the rider's
-    consent is the one `athlete` was loaded with."""
+    consent and Strava account are the ones `athlete` was loaded with."""
     # The rider's row stays locked to the end: a withdrawal of consent, a disconnect or a Profile save made
     # meanwhile happens wholly before or wholly after the import, and what came before is read here.
-    consent_at = athlete.health_data_consent_at
+    consent_at, strava_id = athlete.health_data_consent_at, athlete.strava_athlete_id
     athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
     if not athlete.has_health_consent or athlete.health_data_consent_at != consent_at:
         raise ImportRefused('The rider has not consented to training and heart-rate data, or changed that consent '
                             'during the import. Nothing was imported.')
+    if athlete.strava_athlete_id != strava_id:   # a disconnect deletes Strava's data; don't bring it back
+        raise ImportRefused('The rider disconnected Strava or changed its account during the import. Nothing was imported.')
     zones = payload.get('zones') or {}
     # An export without hr_zones says nothing about them, so Strava's saved ones stay; null or [] clears them.
     from_strava = zones if 'hr_zones' in zones else with_threshold(athlete.training_zones, None) or {}

@@ -17,6 +17,7 @@ from training.services.coaching.persist import ImportRefused, import_strava, mat
 from training.services.coaching.state import build_state
 from training.services.coaching.types import ActivityRecord, Zones
 from training.services.exporters import fit
+from training.services.strava import purge_strava_data
 from training.services.workout_structure import estimated_seconds, normalize_workout, summary, validate_structure
 
 WEEK = date(2026, 10, 5)   # a Monday
@@ -433,6 +434,16 @@ class StravaImportTests(TestCase):
         export.write_text(json.dumps(self.payload()))
         with self.assertRaisesMessage(CommandError, 'has not consented'):
             call_command('import_strava_activities', email='kc@example.com', file=str(export))
+
+    def test_import_loaded_before_a_strava_disconnect_is_refused(self):
+        Athlete.objects.filter(pk=self.athlete.pk).update(strava_athlete_id=77)
+        early = Athlete.objects.get(pk=self.athlete.pk)
+        purge_strava_data(Athlete.objects.get(pk=self.athlete.pk))
+        with self.assertRaisesMessage(ImportRefused, 'disconnected Strava'):
+            import_strava(early, self.payload())
+        self.athlete.refresh_from_db()
+        self.assertIsNone(self.athlete.training_zones)
+        self.assertFalse(self.athlete.activities.exists())
 
     def test_confirmed_profile_values_are_kept(self):
         self.athlete.ftp, self.athlete.performance_data_confirmed = 240, True
