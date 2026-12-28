@@ -376,6 +376,7 @@ frontend/src/components/RouteCoverage.tsx=tests/ride-timeline-compare.spec.ts
 frontend/src/components/RpeDrift.tsx=tests/rpe-drift.spec.ts
 frontend/src/components/RuleNote.tsx=tests/power-profile-goals.spec.ts
 frontend/src/components/RuleNote.tsx=tests/power-profile.spec.ts
+frontend/src/components/RuleNote.tsx=tests/rider-heart-rate-zones.spec.ts
 frontend/src/components/RuleNote.tsx=tests/rule-notes.spec.ts
 frontend/src/components/SeasonChart.tsx=tests/interval-execution.spec.ts
 frontend/src/components/SeasonChart.tsx=tests/repeatability.spec.ts
