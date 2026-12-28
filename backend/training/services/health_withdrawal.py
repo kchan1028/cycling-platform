@@ -6,7 +6,7 @@ import json
 import re
 
 from django.db import transaction
-from rest_framework.exceptions import APIException
+from rest_framework.exceptions import APIException, ValidationError
 
 from training.models import Athlete
 from training.services import garmin
@@ -16,6 +16,8 @@ from training.services.coaching.persist import athlete_state, refresh_targets, t
 from training.services.workout_block import written_by_plan
 
 CONSENT_NEEDED = 'Turn on consent for training and heart-rate data in Privacy & data before adding your FTP or weight.'
+FIGURES_NEED_CONSENT = ('These notes or steps have heart-rate or FTP figures from your plan. Turn on consent for training and '
+                        'heart-rate data in Privacy & data to save them.')
 DELETED = 'The riding data behind this plan was deleted when you withdrew consent.'
 # Targets that hold a rider's own numbers. A share of FTP or a zone number says nothing about the rider.
 OWN_NUMBERS = ('hr_bpm', 'power_watts')
@@ -36,6 +38,7 @@ ROAD = re.compile(r'[+-][\d.]+% for [\d.]+ km')
 NOTE_FIGURES = re.compile(r'bpm \(from your heart-rate zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
                           + PACING_SENTENCE.pattern)
 STEP_FIGURES = re.compile(r'\bRPE [^".]+\. (?:HR (?:<|\d+–)\d+ bpm\.|Power (?:<|\d+–)\d+ W \([^)]*% FTP\))|' + PACING_STEP.pattern)
+STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 CLEANED = 'figures_removed'   # in a pacing workout's plan, so a later withdrawal doesn't take its notes for edited ones
 
 
@@ -52,7 +55,7 @@ def forget_performance(athlete):
     athlete.past_goals.update(last_value=None)
     athlete.workouts.update(interval_result=None, race_pacing_snapshot=None)
     # Read before the targets are rebuilt, which writes a session's notes and steps afresh.
-    held = {w.pk: (w.structure, w.notes, _notes_without_figures(w.notes or '', w.plan or {})) for w in athlete.workouts.all()}
+    held = {w.pk: (w, _notes_without_figures(w.notes or '', w.plan or {})) for w in athlete.workouts.all()}
     refresh_targets(athlete)   # sessions still to ride go by feel, and their Garmin copies follow
     for week in athlete.training_weeks.all():
         _forget_week(athlete, week)
@@ -82,13 +85,17 @@ def _forget_sessions(athlete, held):
     for workout in athlete.workouts.select_for_update():
         plan = dict(workout.plan or {})
         before = (workout.structure, workout.notes)
+        old, cleaned_notes = held[workout.pk]
         if plan.get('session_type'):
-            workout.notes, workout.structure = held[workout.pk][2], _without_own_numbers(workout.structure)
+            if not _steps_as_planned(old):   # steps someone changed stay theirs; the rebuild wrote over them
+                for field in STEP_FIELDS:
+                    setattr(workout, field, getattr(old, field))
+            workout.notes, workout.structure = cleaned_notes, _without_own_numbers(workout.structure)
             plan.update(why='', limiter='', limiter_how='', guidance=_guidance(plan))
             if plan.get('original'):
                 plan['original'] = {**plan['original'], 'why': ''}
         elif plan.get('race_pacing_event'):
-            workout.notes, workout.structure = held[workout.pk][2], _without_own_numbers(workout.structure)
+            workout.notes, workout.structure = cleaned_notes, _without_own_numbers(workout.structure)
             plan[CLEANED] = True
         elif workout.from_plan:
             _clean_copy(workout)
@@ -97,16 +104,23 @@ def _forget_sessions(athlete, held):
         if workout.plan is not None:
             workout.plan = plan
         if workout.assigned_snapshot:   # the session as a coach published it, with figures of its own
-            workout.assigned_snapshot = _clean_snapshot(workout, *held[workout.pk][:2])
+            workout.assigned_snapshot = _clean_snapshot(workout, old.structure, old.notes)
         upcoming = workout.scheduled_date >= today
         if workout.wahoo_sent_snapshot is not None:
             # The copy as sent held the same figures. An empty one still marks an upcoming copy as out of date.
             workout.wahoo_sent_snapshot = {} if upcoming else None
-        workout.save(update_fields=['structure', 'notes', 'plan', 'from_plan', 'assigned_snapshot', 'wahoo_sent_snapshot'])
+        workout.save(update_fields=[*STEP_FIELDS, 'notes', 'plan', 'from_plan', 'assigned_snapshot', 'wahoo_sent_snapshot'])
         if upcoming and before != (workout.structure, workout.notes):
             garmin.mark_needs_sync(workout.pk)
             changed.append(workout)
     transaction.on_commit(lambda: [garmin.sync_change(workout) for workout in changed])
+
+
+def _steps_as_planned(workout):
+    """Whether a session still has the steps the planner gave it, whatever heart rate or watts they aimed for."""
+    plan, steps = workout.plan, _without_own_numbers(workout.structure)
+    return any(steps == _without_own_numbers(lib.build(plan['session_type'], dict(plan.get('params') or {}), {'mode': mode})[0])
+               for mode in ('power', 'rpe'))
 
 
 def _clean_snapshot(workout, structure, notes):
@@ -155,6 +169,8 @@ def on_edit(athlete, workout, data, request_data):
     if (not athlete.has_health_consent and needs_version and version != content_version(workout)
             and any(field in data and data[field] != getattr(workout, field) for field in ('notes', 'structure'))):
         raise StaleEdit
+    if holds and not athlete.has_health_consent:   # up to date, but it would put deleted figures back
+        raise ValidationError({'detail': FIGURES_NEED_CONSENT})
     return {'from_plan': True} if holds and not planned else {}
 
 

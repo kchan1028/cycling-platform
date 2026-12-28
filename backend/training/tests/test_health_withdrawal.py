@@ -107,6 +107,31 @@ class HealthWithdrawalTests(TestCase):
         week = self.client.get('/api/training-week/', {'start': old_start.isoformat()})   # the page still opens
         self.assertEqual(week.status_code, 200)
 
+    def test_steps_someone_changed_stay_changed_and_the_planners_own_go_by_feel(self):
+        for confirmed in (True, False):   # targets by share of FTP, then by heart rate
+            self.athlete.workouts.all().delete()
+            self.athlete.training_weeks.all().delete()
+            self.athlete.health_data_consent_at = timezone.now()
+            self.athlete.training_zones = {'source': 'strava', 'hr_zones': HR_ZONES}
+            self.athlete.ftp, self.athlete.performance_data_confirmed = (293, True) if confirmed else (250, False)
+            self.athlete.save()
+            generate(self.athlete, self.start + timedelta(days=7))
+            rides = list(self.athlete.workouts.exclude(structure=None).order_by('scheduled_date'))
+            edited, planned = rides[0], rides[1:]
+            self.assertTrue(planned)
+            self.assertIn('power_ftp' if confirmed else 'hr_bpm', json.dumps([ride.structure for ride in planned]))
+            steps = edited.structure['steps']
+            extra = {'kind': 'work', 'label': 'Sprint for the sign', 'instruction': 'Race Sam', 'cadence': None, 'ramp': False,
+                     'duration': {'type': 'time', 'seconds': 420}, 'target': {'type': 'hr_bpm', 'low': 150, 'high': 160}}
+            Workout.objects.filter(pk=edited.pk).update(structure={**edited.structure, 'steps': [*steps, extra]}, duration_minutes=77)
+            self.withdraw()
+            edited.refresh_from_db()
+            self.assertEqual((len(edited.structure['steps']), edited.duration_minutes), (len(steps) + 1, 77))
+            self.assertEqual(edited.structure['steps'][-1], {**extra, 'target': {'type': 'none'}})
+            for ride in planned:
+                ride.refresh_from_db()
+                self.assertNotIn('low', json.dumps([s.get('target') for s in ride.structure['steps']]), ride.name)
+
     def test_a_steps_instruction_loses_its_bpm_and_watts_in_every_target_mode(self):
         for mode in ('power', 'hr', 'rpe'):
             text = _instruction('tempo', {'mode': mode, 'hr_zones': HR_ZONES, 'ftp': 293}, 'Even pacing.')
@@ -293,6 +318,10 @@ class HealthWithdrawalTests(TestCase):
                     self.assertEqual(edit(**stale, **sent).status_code, 409)
             self.assertEqual(self.client.get(f'/api/workouts/{pk}/').json(), now)
             self.assertEqual(edit(notes=now['notes'], status='planned').status_code, 200)   # nothing new in it
+            for figures in ({'notes': 'HR: 147–163 bpm (from your heart-rate zones)'}, {'structure': draft['structure']}):
+                refused = edit(**figures, content_version=now['content_version'])
+                self.assertEqual(refused.status_code, 400)
+                self.assertIn('Turn on consent', refused.json()['detail'])
             fresh = edit(notes='Meet at 9\n' + now['notes'], content_version=now['content_version'])
             self.assertEqual((fresh.status_code, fresh.json()['notes']), (200, ('Meet at 9\n' + now['notes']).strip()))
         # A copy of a plan that is by feel now holds nothing of the rider's, so what is added to it stays.
