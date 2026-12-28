@@ -202,7 +202,7 @@ test('after a new analysis, a field the rider left alone shows what was saved el
  let reads = 0;
  const saves: any[] = [];
  const elsewhere = () => result({saved: true, inputs: {rider_kg: 71, bike_kg: 9, crr: 0.004},
-  pairs: [{...pair(0, 0.331), setup: 'Hoods'}, pair(1, 0.301)]});
+  pairs: [{...pair(0, 0.331), setup: 'Hoods'}, {...pair(1, 0.301), setup: 'Aero bars'}]});
  await stub(page, (method, body) => {
   if (method === 'PUT') { saves.push(body); return {json: elsewhere()}; }
   reads += 1;
@@ -213,13 +213,16 @@ test('after a new analysis, a field the rider left alone shows what was saved el
  await card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'}).fill('8.5');
  await card.getByRole('combobox', {name: 'Position on pair 1'}).fill('Aero bars');
  await card.getByRole('combobox', {name: 'Position on pair 1'}).fill('');   // changed back: left alone again
+ const second = card.getByRole('combobox', {name: 'Position on pair 2'});
+ await second.fill(' ');   // a space changes nothing either
+ await expect(second).toHaveValue(' ');
  await loadFitFile(page);
  await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toHaveValue('Hoods');
  await expect(card.getByRole('textbox', {name: 'Bike, kit and bottles (kg)'})).toHaveValue('8.5');
  await card.getByRole('button', {name: 'Save'}).click();
  await expect(card.getByText('Saved.')).toBeVisible();
  expect(saves).toEqual([{bike_kg: 8.5, crr: 0.004, setups: [{start_seconds: 20, end_seconds: 580, name: 'Hoods'},
-  {start_seconds: 620, end_seconds: 1180, name: ''}]}]);
+  {start_seconds: 620, end_seconds: 1180, name: 'Aero bars'}]}]);
 });
 
 test('a new analysis that arrives during a save does not undo it', async ({page}) => {

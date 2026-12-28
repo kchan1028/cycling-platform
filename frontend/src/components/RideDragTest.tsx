@@ -18,6 +18,12 @@ const savedFields = (result: DragResult): Fields => ({
  bike: String(result.inputs.bike_kg), crr: String(result.inputs.crr),
  ...Object.fromEntries(result.pairs.map(pair => [pairKey(pair), pair.setup ?? ''])),
 });
+// What the rider typed in a field, and the saved value it was typed over.
+type Edits = Record<string, {text: string; from: string}>;
+const same = (text: string, other: string) => text.trim() === other.trim();
+// The saved values with the edits on top. An edit that changed nothing, such as an added space, gives way to a newer saved value.
+const withEdits = (saved: Fields, edits: Edits): Fields => ({...saved, ...Object.fromEntries(Object.entries(edits)
+ .filter(([field, {text, from}]) => from === saved[field] || !same(text, from)).map(([field, {text}]) => [field, text]))});
 const inside = (text: string, low: number, high: number) => text.trim() !== '' && Number(text) >= low && Number(text) <= high;
 
 // Out-and-back passes found on the rider's own ride: they name the position used on each pair, and see the drag area.
@@ -30,7 +36,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
  const unit = useDistanceUnit();
  const [loaded, setLoaded] = useState<{result: DragResult; recording: object} | null>(null);
  const result = loaded?.recording === recording ? loaded.result : null;
- const [typed, setTyped] = useState<Fields>({});   // only what the rider changed: the rest follows the latest reply
+ const [edits, setEdits] = useState<Edits>({});
  const [busy, setBusy] = useState<'' | 'save' | 'remove'>('');
  const [status, setStatus] = useState('');
  const [loadError, setLoadError] = useState(false);
@@ -68,15 +74,14 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
  </details>;
 
  const saved = savedFields(result);
- const draft: Fields = {...saved, ...typed};
+ const draft = withEdits(saved, edits);
  const bikeValid = inside(draft.bike, 4, 30), crrValid = inside(draft.crr, 0.002, 0.015);
- const changed = draft.bike !== saved.bike || draft.crr !== saved.crr
-  || nameable.some(pair => draft[pairKey(pair)].trim() !== (pair.setup ?? ''));
+ const changed = ['bike', 'crr', ...nameable.map(pairKey)].some(field => !same(draft[field], saved[field]));
  const names = [...new Set(nameable.map(pair => draft[pairKey(pair)].trim()).filter(Boolean))];
 
  const edit = (field: string, value: string) => {
   setStatus('');
-  setTyped(({[field]: _, ...others}) => value === saved[field] ? others : {...others, [field]: value});
+  setEdits(current => ({...current, [field]: {text: value, from: saved[field]}}));
  };
 
  async function act(kind: 'save' | 'remove', work: () => Promise<DragResult>, done: string) {
@@ -90,8 +95,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
    setLoaded({result: next, recording}); setStatus(done);
    // Removing the names keeps the bike and tyres on the screen, for the rider to save again with new names.
    const now = savedFields(next);
-   setTyped(kind === 'save' ? {} : Object.fromEntries(['bike', 'crr'].filter(field => draft[field] !== now[field])
-    .map(field => [field, draft[field]])));
+   setEdits(kind === 'save' ? {} : Object.fromEntries(['bike', 'crr'].map(field => [field, {text: draft[field], from: now[field]}])));
   } catch (error) { setStatus(error.message); } finally { setBusy(''); }
  }
  const save = (event: React.FormEvent) => {
