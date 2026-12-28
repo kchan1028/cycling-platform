@@ -76,5 +76,6 @@ Routes in `public/routes.tsx`; pages in
 charts in `*Charts.tsx`. The homepage opens with `pages/HomePage.tsx` and
 `StatsDemo.tsx`. Build env: `SITE_URL`/`VITE_SITE_URL`,
 `VITE_CONTACT_EMAIL`, `VITE_ADSENSE_*`, set in a frontend .env file (template:
-the "Public site" section of the root `.env.example`). Static assets (favicons,
+the "Public site" section of the root `.env.example`). Wording about Strava import, policies included, follows
+`VITE_STRAVA_ENABLED` (`features.ts`; `tests/public/stravaWording.test.ts` renders every page both ways). Static assets (favicons,
 OG image, the push service worker `message-notifications.js`) are in `frontend/public/`.

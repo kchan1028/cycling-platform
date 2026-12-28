@@ -1,6 +1,7 @@
 import React from 'react';
 import {Link} from 'react-router-dom';
 import {PageHead, PublicLayout} from '../components';
+import {STRAVA_ENABLED} from '../../features';
 import {pageMeta} from '../site';
 
 const env = (import.meta as any).env || {};
@@ -43,7 +44,7 @@ export function AboutPage() {
    </ul>
    <h2>What it doesn’t do (yet)</h2>
    <ul>
-    <li>Garmin ride import is unavailable. Import rides from Strava, Wahoo, or a FIT file.</li>
+    <li>Garmin ride import is unavailable. {STRAVA_ENABLED ? 'Import rides from Strava, Wahoo, or a FIT file' : 'Upload rides as FIT files'}.</li>
     <li>No running workouts with pace targets.</li>
     <li>It doesn’t diagnose, treat or give medical advice, and it doesn’t promise performance gains.</li>
    </ul>
@@ -116,22 +117,42 @@ export function PrivacyPage() {
     Heart rate, power, FTP, weight and the load and readiness figures we calculate from them can reveal things about your health, so we treat
     them as health data. We process them only with your explicit consent, given at sign-up, and only to run your training: to show it back to you,
     calculate zones, load and readiness, plan sessions, and show it to coaches you accept. You can withdraw consent in My profile at any time;
-    doing so disconnects Strava and deletes your imported activities and readiness history. Washington, Nevada and Connecticut residents: see
+    doing so {STRAVA_ENABLED && 'disconnects Strava and '}deletes your rides, readiness history and daily check-ins. Washington, Nevada and Connecticut residents: see
     our <Link to="/health-data-privacy/">consumer health data policy</Link>.
    </p>
 
+   <h2>Rides you upload</h2>
+   <p>
+    When you upload a ride’s FIT file, we store its name, sport type, start time, duration, distance, elevation gain, average and normalised
+    power, average and maximum heart rate, average cadence, a training-load figure, the device that recorded it and its lap starts. We also
+    store figures worked out from the recording, such as best power over set durations, time in zones, temperature and altitude, and where
+    each climb starts and ends, with your time, power and heart rate on it.
+   </p>
+   <p>
+    We keep the FIT file itself, including its GPS route and second-by-second data, only if you choose to keep it with the ride. You can
+    remove a kept file at any time. If you import a zip of FIT files, each file waits on our server until it has been read.
+   </p>
+   <p>
+    A coach sees your route maps only if you turn that on in My profile. If you create a link to share a ride, anyone with the link can see
+    that ride, and its route if you include it, until you remove the link. If you turn on the street map under a route, your browser loads
+    map images for that area from OpenStreetMap.
+   </p>
+
+   {STRAVA_ENABLED && <>
    <h2>Strava</h2>
    <p>
     Connecting Strava is optional. If you connect it, we ask Strava for read access to your activities, including ones you’ve marked private,
     and store the access and refresh tokens it issues (encrypted). For each imported activity we store the name, sport type, start time,
     duration, distance, elevation gain, average and normalised power, best power over set durations, average and maximum heart rate,
     average cadence, Strava’s relative effort, your description, and a training-load figure. We also store the heart-rate and power zones from
-    your Strava account. We don’t store GPS routes, maps or second-by-second data streams.
+    your Strava account, and where each climb on a ride starts and ends. We don’t store GPS routes, maps or second-by-second data streams from
+    Strava.
    </p>
    <p>
     When you disconnect Strava, or revoke access from Strava’s settings, we revoke our access and delete the tokens, zones and every
     activity imported from Strava. Activities you delete on Strava are deleted here too. Strava’s own privacy policy covers data on Strava.
    </p>
+   </>}
 
    <h2>Garmin Connect</h2>
    <p>
@@ -164,7 +185,7 @@ export function PrivacyPage() {
 
    <h2>Who can see your data</h2>
    <ul>
-    <li><strong>Coaches:</strong> a coach can invite you by your email address. Until you accept, the coach sees only your display name and that the invitation is pending. Once you accept, the coach can see your profile, calendar, workouts and generated weekly plans (including the training analysis behind them), and can place draft workouts on your calendar. Removing a coach ends their access. Coaches never see your email, password or Strava tokens.</li>
+    <li><strong>Coaches:</strong> a coach can invite you by your email address. Until you accept, the coach sees only your display name and that the invitation is pending. Once you accept, the coach can see your profile, calendar, workouts and generated weekly plans (including the training analysis behind them), and can place draft workouts on your calendar. Removing a coach ends their access. Coaches never see your email, your password or the access tokens of services you connect.</li>
     <li><strong>Other riders:</strong> if you join an event or challenge, your display name appears on its participant list or leaderboard.</li>
     <li><strong>Home location</strong> is used only to show you announcements for your area; it isn’t shown to other riders.</li>
     <li>We don’t sell personal data or share it for targeted advertising, and we don’t use your training data to target ads.</li>
@@ -175,7 +196,7 @@ export function PrivacyPage() {
     <li><strong>Supabase</strong> hosts our PostgreSQL database.</li>
     <li>Our <strong>application and website hosting providers</strong> run the server and deliver the pages.</li>
     <li>Our <strong>email provider</strong> sends account emails (confirmation, password reset, retention notices).</li>
-    <li><strong>Strava</strong>, only if you connect it.</li>
+    {STRAVA_ENABLED && <li><strong>Strava</strong>, only if you connect it.</li>}
     <li><strong>Garmin</strong>, only if you connect it, and only for workouts you send.</li>
     <li><strong>Wahoo</strong>, only if you connect it, and only for workouts you send.</li>
     {GA_ENABLED && <li><strong>Google Analytics</strong> measures visits to the public pages.</li>}
@@ -190,7 +211,7 @@ export function PrivacyPage() {
    <h2>Legal bases (EU and UK)</h2>
    <ul>
     <li><strong>Contract:</strong> to provide your account, workouts, plans and files.</li>
-    <li><strong>Explicit consent:</strong> for health-related training data and Strava imports.</li>
+    <li><strong>Explicit consent:</strong> for health-related training data{STRAVA_ENABLED && ' and Strava imports'}.</li>
     <li><strong>Legitimate interests:</strong> to keep the service secure, for example rate-limiting sign-in attempts.</li>
     {GA_ENABLED && <li><strong>Legitimate interests:</strong> to understand which public pages and tools are used. In the EU, EEA, UK and Switzerland this is measured without analytics cookies.</li>}
     {ADS_ENABLED && <li><strong>Consent:</strong> for advertising cookies, where the law requires it.</li>}
@@ -219,7 +240,8 @@ export function PrivacyPage() {
    <h2>How long we keep data</h2>
    <ul>
     <li>Your account and training data: until you delete your account. Accounts not signed in to for 24 months are deleted, after an email warning 30 days beforehand.</li>
-    <li>Strava data: until you disconnect Strava, revoke access, delete the activity on Strava, or withdraw consent.</li>
+    <li>Uploaded rides: until you withdraw consent or delete your account. A kept FIT file: until you remove it, withdraw consent or delete your account.</li>
+    {STRAVA_ENABLED && <li>Strava data: until you disconnect Strava, revoke access, delete the activity on Strava, or withdraw consent.</li>}
     <li>Invite requests: until we invite you (the request is then replaced by your invite) or turn the request down. An invite you haven’t used stays until we remove it; once you sign up, it’s deleted with your account.</li>
     <li>Sign-in sessions expire after two weeks.</li>
     <li>Database backups kept by our hosting provider expire on their own schedule; deleted data disappears from them as they expire.</li>
@@ -234,7 +256,7 @@ export function PrivacyPage() {
 
    <h2>Security</h2>
    <p>
-    Connections use HTTPS, passwords are hashed, Strava, Garmin and Wahoo tokens are encrypted, and sign-in attempts are rate-limited. If a breach affects your
+    Connections use HTTPS, passwords are hashed, {STRAVA_ENABLED && 'Strava, '}Garmin and Wahoo tokens are encrypted, and sign-in attempts are rate-limited. If a breach affects your
     data, we’ll notify you and the relevant regulators as the law requires.
    </p>
 
@@ -242,7 +264,7 @@ export function PrivacyPage() {
    <ul>
     <li><strong>Access and portability:</strong> download everything we store about you under Privacy &amp; data in My profile.</li>
     <li><strong>Correction:</strong> edit your profile and training data in the app.</li>
-    <li><strong>Deletion:</strong> delete your account in My profile. It’s removed immediately, and our access to Strava, Garmin and Wahoo is revoked.</li>
+    <li><strong>Deletion:</strong> delete your account in My profile. It’s removed immediately, and our access to {STRAVA_ENABLED && 'Strava, '}Garmin and Wahoo is revoked.</li>
     <li><strong>Withdraw consent:</strong> in My profile, at any time.</li>
     <li><strong>Objection and restriction:</strong> contact us.</li>
    </ul>
@@ -269,7 +291,7 @@ export function HealthDataPage() {
     <li>Figures we calculate from these: training load, fitness, fatigue, readiness and relative effort.</li>
    </ul>
    <h2>Where it comes from</h2>
-   <p>From you (profile, workouts, and rides you upload as .FIT files) and, if you connect it, from Strava. From an uploaded ride we keep the same summary as a Strava import, never the GPS track.</p>
+   <p>From you (profile, workouts, and rides you upload as FIT files){STRAVA_ENABLED && ' and, if you connect it, from Strava'}. From an uploaded ride we keep a summary and the figures worked out from it. We keep the file itself, with its GPS route and second-by-second heart rate and power, only if you choose to keep it. The <Link to="/privacy/">privacy policy</Link> lists what we store.</p>
    <p>If you connect Wahoo and import rides, we keep completed cycling summaries, including available power, heart rate and cadence averages.</p>
    <h2>Why we collect and use it</h2>
    <p>
@@ -283,8 +305,8 @@ export function HealthDataPage() {
    </ul>
    <h2>Consent</h2>
    <p>
-    We collect and share health data only with your consent, given at sign-up. You can withdraw it in My profile. That disconnects Strava and
-    deletes imported activities and readiness history.
+    We collect and share health data only with your consent, given at sign-up. You can withdraw it in My profile. That {STRAVA_ENABLED && 'disconnects Strava and '}deletes
+    your rides, readiness history and daily check-ins.
    </p>
    <h2>Your rights</h2>
    <ul>
@@ -343,7 +365,7 @@ export function TermsPage() {
    <h2>Acceptable use</h2>
    <p>Don’t misuse the service: no attempts to access other users’ data, disrupt the service, scrape it at scale, or use it for anything unlawful.</p>
    <h2>Third-party services</h2>
-   <p>Connecting Strava is optional and governed by Strava’s terms. Workout files you download are used on devices and apps we don’t control; how they display a workout may vary.</p>
+   <p>{STRAVA_ENABLED && 'Connecting Strava is optional and governed by Strava’s terms. '}Workout files you download are used on devices and apps we don’t control; how they display a workout may vary.</p>
    <h2>Availability and changes</h2>
    <p>SurgeIQ Lab is provided “as is”. Features may change, and we may suspend accounts that break these terms. We will update this page when the terms change.</p>
    <h2>Contact</h2>

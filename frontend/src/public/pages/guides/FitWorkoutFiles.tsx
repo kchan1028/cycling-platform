@@ -91,7 +91,7 @@ export default function FitWorkoutFiles() {
       <tr><td>Describes</td><td>What to do: steps, durations, targets</td><td>What happened: a recorded ride</td></tr>
       <tr><td>Created by</td><td>A coach, an app, or you — before the ride</td><td>The device, during the ride</td></tr>
       <tr><td>Contains</td><td>Workout and workout-step messages</td><td>Records of power, heart rate, GPS, laps…</td></tr>
-      <tr><td>In SurgeIQ Lab</td><td>What “Download FIT” produces</td><td>What you import from Strava</td></tr>
+      <tr><td>In SurgeIQ Lab</td><td>What “Download FIT” produces</td><td>The ride file you upload</td></tr>
      </tbody>
     </table>
    </div>

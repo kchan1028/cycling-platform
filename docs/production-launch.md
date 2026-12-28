@@ -103,7 +103,7 @@ yours.
 Each is a small pull request:
 
 - A setting that turns Strava off: `VITE_STRAVA_ENABLED`, off in deployed builds unless set to `true`. The signed-in app
-  follows it. The public pages and privacy policy, which still describe Strava import, come next.
+  follows it, and so do the public pages, the privacy and health data policies and the terms.
 - The Strava webhook ignores every event while `STRAVA_WEBHOOK_SUBSCRIPTION_ID` is empty, except on a local machine.
   Today it reads them and checks with Strava before deleting anything, so a fake one can't remove a ride, but it can use up
   the app's Strava requests. Strava's address check still has to work, because it comes before the number exists.

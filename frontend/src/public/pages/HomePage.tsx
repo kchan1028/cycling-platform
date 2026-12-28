@@ -4,7 +4,7 @@ import WorkoutStepChart from '../../components/workout/WorkoutStepChart';
 import {AccountCta, Flow, NextSteps, PublicLayout} from '../components';
 import LoadChart from '../LoadChart';
 import StatsDemo from '../StatsDemo';
-import {pageMeta} from '../site';
+import {ADD_RIDES, pageMeta} from '../site';
 import {EXAMPLES} from '../training-data';
 
 const meta = pageMeta('/');
@@ -43,7 +43,7 @@ export default function HomePage() {
       <div><h3>Plan</h3><p>Lay out multi-week training plans — up to 12 weeks, day by day — and apply them to your calendar in one step.</p></div>
       <div><h3>Structure</h3><p>Build every ride from steps with a duration and a target: % of FTP, watts, heart rate or cadence, with real repeat blocks.</p></div>
       <div><h3>Execute</h3><p>Download any workout as a FIT workout file for a Garmin Edge, or as .ZWO / .ERG for trainer apps.</p></div>
-      <div><h3>Track</h3><p>Import rides from Strava, mark sessions complete, and see training load, FTP-based zones and trends.</p></div>
+      <div><h3>Track</h3><p>{ADD_RIDES}, mark sessions complete, and see training load, FTP-based zones and trends.</p></div>
      </div>
     </div>
    </section>
