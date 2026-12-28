@@ -367,10 +367,11 @@ test('a later file replaces a probable match, and import anyway forces only that
  await expect.poll(() => api.activityFetches()).toBe(2);
 });
 
-test('the health data policy says an uploaded ride keeps a summary and not the GPS track', async ({page}) => {
+test('the health data policy says an uploaded ride keeps a summary, and the file only if you choose to keep it', async ({page}) => {
  await page.goto(baseURL + '/health-data-privacy/');
  await expect(page.getByRole('heading', {name: 'Where it comes from'})).toBeVisible();
- await expect(page.getByText('From you (profile, workouts, and rides you upload as .FIT files) and, if you connect it, from Strava. From an uploaded ride we keep the same summary as a Strava import, never the GPS track.')).toBeVisible();
+ await expect(page.getByText('From you (profile, workouts, and rides you upload as FIT files) and, if you connect it, from Strava. From an uploaded ride we keep a summary and the figures worked out from it. We keep the file itself, with its GPS route and second-by-second heart rate and power, only if you choose to keep it.')).toBeVisible();
+ await expect(page.getByText('never the GPS track')).toHaveCount(0);
  await expect(page.getByText('If you connect Wahoo and import rides, we keep completed cycling summaries, including available power, heart rate and cadence averages.')).toBeVisible();
 });
 
