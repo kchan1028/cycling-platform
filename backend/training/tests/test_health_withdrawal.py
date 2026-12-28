@@ -1,5 +1,6 @@
 """Withdrawing training data consent also clears FTP, weight and every saved figure worked out from the rides."""
 import json
+import re
 from datetime import timedelta
 from importlib import import_module
 from io import StringIO
@@ -15,7 +16,7 @@ from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySum
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build
-from training.services.health_withdrawal import SUMMARY_FIGURE, _by_feel, _notes_without_figures, _summary_beside_its_target, content_version
+from training.services.health_withdrawal import STEP_FIGURES, SUMMARY_FIGURE, _by_feel, _notes_without_figures, _summary_beside_its_target, content_version
 from training.services.workout_block import copy_fields
 
 HR_ZONES = [[0, 121], [121, 147], [147, 163], [163, 179], [179, None]]
@@ -187,6 +188,7 @@ class HealthWithdrawalTests(TestCase):
         ends = {'version': 1, 'steps': [
             {'kind': 'warmup', 'label': 'Warm-up', 'instruction': 'Build gradually. RPE 2–3/10.', 'target': {'type': 'hr_bpm', 'low': 0, 'high': 128}},
             {'kind': 'cooldown', 'label': 'Cool-down', 'instruction': 'Spin easy.', 'target': {'type': 'hr_bpm', 'low': 0, 'high': 121}}]}
+        by_feel = {**ends, 'steps': [{**end, 'target': {'type': 'none'}} for end in ends['steps']]}
         aims = {'version': 1, 'steps': [{'kind': 'repeat', 'count': 2, 'steps': [{'kind': 'work', 'target': {'type': 'hr_bpm', 'low': 147, 'high': 163}}]}]}
         rows = [('Tempo 2 × 12 min', 'HR: 147–163 bpm (from your heart-rate zones)', None, True),
                 ('Tempo', 'Power: 76–85% FTP (223–249 W) from your Profile FTP of 293 W', None, True),
@@ -197,6 +199,10 @@ class HealthWithdrawalTests(TestCase):
                 ('Own range', '140–150 bpm on climbs', None, False),
                 ('Race pacing: Hill', 'Hold 270 W', None, False),   # named by the rider: no plan on it
                 ('By heart rate', '', ends, True),
+                ('By feel', 'Meet at 9', by_feel, False),   # nothing of the rider's in it to delete
+                ('Earlier wording', 'HR: 147–163 bpm (from your Strava HR zones)', None, True),
+                ('Own effort', '', step('RPE moderate. HR 140–150 bpm.'), False),
+                ('Own effort by number', '', step('RPE 5–6/10. HR 140–150 bpm.'), False),
                 ('Own warm-up', 'Hold 270 W', step('Build gradually. RPE 2–3/10.'), False),
                 ('Rated', 'RPE 5–6/10, HR 140–150 bpm. Around 250 W (80% FTP)', step('RPE 5–6/10.'), False),
                 ('Mine', 'Hold 270 W, 150 bpm', step('Hold 270 W'), False)]
@@ -527,6 +533,27 @@ class HealthWithdrawalTests(TestCase):
         self.assertTrue(SUMMARY_FIGURE.search(build('recovery', {'spin_ups': 3}, ctx)[3]))
         for typed in ('Hold 270 W, 150 bpm', 'Stay at 140–150 bpm', '140–150 bpm on climbs', '3 × 10 min easy'):
             self.assertFalse(SUMMARY_FIGURE.search(typed), typed)
+
+    def test_every_step_with_a_figure_is_known_as_the_planners(self):
+        migration = import_module('training.migrations.0101_workout_from_plan')
+        for ctx in ({'mode': 'power', 'ftp': 293, 'hr_zones': HR_ZONES}, {'mode': 'hr', 'ftp': 293, 'hr_zones': HR_ZONES},
+                    {'mode': 'rpe', 'ftp': 293}):
+            for session_type in SESSION_TYPES:
+                structure = build(session_type, {}, ctx)[0]
+                text = json.dumps(structure, ensure_ascii=False)
+                holds = bool(re.search(r'\d (?:bpm\.|W \()', text))
+                for pattern in (STEP_FIGURES, migration.STEP_WORDING):
+                    self.assertEqual(bool(pattern.search(text)), holds, (ctx['mode'], session_type))
+
+    def test_a_riders_own_effort_and_heart_rate_are_kept(self):
+        steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': 'RPE moderate. HR 140–150 bpm.', 'cadence': None, 'ramp': False,
+                                          'duration': {'type': 'time', 'seconds': 1200}, 'target': {'type': 'hr_bpm', 'low': 140, 'high': 150}}]}
+        own = self.post('/api/workouts/', {'name': 'Mine', 'workout_type': 'Tempo', 'notes': 'Meet at 9', 'structure': steps,
+                                           'scheduled_date': self.today.isoformat()}).json()
+        self.assertFalse(own['from_plan'])
+        self.withdraw()
+        kept = self.client.get(f"/api/workouts/{own['id']}/").json()
+        self.assertEqual((kept['notes'], kept['structure']), ('Meet at 9', steps))
 
     def test_a_rider_who_never_withdrew_edits_a_plan_without_a_version(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None, performance_data_confirmed=False, training_zones=None)

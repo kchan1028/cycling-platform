@@ -39,12 +39,18 @@ ROAD = re.compile(r'[+-][\d.]+% for [\d.]+ km')
 # for the same range it's a reason to refuse it while consent is off.
 SUMMARY_FIGURE = re.compile(r'^(?:Easy · |\d+ × [\d.]+ (?:min|s) [@·] (?:\d+–\d+ rpm · )?)(?:<|(\d{1,3})–)(\d{1,3}) bpm\b', re.MULTILINE)
 # The rider's figures as the app words them in a session's or pacing plan's notes, and in a step's instruction.
-NOTE_FIGURES = re.compile(r'bpm \(from your heart-rate zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
+NOTE_FIGURES = re.compile(r'bpm \(from your (?:heart-rate|Strava HR) zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
                           + PACING_SENTENCE.pattern)
 # Parts of those sentences that only they have, which an edited one still in a note after cleaning gives away.
-NOTE_FRAGMENT = re.compile(r'from your heart-rate zones|from your (?:Profile|This Week|Strava) FTP|Pacing plan for|\bW average\b.*\bfrom CP \d|'
+NOTE_FRAGMENT = re.compile(r'from your (?:heart-rate|Strava HR) zones|from your (?:Profile|This Week|Strava) FTP|Pacing plan for|\bW average\b.*\bfrom CP \d|'
                            r'of W′ for the finish', re.IGNORECASE)
-STEP_FIGURES = re.compile(r'\bRPE [^".]+\. (?:HR (?:<|\d+–)\d+ bpm\.|Power (?:<|\d+–)\d+ W \([^)]*% FTP\))|' + PACING_STEP.pattern)
+# How the planner says to ride a step, which comes before the effort and the figure (coaching/sessions.py:build). A rider
+# may write those two alone.
+STEP_CUES = ('Even pacing.', 'Steady; flat or rolling terrain.', 'Hard but controlled; opens the legs.', 'Spin 85–95 rpm, no efforts.',
+             'Sit in on climbs; stay under the top of the range except brief efforts and skip the final surge.',
+             'Smooth, relaxed upper body; same effort, faster legs.', *lib.INTERVAL_HOW.values())
+STEP_FIGURES = re.compile(f"(?:{'|'.join(map(re.escape, STEP_CUES))}) RPE (?:{'|'.join(map(re.escape, lib.RPE.values()))})"
+                          r'\. (?:HR (?:<|\d+–)\d+ bpm\.|Power (?:<|\d+–)\d+ W \([^)]*% FTP\))|' + PACING_STEP.pattern)
 PERIOD = re.compile(r'\b\d+-week\b|\blast \d+ (?:days|weeks)\b')   # in a load check's comparison with recent riding
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 

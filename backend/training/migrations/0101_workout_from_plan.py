@@ -4,9 +4,16 @@ import re
 from django.db import migrations, models
 
 # Sentences only the app writes, in full so that a rider's own "RPE 5–6/10" or "(80% FTP)" doesn't count.
-NOTE_WORDING = re.compile(r'bpm \(from your heart-rate zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
+NOTE_WORDING = re.compile(r'bpm \(from your (?:heart-rate|Strava HR) zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
                           r'Pacing plan for .*?: about \d+ min at \d+ W average')
-STEP_WORDING = re.compile(r'\bRPE [^".]+\. (?:HR (?:<|\d+–)\d+ bpm\.|'
+# A step's instruction: how to ride it, the effort and then the figure, all as the planner words them. A rider may write
+# the last two alone.
+STEP_WORDING = re.compile(r'(?:Even pacing|Steady; flat or rolling terrain|Hard but controlled; opens the legs|Spin 85–95 rpm, no efforts|'
+                          r'Sit in on climbs; stay under the top of the range except brief efforts and skip the final surge|'
+                          r'Smooth, relaxed upper body; same effort, faster legs|Hard from the start and hold it to the end|'
+                          r'All-out from a rolling start, seated or standing)\. RPE '
+                          r'(?:1–2/10|2–3/10|3–4/10|3–5/10, harder only on short efforts|5–6/10|6–7/10|7–8/10|8–9/10|9/10|10/10, all-out)'
+                          r'\. (?:HR (?:<|\d+–)\d+ bpm\.|'
                           r'Power (?:<|\d+–)\d+ W \([^)]*% FTP\))|\d+ W on [+-][\d.]+% for [\d.]+ km, about \d+ min')
 
 # The first and last step the planner gives its rides (a recovery spin has neither), as (kind, label, instruction).
@@ -19,8 +26,9 @@ def _written_by_app(version):
     structure = version.get('structure') or {}
     steps = structure.get('steps') or []
     ends = [(step.get('kind'), step.get('label'), step.get('instruction')) for step in (steps[:1] + steps[-1:])]
-    if ends == PLANNER_ENDS:
-        return True
+    targets = [step.get('target') or {} for outer in steps for step in (outer.get('steps') or [outer])]
+    if ends == PLANNER_ENDS and any(target.get('type') in ('hr_bpm', 'power_watts') for target in targets):
+        return True   # by feel or share of FTP they hold nothing of the rider's
     steps = json.dumps(structure, ensure_ascii=False)
     return bool(NOTE_WORDING.search(version.get('notes') or '') or STEP_WORDING.search(steps))
 
