@@ -2,6 +2,11 @@
 // breadcrumb trail and sitemap inclusion. Used by the client (head updates),
 // the pre-renderer (static HTML per route) and sitemap/robots generation.
 
+import {STRAVA_ENABLED} from '../features';
+
+// How a rider's rides get into an account, for the pages that describe one.
+export const ADD_RIDES = STRAVA_ENABLED ? 'Import rides from Strava' : 'Upload your rides as FIT files';
+
 export const SITE_NAME = 'SurgeIQ Lab';
 export const DEFAULT_DESCRIPTION =
  'Free cycling stats and tools without another subscription: power zones, structured workouts, training plans and FIT workout files, plus guides that explain the numbers.';
@@ -94,15 +99,15 @@ const ACCOUNT_FAQ = [
  {q: 'Do I need an account to use the tools?',
   a: 'No. The public tools work without an account and will keep working without one.'},
  {q: 'What does an account add?',
-  a: 'It keeps what you build. You can save workouts and training plans, schedule them on a calendar, keep your FTP and zones on file, import rides from Strava and follow your training load and history over time, from any device you sign in on.'},
+  a: `It keeps what you build. You can save workouts and training plans, schedule them on a calendar, keep your FTP and zones on file, ${STRAVA_ENABLED ? 'import rides from Strava' : 'upload your rides'} and follow your training load and history over time, from any device you sign in on.`},
  {q: 'What happens to the email in my invite request?',
   a: 'It is used only to decide on and send your invite. Requesting an invite does not create an account, and the request is deleted once you are invited or it is turned down.'},
  {q: 'What happens to what I enter in the tools today?',
   a: 'Values you type into the calculators stay in your browser. When you download a FIT file from the workout builder, the workout is sent to our server only to build the file and is not stored. Nothing is kept between visits.'},
  {q: 'Can coaches use accounts?',
   a: 'Yes, with an invite. Coaches write multi-week plans once, assign them to athletes who accept an invitation, review them as drafts and publish them when they are ready.'},
- {q: 'Do accounts sync with Strava or my bike computer?',
-  a: 'You can import rides from Strava once you connect it. Workouts download as FIT files for bike computers such as a Garmin Edge, or as .ZWO and .ERG files for trainer apps. If you connect Garmin or Wahoo, you can also send a workout straight to your Garmin Connect calendar or your Wahoo ELEMNT.'},
+ {q: `Do accounts sync with ${STRAVA_ENABLED ? 'Strava or ' : ''}my bike computer?`,
+  a: `${STRAVA_ENABLED ? 'You can import rides from Strava once you connect it.' : 'You add rides by uploading the FIT files your bike computer records.'} Workouts download as FIT files for bike computers such as a Garmin Edge, or as .ZWO and .ERG files for trainer apps. If you connect Garmin or Wahoo, you can also send a workout straight to your Garmin Connect calendar or your Wahoo ELEMNT.`},
 ];
 
 // Plain text: rendered on the guides and mirrored as FAQPage markup. Garmin
@@ -584,23 +589,23 @@ export const PAGES: PageMeta[] = [
 
  {path: '/accounts/', kind: 'website', sitemap: true, crumbs: [crumb('Free accounts', '/accounts/')], faq: ACCOUNT_FAQ,
   title: 'Free Accounts, Invite-Only for Now: Save Workouts, Plans & Rides',
-  description: 'Free cycling stats, no subscription. Free accounts save workouts and plans, import rides from Strava and track training load. Request an invite.'},
+  description: `Free cycling stats, no subscription. Free accounts save workouts and plans, ${STRAVA_ENABLED ? 'import rides from Strava' : 'keep the rides you upload'} and track training load. Request an invite.`},
 
  {path: '/about/', kind: 'trust', sitemap: true, crumbs: [crumb('About', '/about/')],
   title: 'About SurgeIQ Lab', description: 'Why SurgeIQ Lab exists, what it does today, what it does not do yet, and how the public guides and tools are written.'},
  {path: '/contact/', kind: 'trust', sitemap: true, crumbs: [crumb('Contact', '/contact/')],
   title: 'Contact SurgeIQ Lab', description: 'How to reach SurgeIQ Lab with questions, bug reports, data requests or corrections to our guides.'},
  {path: '/privacy/', kind: 'trust', sitemap: true, crumbs: [crumb('Privacy', '/privacy/')],
-  published: PUBLISHED, updated: '2026-12-17',
+  published: PUBLISHED, updated: '2026-12-28',
   title: 'Privacy Policy', description: 'What data SurgeIQ Lab stores, why, who can see it, how long it is kept, the cookies it uses, and your privacy rights.'},
  {path: '/health-data-privacy/', kind: 'trust', sitemap: true, crumbs: [crumb('Health data privacy', '/health-data-privacy/')],
-  published: '2026-10-12', updated: '2026-10-12',
+  published: '2026-10-12', updated: '2026-12-28',
   title: 'Consumer Health Data Privacy Policy', description: 'The heart-rate, power and training data SurgeIQ Lab collects, why, who it is shared with, and how to access or delete it.'},
  {path: '/accessibility/', kind: 'trust', sitemap: true, crumbs: [crumb('Accessibility', '/accessibility/')],
   published: '2026-10-12', updated: '2026-10-12',
   title: 'Accessibility Statement', description: 'How accessible SurgeIQ Lab is, its known limitations, and how to report an accessibility problem.'},
  {path: '/terms/', kind: 'trust', sitemap: true, crumbs: [crumb('Terms', '/terms/')],
-  published: PUBLISHED, updated: PUBLISHED,
+  published: PUBLISHED, updated: '2026-12-28',
   title: 'Terms of Use', description: 'The terms for using SurgeIQ Lab, including the fitness disclaimer, accounts, your content and third-party services.'},
 ];
 

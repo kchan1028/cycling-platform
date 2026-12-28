@@ -3,7 +3,8 @@ import {Link} from 'react-router-dom';
 import Article from '../Article';
 import WorkoutStepChart from '../../components/workout/WorkoutStepChart';
 import {AccountCta, Flow, NextSteps, PageHead, PublicLayout, WorkoutFigure, ZoneScale} from '../components';
-import {PAGES, pageMeta} from '../site';
+import {STRAVA_ENABLED} from '../../features';
+import {ADD_RIDES, PAGES, pageMeta} from '../site';
 import {EXAMPLES} from '../training-data';
 import {GARMIN_SERIES} from './guides/garmin/shared';
 
@@ -261,7 +262,7 @@ export function AthletesPage() {
     </section>
     <section className="band split">
      <div><h2>Ride it</h2><p>Download a workout — or a whole week — as FIT workout files for a Garmin Edge, or as .ZWO / .ERG for trainer apps. See <Link to="/guides/export-workout-to-garmin/">how to get a workout onto your Garmin Edge</Link>.</p></div>
-     <div><h2>Track</h2><p>Import rides from Strava, mark sessions complete, and see training load, zones based on your FTP, and trends. A daily suggestion leans easier when your logged readiness is low or fatigue is high.</p></div>
+     <div><h2>Track</h2><p>{ADD_RIDES}, mark sessions complete, and see training load, zones based on your FTP, and trends. A daily suggestion leans easier when your logged readiness is low or fatigue is high.</p></div>
     </section>
     <div style={{padding: '8px 0 64px'}}>
      <AccountCta className="btn btn-primary" event="training_plan_cta" soon>Create an account</AccountCta>
@@ -290,7 +291,7 @@ export function CoachesPage() {
     </section>
     <section className="band split">
      <div><h2>Assign and publish</h2><p>Invite athletes by email; once they accept, assign a plan from a start date and it appears on their calendar as drafts only you can see. Remove or adjust drafts, then publish when ready.</p></div>
-     <div><h2>Athletes stay in control of their accounts</h2><p>Athletes decide who coaches them: they accept invitations and can remove a coach at any time. Device exports belong to the athlete, and coaches never handle athletes’ device or Strava credentials.</p></div>
+     <div><h2>Athletes stay in control of their accounts</h2><p>Athletes decide who coaches them: they accept invitations and can remove a coach at any time. Device exports belong to the athlete, and coaches never handle athletes’ device {STRAVA_ENABLED && 'or Strava '}credentials.</p></div>
     </section>
     <div style={{padding: '8px 0 64px'}}>
      <AccountCta className="btn btn-primary" event="training_plan_cta" soon>Create a coach account</AccountCta>

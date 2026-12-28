@@ -2,6 +2,7 @@ import React from 'react';
 import {Link} from 'react-router-dom';
 import Article from '../../Article';
 import {NextSteps} from '../../components';
+import {STRAVA_ENABLED} from '../../../features';
 import {pageMeta} from '../../site';
 import {
  BASE, BENCHMARK_W, EASY, HOT_WEEK, LOWER_HR, MORE_WATTS, RIDES_EACH, TEMPO, benchmark, ef2, mixedAverages,
@@ -192,8 +193,9 @@ export default function EfficiencyFactor() {
     <strong>In SurgeIQ Lab.</strong> Efficiency Factor in Sensor Trends and on the Performance page is part of SurgeIQ
     Lab <Link to="/accounts/">accounts</Link>; that page says what’s available. Sensor Trends shows it for two periods side by side,
     averaged by week or month, with the number of rides behind each average. Performance compares the last 28 days with the 28 before.
-    Only rides with both normalized power and average heart rate count; for rides imported from Strava, normalized power is the weighted
-    average power Strava calculates. Because the averages mix every ride in a period, the page reminds you to compare rides of similar
+    Only rides with both normalized power and average heart rate count; {STRAVA_ENABLED
+     ? 'for rides imported from Strava, normalized power is the weighted average power Strava calculates.'
+     : 'for rides you upload as FIT files, normalized power is the figure your bike computer saved in the file.'} Because the averages mix every ride in a period, the page reminds you to compare rides of similar
     intensity and duration.
    </p>
    <p className="small">

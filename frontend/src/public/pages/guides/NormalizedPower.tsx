@@ -2,6 +2,7 @@ import React from 'react';
 import {Link} from 'react-router-dom';
 import Article from '../../Article';
 import {NextSteps} from '../../components';
+import {STRAVA_ENABLED} from '../../../features';
 import {pageMeta} from '../../site';
 import {NormalizedPowerChart} from '../../NormalizedPowerChart';
 import {FTP, TABLE_KEYS, workoutPower} from '../../normalizedPower';
@@ -113,8 +114,9 @@ export default function NormalizedPower() {
     of FTP and you get <Link to="/guides/efficiency-factor/">Efficiency Factor</Link>, a check on aerobic fitness.
    </p>
    <p>
-    <strong>In SurgeIQ Lab:</strong> for rides imported from Strava, the normalized power shown is the weighted average power Strava
-    calculates, which Strava describes as similar to normalized power, and training load is calculated from it and your FTP. The <Link
+    <strong>In SurgeIQ Lab:</strong> {STRAVA_ENABLED
+     ? 'for rides imported from Strava, the normalized power shown is the weighted average power Strava calculates, which Strava describes as similar to normalized power,'
+     : 'for rides you upload as FIT files, the normalized power shown is the figure your bike computer saved in the file,'} and training load is calculated from it and your FTP. The <Link
     to="/tools/workout-builder/" data-track="guide_to_tool">workout builder</Link> estimates a planned session differently: its average
     intensity is the time-weighted average of the %FTP targets, and its load adds up hours × intensity² × 100 step by step. For steady sessions
     the two methods agree; for interval sessions the builder’s estimate is lower ({vo2.builderLoad} rather than {Math.round(vo2.load)} for the

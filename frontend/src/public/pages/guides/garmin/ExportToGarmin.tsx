@@ -2,6 +2,7 @@ import React from 'react';
 import {Link} from 'react-router-dom';
 import Article from '../../../Article';
 import {AccountCta, Flow, NextSteps, WorkoutFigure} from '../../../components';
+import {STRAVA_ENABLED} from '../../../../features';
 import {pageMeta} from '../../../site';
 import {Faq, GARMIN, SeriesNav, THRESHOLD_2X15} from './shared';
 
@@ -177,13 +178,13 @@ export default function ExportToGarmin() {
     <li>Old copies of the same workout deleted, so you don’t start last week’s version.</li>
    </ul>
 
-   <h2 id="loop">After the ride: Strava, and planned vs completed</h2>
+   <h2 id="loop">After the ride: {STRAVA_ENABLED && 'Strava, and '}planned vs completed</h2>
    <p>Getting the workout onto the Edge is half the loop. The other half is what happens to the ride afterwards:</p>
    <Flow label="From plan to completed ride" steps={[
     {title: 'Plan', detail: 'SurgeIQ Lab writes the workout'},
     {title: 'Execute', detail: 'the Edge steps you through it'},
     {title: 'Record', detail: 'the Edge records the ride'},
-    {title: 'Sync', detail: 'the ride reaches Strava'},
+    STRAVA_ENABLED ? {title: 'Sync', detail: 'the ride reaches Strava'} : {title: 'Upload', detail: 'you add the ride’s FIT file'},
     {title: 'Analyze', detail: 'planned vs completed'},
     {title: 'Adapt', detail: 'coming later'},
    ]}/>
@@ -193,14 +194,16 @@ export default function ExportToGarmin() {
      <tbody>
       <tr>
        <td>Build a workout, download the FIT file and ride it from the Edge’s workout list.</td>
-       <td>A weekly plan with Export to Garmin on each ride or the whole week; rides imported from Strava; each planned session matched to the ride that completed it, with time against plan and average heart rate and power.</td>
+       <td>A weekly plan with Export to Garmin on each ride or the whole week; {STRAVA_ENABLED ? 'rides imported from Strava' : 'rides you upload as FIT files'}; each planned session matched to the ride that completed it, with time against plan and average heart rate and power.</td>
        <td>Upcoming sessions that adjust themselves to what you rode. Direct sending to Garmin Connect only if Garmin approves it.</td>
       </tr>
      </tbody>
     </table>
    </div>
    <p>
-    The Sync step depends on your own Garmin Connect account being linked to Strava; SurgeIQ Lab reads rides from Strava, not from Garmin.
+    {STRAVA_ENABLED
+     ? 'The Sync step depends on your own Garmin Connect account being linked to Strava; SurgeIQ Lab reads rides from Strava, not from Garmin.'
+     : 'The Upload step is yours: copy the ride’s FIT file from the Edge, or download it from Garmin Connect, and upload it to SurgeIQ Lab, which doesn’t read rides from Garmin.'}{' '}
     See <Link to="/accounts/">what free accounts will include</Link>.
    </p>
 

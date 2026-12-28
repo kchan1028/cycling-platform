@@ -1,10 +1,10 @@
 import React from 'react';
 import {Link} from 'react-router-dom';
-import {accountsEnabled} from '../../features';
+import {accountsEnabled, STRAVA_ENABLED} from '../../features';
 import {PublicLayout} from '../components';
 import LoadChart from '../LoadChart';
 import RequestInvite from '../RequestInvite';
-import {pageMeta} from '../site';
+import {ADD_RIDES, pageMeta} from '../site';
 
 const meta = pageMeta('/accounts/');
 const ADS_ENABLED = Boolean(((import.meta as any).env || {}).VITE_ADSENSE_CLIENT);
@@ -15,7 +15,7 @@ const ADDS = [
  {title: 'Save your work', text: 'Keep the workouts you build in your own library and come back to them, instead of rebuilding a session every visit.'},
  {title: 'Plan on a calendar', text: 'Lay out training plans of up to 12 weeks and apply them from any Monday; each workout lands on its day.'},
  {title: 'Set up once', text: 'Keep your FTP, weekly hours and goal on file, so every workout shows your own watts and zones without re-entering numbers.'},
- {title: 'Track your history', text: 'Import rides from Strava, mark sessions complete, and see how weeks and months of training add up.'},
+ {title: 'Track your history', text: `${ADD_RIDES}, mark sessions complete, and see how weeks and months of training add up.`},
  {title: 'Follow your training load', text: 'See load and form over time, with a daily suggestion that leans easier when readiness is low or fatigue is high.'},
  {title: 'Use any device', text: 'Sign in on a phone, a laptop or the computer next to your trainer and find the same plan and history.'},
 ];
@@ -127,8 +127,8 @@ export default function AccountsPage() {
 
      <h2 id="history">Your dashboard and training history</h2>
      <p>
-      Your day opens on today’s session, readiness and load at a glance. Connect Strava to import rides with duration, distance, power,
-      heart rate and cadence, mark planned sessions complete, and see performance trends over time — the view that tells you
+      Your day opens on today’s session, readiness and load at a glance. {STRAVA_ENABLED ? 'Connect Strava to import rides' : 'Upload a ride’s FIT file to keep it'} with
+      duration, distance, power, heart rate and cadence, mark planned sessions complete, and see performance trends over time — the view that tells you
       whether a plan is working.
      </p>
 
@@ -138,9 +138,9 @@ export default function AccountsPage() {
       FIT file, the workout is sent to our server only to build the file and isn’t stored.
      </p>
      <p>
-      With an account, your workouts, plans and profile are stored so they can be shown back to you. Strava is only involved if you connect
-      it, and disconnecting revokes our access and deletes what was imported from Strava. A coach sees your training only after you accept their invitation, and you can remove
-      a coach at any time. The <Link to="/privacy/">privacy policy</Link> sets out exactly what is stored.
+      With an account, your workouts, plans and profile are stored so they can be shown back to you.{STRAVA_ENABLED &&
+       ' Strava is only involved if you connect it, and disconnecting revokes our access and deletes what was imported from Strava.'} A coach
+      sees your training only after you accept their invitation, and you can remove a coach at any time. The <Link to="/privacy/">privacy policy</Link> sets out exactly what is stored.
      </p>
 
      <h2 id="free">Why the tools are free</h2>

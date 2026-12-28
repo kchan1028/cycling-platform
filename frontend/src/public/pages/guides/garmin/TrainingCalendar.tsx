@@ -85,7 +85,7 @@ export default function TrainingCalendar() {
      <tbody>
       <tr><td>Build a workout and download a FIT file (free, no account)</td><td>Available now</td></tr>
       <tr><td>Weekly plan with Export to Garmin on each ride, and the whole week as a .zip</td><td>With a free account (invite-only for now)</td></tr>
-      <tr><td>Each session linked to the Strava ride that completed it</td><td>With a free account (invite-only for now)</td></tr>
+      <tr><td>Each session linked to the ride that completed it</td><td>With a free account (invite-only for now)</td></tr>
       <tr><td>Sessions appearing on the Garmin calendar automatically</td><td>Not available: needs Garmin’s Training API approval</td></tr>
       <tr><td>Edits in SurgeIQ Lab updating your Garmin calendar</td><td>Not available, for the same reason</td></tr>
      </tbody>
