@@ -9,7 +9,7 @@ from rest_framework.response import Response
 
 from training.auth import current_athlete
 from training.models import DragTest
-from training.services.drag_results import drag_result, drag_tests, names_of_missing_pairs, saved_runs
+from training.services.drag_results import drag_result, drag_tests, saved_runs, with_names
 from training.views.recorded_intervals import lock_ride, own_ride
 
 MAX_NAME = 40
@@ -38,8 +38,8 @@ class DragTestInput(serializers.Serializer):
 
 @api_view(['GET', 'PUT', 'DELETE'])
 def ride_drag_test(request, activity_id):
-    """GET the ride's out-and-back pairs and result. PUT the position on each pair (blank for none), bike weight and
-    tyres. DELETE what was entered."""
+    """GET the ride's out-and-back pairs and result. PUT the position on each pair (blank for none; a pair left out
+    keeps its name), bike weight and tyres. DELETE what was entered."""
     ride = own_ride(request, activity_id)
     if request.method == 'GET':
         return Response(drag_result(ride, DragTest.objects.filter(activity=ride).first()))
@@ -53,17 +53,14 @@ def ride_drag_test(request, activity_id):
     fields = entry.validated_data
     with transaction.atomic():
         locked = lock_ride(ride)
-        found = saved_runs(locked)
-        runs = {(run['start_seconds'], run['end_seconds']) for run in found}
+        runs = {(run['start_seconds'], run['end_seconds']) for run in saved_runs(locked)}
         if not runs:
             raise ValidationError('No out-and-back passes were found on this ride.')
         # Both times must match: a new analysis can keep a pair's start and move its end, which makes it another pair.
         if any((setup['start_seconds'], setup['end_seconds']) not in runs for setup in fields['setups']):
             raise ValidationError('The ride was analysed again and its passes changed. Reload the page and try again.')
-        setups = [dict(setup) for setup in fields['setups'] if setup['name']]
-        # The rider can't see the pairs this analysis left out, so their names stay for when they are found again.
         before = DragTest.objects.filter(activity=locked).first()
-        setups += names_of_missing_pairs(before.setups if before else [], found)
+        setups = with_names(before.setups if before else [], fields['setups'])
         test, _ = DragTest.objects.update_or_create(
             activity=locked, defaults={'bike_kg': fields['bike_kg'], 'crr': fields['crr'], 'setups': setups})
     return Response(drag_result(locked, test))

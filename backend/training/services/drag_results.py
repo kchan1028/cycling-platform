@@ -30,9 +30,11 @@ def _same_pair(run, setup):
     return all(abs(run[end] - setup[end]) <= SAME_PAIR_SECONDS for end in ('start_seconds', 'end_seconds'))
 
 
-def names_of_missing_pairs(setups, runs):
-    """The saved names whose pairs aren't among these, such as while a sensor correction leaves them out."""
-    return [setup for setup in setups if not any(_same_pair(run, setup) for run in runs)]
+def with_names(setups, sent):
+    """The saved names with the ones sent put in: a blank clears its pair's name, and a pair that wasn't sent keeps its
+    name, since a sensor correction may have left it out of the page the rider saved from."""
+    kept = [setup for setup in setups if not any(_same_pair(pair, setup) for pair in sent)]
+    return kept + [dict(pair) for pair in sent if pair['name']]
 
 
 def _name(run, setups):

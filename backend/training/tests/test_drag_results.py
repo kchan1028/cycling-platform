@@ -124,6 +124,10 @@ class DragTestApiTests(TestCase):
         Activity.objects.filter(pk=self.activity.pk).update(best_efforts={'drag_runs': self.runs})
         names = [pair['setup'] for pair in self.client.get(self.url()).json()['pairs']]
         self.assertEqual(names, ['Drops', None, 'hoods', 'Aero'])
+        # Saved from a page opened while they were missing, after they were found again.
+        self.assertEqual(self.put(names=('', 'Tops')).status_code, 200)
+        names = [pair['setup'] for pair in self.client.get(self.url()).json()['pairs']]
+        self.assertEqual(names, [None, 'Tops', 'hoods', 'Aero'])
 
     def test_an_old_page_cannot_name_a_pair_that_now_ends_elsewhere(self):
         first = self.runs[0]
