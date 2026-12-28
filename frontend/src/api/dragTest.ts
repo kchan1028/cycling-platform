@@ -19,8 +19,9 @@ export interface DragTestSummary {
  ride: number; name: string; started_at: string; positions: DragPosition[]; comparisons: DragComparison[];
 }
 export interface DragTests {tests: DragTestSummary[]; rule_confirmed: boolean}
-// What changed: anything left out keeps its saved value. `shown` is used only for a ride with nothing saved yet.
-export interface DragEntry {bike_kg?: number; crr?: number; shown: {bike_kg: number; crr: number}; setups: {start_seconds: number; end_seconds: number; name: string}[]}
+// What changed: anything left out keeps its saved value. `shown`, the bike details on the
+// page, is sent only when nothing was saved for the ride, so an old page can't bring back details removed in another one.
+export interface DragEntry {bike_kg?: number; crr?: number; shown?: {bike_kg: number; crr: number}; setups: {start_seconds: number; end_seconds: number; name: string}[]}
 
 const path = (rideId: string) => `${API_BASE}/activities/${rideId}/drag-test/`;
 
