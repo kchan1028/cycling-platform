@@ -56,8 +56,8 @@ const filledPerformance = {
   {zone: 'Z6 Anaerobic', min: 336, max: null, color: '#d170ff'},
  ],
  peak_performances: [
-  {title: 'Peak 5s Sprint', value: '980 W', sub: '13.6 W/kg', detail: 'Old race · 2025-06-01', tag: 'All-Time Best'},
-  {title: 'Highest NP Activity', value: '268 W', sub: 'Gran fondo', detail: 'Nov 08, 2026', tag: 'Ride Record'},
+  {title: 'Peak 5s Sprint', value: '980 W', sub: '13.6 W/kg', detail: 'Old race · Jun 1, 2025', tag: 'All-Time Best'},
+  {title: 'Highest NP Activity', value: '268 W', sub: 'Gran fondo', detail: 'Nov 8, 2026', tag: 'Ride Record'},
  ],
  training_load: {ctl: 42, atl: 55, tsb: 4},
  hr_vs_power: {efficiency_factor: 1.43, avg_hr: 150, avg_np: 214.5, rides: 4},
@@ -194,7 +194,7 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(page.getByRole('heading', {name: 'Your 20m best is 305 W'})).toBeVisible();
  const best20 = page.locator('article.card').filter({hasText: 'Best 20 min (90 days)'});
  await expect(best20.locator('strong')).toHaveText('305 W');
- await expect(best20.locator('small')).toHaveText('Long ride · 2026-11-08');
+ await expect(best20.locator('small')).toHaveText('Long ride · Nov 8, 2026');
  const form = page.locator('article.card').filter({hasText: 'Form (TSB)'});
  await expect(form.locator('strong')).toHaveText('+4');
  await expect(form.locator('small')).toHaveText('Fitness 42 · Fatigue 55');
@@ -210,7 +210,7 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(page.getByText('5s — Sprint')).toBeVisible();
  await expect(page.getByText('912 W', {exact: true})).toBeVisible();
  await expect(page.getByText('12.7 W/kg')).toBeVisible();
- await expect(page.getByText('Hill repeats · 2026-11-02')).toBeVisible();
+ await expect(page.getByText('Hill repeats · Nov 2, 2026')).toBeVisible();
  await expect(page.getByText('20m — Threshold')).toBeVisible();
  await expect(page.getByText('305 W', {exact: true}).nth(1)).toBeVisible();
  await expect(page.getByText('30s')).toHaveCount(0);
@@ -219,7 +219,7 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  const peaks = page.locator('section').filter({has: page.getByRole('heading', {name: 'Peak 5s Sprint at 980 W'})});
  await expect(peaks.getByText('Peak 5s Sprint', {exact: true})).toBeVisible();
  await expect(peaks.getByText('980 W', {exact: true})).toBeVisible();
- await expect(peaks.getByText('Old race · 2025-06-01')).toBeVisible();
+ await expect(peaks.getByText('Old race · Jun 1, 2025')).toBeVisible();
  await expect(peaks.getByText('Highest NP Activity')).toBeVisible();
  await expect(peaks.getByText('268 W')).toBeVisible();
  await expect(peaks.getByText('Gran fondo')).toBeVisible();
@@ -549,8 +549,8 @@ test('shows durability only for efforts that continued after the work', async ({
  await expect(page.getByRole('heading', {name: '198 W for 1h after 3,000 kJ'})).toBeVisible();
  const sources = page.getByRole('group').filter({hasText: 'Rides behind these efforts'}).first();
  await page.getByText('Rides behind these efforts').first().click();
- await expect(sources.getByText('1h after 3,000 kJ: All day · 2026-10-02')).toBeVisible();
- await expect(sources.getByText('5m after 1,000 kJ: Coasting · 2026-11-08')).toBeVisible();
+ await expect(sources.getByText('1h after 3,000 kJ: All day · Oct 2, 2026')).toBeVisible();
+ await expect(sources.getByText('5m after 1,000 kJ: Coasting · Nov 8, 2026')).toBeVisible();
  await expect(page.getByText('From 4 analysed rides. A dash means no continuous power window was recorded after that amount of work.')).toBeVisible();
 
  await page.goto(baseURL + '/lab');

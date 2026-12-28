@@ -610,7 +610,7 @@ class DailyCheckIn(models.Model):
     HRV_RANGE = (5, 300)
     SLEEP_HOURS_RANGE = (0, 16)
     SORENESS_RANGE = (1, 5)   # 1 none, 5 very sore
-    WEIGHT_KG_RANGE = (25, 250)
+    WEIGHT_KG_RANGE = (25, 300)   # the profile weight uses it too
 
     athlete = models.ForeignKey(Athlete, on_delete=models.CASCADE, related_name='check_ins')
     date = models.DateField()

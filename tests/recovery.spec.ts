@@ -300,7 +300,7 @@ test('the daily check-in takes an optional weight in the rider’s unit and show
 
 test('editing another field after a unit change keeps the saved weight, also at the limits', async ({page}) => {
  const saves: Record<string, unknown>[] = [];
- for (const [unit, kilograms, shown] of [['kg', 68.17, '68.2'], ['lb', 25, '55.1'], ['lb', 250, '551.2']] as const) {
+ for (const [unit, kilograms, shown] of [['kg', 68.17, '68.2'], ['lb', 25, '55.1'], ['lb', 300, '661.4']] as const) {
   await install(page, 'athlete');
   await page.route('http://localhost:8000/**/dashboard/', route => route.fulfill({contentType: 'application/json', body: JSON.stringify(todayDashboard)}));
   await page.route('http://localhost:8000/**/check-ins/**', async route => {
@@ -317,7 +317,7 @@ test('editing another field after a unit change keeps the saved weight, also at 
   await form.getByRole('button', {name: 'Save check-in'}).click();
   await expect(form.getByText('Check-in saved.')).toBeVisible();
  }
- expect(saves.map(save => [save.sleep_hours, save.weight_kg])).toEqual([[8, 68.17], [8, 25], [8, 250]]);
+ expect(saves.map(save => [save.sleep_hours, save.weight_kg])).toEqual([[8, 68.17], [8, 25], [8, 300]]);
 });
 
 test('a saved weight is not carried into the next day as an unsaved change', async ({page}) => {

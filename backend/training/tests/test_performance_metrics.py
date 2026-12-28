@@ -152,7 +152,7 @@ class PerformanceMetricsTests(TestCase):
         data = self.metrics()
         self.assertEqual(data['power_curve'][0]['date'], local_day.isoformat())
         longest = {peak['title']: peak for peak in data['peak_performances']}['Longest Ride']
-        self.assertEqual(longest['detail'], local_day.strftime('%b %d, %Y'))
+        self.assertEqual(longest['detail'], f'{local_day:%b} {local_day.day}, {local_day.year}')
 
     def test_default_profile_does_not_supply_power_to_weight_or_zones(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(performance_data_confirmed=False)

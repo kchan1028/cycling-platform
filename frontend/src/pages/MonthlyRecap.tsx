@@ -4,6 +4,7 @@ import {Link, useSearchParams} from 'react-router-dom';
 import {ChevronLeft, ChevronRight, Share2} from 'lucide-react';
 import {getMonthlyRecap, type MonthlyRecap} from '../api/trends';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
+import LoadProblem from '../components/LoadProblem';
 import './monthlyRecap.css';
 
 // The earliest month the recap covers (the API refuses earlier ones).
@@ -80,10 +81,9 @@ export default function MonthlyRecapPage() {
   ? `${Math.round(recap.elevation_m * 3.28084).toLocaleString()} ft` : `${recap.elevation_m.toLocaleString()} m`;
  return <section className="monthly-recap">
   <Link className="training-analysis-link" to="/performance/trends">Performance Trends</Link>
-  {error && <div><p role="alert">{error}</p>
-   <button type="button" className="outline" onClick={() => setAttempt(previous => previous + 1)}>Try again</button>
+  {error && <div><LoadProblem message={error} onRetry={() => setAttempt(previous => previous + 1)}/>
    {/* A mistyped or future month in the address fails every retry, so offer a way out. */}
-   {requested && <> <Link to="/performance/recap">Go to this month</Link></>}</div>}
+   {requested && <p><Link to="/performance/recap">Go to this month</Link></p>}</div>}
   {!recap && !error && <p role="status">Loading your month…</p>}
   {recap && <>
    <header className="recap-header">

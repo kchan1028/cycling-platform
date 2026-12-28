@@ -5,6 +5,8 @@
 }
 
 .training-analysis a, .training-analysis-link { color: #8ecbff; text-underline-offset: 3px; }
+/* Padding on an inline link makes it easier to tap without moving the text around it. */
+.training-analysis-link { padding-block: 4px; }
 .training-analysis h1 { margin: 0; }
 .training-analysis-panel {
  min-width: 0;

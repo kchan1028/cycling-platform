@@ -25,7 +25,7 @@ export default function PlanOverview({items}: {items: WorkoutTemplateGroupItem[]
         <span style={{color:'#c7cedb', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap'}}>{item.title}</span>
         {item.structure
          ? <WorkoutStepChart structure={item.structure} compact/>
-         : <span style={{color: NON_RIDE.includes(item.workout_type) ? '#5f6b7c' : '#ffb84d', fontSize:'11px'}}>
+         : <span style={{color: NON_RIDE.includes(item.workout_type) ? '#8f9bad' : '#ffb84d', fontSize:'11px'}}>
             {NON_RIDE.includes(item.workout_type) ? item.workout_type : 'Needs structure'}
            </span>}
        </li>

@@ -1,8 +1,9 @@
+import {formatDay} from '../utils/calendarDates';
 import BusyButton from './BusyButton';
 import React, {useEffect, useId, useState} from 'react';
 import {ApiRequestError} from '../api';
 import type {WeightUnit} from '../types/types';
-import {displayWeight, scaleWeight, weightInKilograms} from '../utils/weight';
+import {displayWeight, MAX_WEIGHT_KG, MIN_WEIGHT_KG, scaleWeight, weightInKilograms} from '../utils/weight';
 import {getCheckIns, saveCheckIn, type CheckIn, type CheckInStatus} from '../api/checkIns';
 
 const STATUS_LABEL: Record<CheckInStatus, string> = {well: 'Well', sick: 'Sick', injured: 'Injured'};
@@ -26,13 +27,12 @@ const describe = (entry: CheckIn, unit: WeightUnit) => [
 
 // The limits the server accepts, in kg. In the field they are rounded outwards to its 0.1 steps, so a saved weight at a
 // limit still fits in either unit, and what is sent is held to the limits.
-const [LIGHTEST_KG, HEAVIEST_KG] = [25, 250];
 const weightLimits = (unit: WeightUnit) => ({
- min: Math.floor(displayWeight(LIGHTEST_KG, unit) * 10) / 10, max: Math.ceil(displayWeight(HEAVIEST_KG, unit) * 10) / 10, step: 0.1,
+ min: Math.floor(displayWeight(MIN_WEIGHT_KG, unit) * 10) / 10, max: Math.ceil(displayWeight(MAX_WEIGHT_KG, unit) * 10) / 10, step: 0.1,
 });
 
 const typedKilograms = (value: string, unit: WeightUnit) => value.trim() === '' ? null
- : Math.min(HEAVIEST_KG, Math.max(LIGHTEST_KG, Math.round(weightInKilograms(Number(value), unit) * 100) / 100));
+ : Math.min(MAX_WEIGHT_KG, Math.max(MIN_WEIGHT_KG, Math.round(weightInKilograms(Number(value), unit) * 100) / 100));
 
 // Today's check-in: the rider logs only what they track, and sees the last week beside it.
 export default function DailyCheckIn() {
@@ -186,7 +186,7 @@ export default function DailyCheckIn() {
        <tbody>
         {history.map(entry => (
          <tr key={entry.date}>
-          <th scope="row">{entry.date}</th>
+          <th scope="row">{formatDay(entry.date)}</th>
           <td>{entry.resting_hr ?? '—'}</td>
           <td>{entry.hrv_ms ?? '—'}</td>
           <td>{entry.sleep_hours ?? '—'}</td>

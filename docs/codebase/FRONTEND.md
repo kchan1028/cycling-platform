@@ -9,6 +9,7 @@
 - **App shell.** `App.tsx` → `components/layout/AppShell.tsx`, `Sidebar.tsx`;
   routes in `routes/AppRoutes.tsx` (coach-only and admin-only routes are gated by
   `athlete.role`). The `/coaching` route group gives other accounts a coach-account message and a link to This Week.
+  Any other address shows `pages/PageNotFound.tsx` inside the shell (the public 404 is separate, below).
 - **Error reporting.** `App.tsx` calls `errorReporting.ts:startErrorReporting`, which loads the Sentry SDK as its
   own chunk only when `VITE_SENTRY_DSN` is set at build time (public pages never load it); reports pass through
   `utils/errorScrub.ts:scrubEvent` (README, "Monitoring").
@@ -38,7 +39,11 @@
 `api/index.ts:apiFetch` (CSRF header, 403 → `session-expired`,
 `ApiRequestError` with status). One file per area in `api/`; stateful wrappers in
 `hooks/` (`useWorkouts.ts`, `useWorkoutScheduler.ts`, `useStrava.ts`,
-`usePerformance*.ts`, `useDashboard.ts`).
+`usePerformance*.ts`, `useDashboard.ts`). `useDashboard` and `useWorkouts` return a
+`LoadStatus`; a failed load shows `components/LoadError.tsx`, never stand-in data. Once loaded, data stays on screen and a warning
+(`DashboardWarning`, `components/DashboardProblem.tsx`) shows until a refresh works.
+`routes/AppRoutes.tsx` holds `/today`, `/coaching` and `/admin/*` until the dashboard is ready.
+See `tests/load-failures.spec.ts`.
 
 Use `components/AsyncButton.tsx` for actions that return a promise. It disables
 only the button that started the action until the promise settles. Guard form
@@ -52,6 +57,10 @@ keeps its size. See `tests/async-action-lock.spec.ts`,
 `api/requestActivity.ts:trackRequest` drives `components/RequestIndicator.tsx`
 after 400 ms. Background requests such as message polling and read receipts
 skip the indicator. See `tests/slow-request-indicator.spec.ts`.
+
+Write full dates with `utils/calendarDates.ts:formatDay` ("Dec 16, 2026"). A page whose API can refuse for
+missing consent shows `components/LoadProblem.tsx`, which links to `/profile#data-privacy` instead of offering a retry.
+See `tests/interface-basics.spec.ts`.
 
 ## Public site (`public/`)
 

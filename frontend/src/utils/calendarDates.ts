@@ -10,6 +10,11 @@ export function parseDateKey(key: string) {
  const [year, month, day] = key.split('-').map(Number);
  return new Date(year, month - 1, day);
 }
+// The app's one way to write a full date ("Dec 16, 2026"), from a "YYYY-MM-DD" day or a timestamp.
+export function formatDay(day: string) {
+ const date = /^\d{4}-\d{2}-\d{2}$/.test(day) ? parseDateKey(day) : new Date(day);
+ return date.toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'});
+}
 export function shiftDays(date: Date, count: number) {
  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + count);
 }

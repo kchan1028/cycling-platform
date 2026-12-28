@@ -1,18 +1,20 @@
 import BusyButton from '../components/BusyButton';
 import AsyncButton from '../components/AsyncButton';
 import {formatDistance} from '../utils/distance';
-import type {Athlete, CalendarEvent, Dashboard, Ride, Workout} from '../types/types';
+import type {Athlete, CalendarEvent, Dashboard, DashboardWarning, LoadStatus, Ride, Workout} from '../types/types';
 import React, {useRef, useState} from 'react';
+import {greeting} from '../utils/greeting';
 import {formFinding} from '../utils/chartFindings';
 import {Link, useNavigate} from 'react-router-dom';
 import {BrainCircuit, CalendarDays, ChevronRight, Megaphone, RefreshCw, Upload, Users, XCircle, Zap} from 'lucide-react';
-import {dateKey} from '../utils/calendarDates';
+import {dateKey, formatDay} from '../utils/calendarDates';
 import {apiFetch, API_BASE} from '../api';
 import {joinEvent, leaveEvent} from '../api/events';
 import {uploadFitActivity} from '../api/dashboard';
 import {AI_COACH_ENABLED, EVENTS_ENABLED} from '../features';
 import WorkoutStepChart from '../components/workout/WorkoutStepChart';
 import DeviceConnection from '../components/DeviceConnection';
+import DashboardProblem from '../components/DashboardProblem';
 import WeeklyRideSummary from '../components/WeeklyRideSummary';
 import BikeServiceCard from '../components/BikeServiceCard';
 import WeeklySummaryCard from '../components/WeeklySummaryCard';
@@ -26,16 +28,16 @@ interface StravaStatus {connected: boolean; loading: boolean; syncing: boolean; 
 const EVENT_TYPE_LABEL: Record<string, string> = {race: 'Bike Race', run: 'Running Event', club: 'Club Event', other: 'Other'};
 
 export default function Today({
- athlete, state, recommendation, api, activities, activitiesStatus, strava, announcements,
+ athlete, state, recommendation, warning, activities, activitiesStatus, strava, announcements,
  onConnectStrava, onSyncStrava, onDisconnectStrava,
  setWorkouts, setCalendarDate, setDeviceSyncStatus, loadDashboard, onAnnouncementChange,
 }: {
  athlete: Athlete;
  state: Dashboard['state'];
  recommendation: Dashboard['recommendation'];
- api: string;
+ warning: DashboardWarning;
  activities: Ride[];
- activitiesStatus: 'loading' | 'ready' | 'error';
+ activitiesStatus: LoadStatus;
  strava: StravaStatus;
  announcements: CalendarEvent[];
  onConnectStrava: () => Promise<void>;
@@ -148,9 +150,12 @@ export default function Today({
   }
  };
 
+ const noLoad = state.has_load === false;
+
  return (
   <>
-   <header><div><span className="kicker">{AI_COACH_ENABLED ? 'Adaptive cycling coach' : 'Adaptive training'}</span><h1>Good morning, {athlete.name.split(' ')[0]}.</h1><p>Here’s what your training data says you should do today.</p></div><span className="api">{api}</span></header>
+   <header><div><span className="kicker">{AI_COACH_ENABLED ? 'Adaptive cycling coach' : 'Adaptive training'}</span><h1>{greeting(athlete.name)}</h1><p>{noLoad ? 'Once your rides have a training load, this page fits itself to your training.' : 'Here’s what your training data says you should do today.'}</p></div></header>
+   <DashboardProblem warning={warning} stale="Your training data couldn’t be refreshed, so these numbers may be out of date." onRetry={loadDashboard}/>
    <section className="grid today-recommendation">
     <article className="today"><div className="row"><div><span className="kicker">Today’s recommendation</span><h2>{recommendation.workout.name}</h2></div><div className="score">{Math.round(recommendation.workout.target_intensity*100)}<small>% FTP</small></div></div><div className="meta"><span>{recommendation.workout.duration_minutes} min</span><span>{recommendation.workout.workout_type}</span></div><div style={{margin:'20px 0'}}>{recommendation.workout.structure ? <WorkoutStepChart structure={recommendation.workout.structure} compact/> : null}</div><button onClick={openWorkoutPreview}>Start workout <ChevronRight size={18}/></button></article>
     <article className="coach">{AI_COACH_ENABLED && <BrainCircuit/>}<span className="kicker">{AI_COACH_ENABLED ? 'AI coach' : 'Recommendation insight'}</span><h3>Why this workout?</h3>{recommendation.reasons.map(x=><p key={x}>{x}</p>)}{AI_COACH_ENABLED && <div className="prompt">Ask: “Can I go harder today?”</div>}</article>
@@ -160,7 +165,7 @@ export default function Today({
    <WeeklySummaryCard/>
    <BikeServiceCard/>
 
-   <section className="stats today-readiness"><Card label="Readiness" value={`${state.readiness}/100`} sub="Ready to train"/><Card label="FTP" value={`${athlete.ftp} W`} sub="Current threshold"/><Card label="Fitness" value={state.chronic_load} sub="Chronic load"/><Card label="Form" value={state.form} sub="Fitness − fatigue"/></section>
+   <section className="stats today-readiness"><Card label="Readiness" value={noLoad ? '—' : `${state.readiness}/100`} sub={noLoad ? 'Needs training load' : 'From fitness and fatigue'}/><Card label="FTP" value={`${athlete.ftp} W`} sub="Current threshold"/><Card label="Fitness" value={noLoad ? '—' : state.chronic_load} sub="Chronic load"/><Card label="Form" value={noLoad ? '—' : state.form} sub="Fitness − fatigue"/></section>
    <DailyCheckIn/>
 
    {EVENTS_ENABLED && announcements.length > 0 && (
@@ -235,9 +240,6 @@ export default function Today({
        {recommendation.reasons.map(reason => <p key={reason} style={{margin:'4px 0', fontSize:'13px', color:'#c7cedb'}}>{reason}</p>)}
       </div>
 
-      {api !== 'Live API' && (
-       <p style={{color:'#ffb84d', fontSize:'12px', margin:'0 0 12px'}}>Not connected to the live API ({api}) — adding to your calendar may not be saved.</p>
-      )}
       {startWorkoutError && <p role="alert" className="profile-error" style={{margin:'0 0 12px'}}>{startWorkoutError}</p>}
 
       <div style={{display:'flex', justifyContent:'flex-end', gap:'10px'}}>
@@ -256,7 +258,7 @@ export default function Today({
    )}
 
    <section className="lower">
-    <article aria-label="Training load"><span className="kicker">Training load</span><h3>{formFinding(state.chronic_load, state.acute_load, state.form)}</h3><div className="load"><div><strong>{state.chronic_load}</strong><span>Fitness</span></div><div><strong>{state.acute_load}</strong><span>Fatigue</span></div><div><strong>{state.form}</strong><span>Form</span></div></div></article>
+    <article aria-label="Training load"><span className="kicker">Training load</span><h3>{noLoad ? 'No training load from your rides yet' : formFinding(state.chronic_load, state.acute_load, state.form)}</h3><div className="load"><div><strong>{noLoad ? '—' : state.chronic_load}</strong><span>Fitness</span></div><div><strong>{noLoad ? '—' : state.acute_load}</strong><span>Fatigue</span></div><div><strong>{noLoad ? '—' : state.form}</strong><span>Form</span></div></div></article>
     <article>
      <span className="kicker">Connections</span>
      <h3>Connect your training data</h3>
@@ -271,7 +273,7 @@ export default function Today({
         <button onClick={onDisconnectStrava} disabled={strava.syncing} style={{background:'transparent', color:'#ff6b6b', border:'1px solid #3b2228', padding:'8px 14px', borderRadius:'10px', fontSize:'13px', cursor:'pointer'}}>Disconnect</button>
        </>
       ) : (
-       <AsyncButton onClick={onConnectStrava} style={{background:'#fc4c02', color:'#fff', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
+       <AsyncButton onClick={onConnectStrava} style={{background:'#cc3d00', color:'#fff', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
         <Zap size={17}/> Connect Strava
        </AsyncButton>
       )}
@@ -315,7 +317,7 @@ export default function Today({
             <strong>{act.name || `Activity #${act.id}`}</strong>}
            <span style={{fontSize:'10px', textTransform:'uppercase', background: act.source==='strava'?'rgba(252,76,2,0.2)':'rgba(142,203,255,0.2)', color: act.source==='strava'?'#fc4c02':'#8ecbff', padding:'2px 6px', borderRadius:'4px', fontWeight:700}}>{act.source}</span>
           </div>
-          <small style={{color:'#828d9d'}}>{new Date(act.started_at).toLocaleDateString()} • {Math.round(act.duration_seconds/60)} mins • {formatDistance(act.distance_km, athlete.distance_unit, 2)}</small>
+          <small style={{color:'#828d9d'}}>{formatDay(act.started_at)} • {Math.round(act.duration_seconds/60)} mins • {formatDistance(act.distance_km, athlete.distance_unit, 2)}</small>
          </div>
          <div className="today-activity-metrics">
           <div><small style={{color:'#828d9d', display:'block'}}>Avg Power</small><strong>{act.avg_power ? `${Math.round(act.avg_power)} W` : '—'}</strong></div>

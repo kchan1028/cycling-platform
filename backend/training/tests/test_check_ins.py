@@ -37,7 +37,7 @@ class CheckInTests(TestCase):
 
     def test_implausible_values_and_days_are_refused(self):
         for bad in ({'resting_hr': 20}, {'hrv_ms': 301}, {'sleep_hours': 17}, {'soreness': 0}, {'soreness': 6},
-                    {'weight_kg': 24}, {'weight_kg': 251}, {'weight_kg': 'heavy'},
+                    {'weight_kg': 24}, {'weight_kg': 301}, {'weight_kg': 'heavy'},
                     {'status': 'tired'}, {'note': 'x' * 501}):
             self.assertEqual(self.put(self.today, **bad).status_code, 400, bad)
         self.assertEqual(self.put(self.today + timedelta(days=1)).status_code, 400)

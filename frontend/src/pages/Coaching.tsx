@@ -1,3 +1,4 @@
+import {formatDay} from '../utils/calendarDates';
 import BusyButton from '../components/BusyButton';
 import AsyncButton from '../components/AsyncButton';
 import type {Athlete, WorkoutTemplateGroup} from '../types/types';
@@ -155,7 +156,7 @@ export default function Coaching() {
           onAssigned={(created, startDate, athleteName) => {
            setRosterVersion(v => v + 1);
            setError('');
-           setMessage(`Added ${created.length} draft workouts to ${athleteName}'s calendar, starting ${startDate}. They're hidden from ${athleteName} until you review and publish from their Calendar page.`);
+           setMessage(`Added ${created.length} draft workouts to ${athleteName}'s calendar, starting ${formatDay(startDate)}. They're hidden from ${athleteName} until you review and publish from their Calendar page.`);
           }}
          />
          <AsyncButton

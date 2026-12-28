@@ -1,13 +1,14 @@
 import React from 'react';
 import {Link} from 'react-router-dom';
 import {ArrowRight, BookOpen, Check, Clock, Sparkles} from 'lucide-react';
-import type {Athlete, Dashboard} from '../types/types';
+import type {Athlete, Dashboard, DashboardWarning} from '../types/types';
 import type {GuideProgress} from '../hooks/useGuideProgress';
 import {LIBRARY, type SetupGuide} from './learn/guideContent';
 import {POWER_ZONES} from '../public/training-data';
 import {pageMeta} from '../public/site';
 import {displayWeight} from '../utils/weight';
 import {dateKey} from '../utils/calendarDates';
+import DashboardProblem from '../components/DashboardProblem';
 import './learn.css';
 
 export const guideMinutes = (guide: SetupGuide) => {
@@ -56,8 +57,8 @@ function ProgressRing({done, total}: {done: number; total: number}) {
  );
 }
 
-export default function Learn({athlete, state, progress, loadFailed, onRetry}: {
- athlete: Athlete; state: Dashboard['state']; progress: GuideProgress; loadFailed: boolean; onRetry: () => void;
+export default function Learn({athlete, state, progress, loadFailed, warning, onRetry}: {
+ athlete: Athlete; state: Dashboard['state']; progress: GuideProgress; loadFailed: boolean; warning: DashboardWarning; onRetry: () => void;
 }) {
  const {loaded, steps, remaining, setupCheckFailed, read, markRead} = progress;
  const done = steps.length - remaining;
@@ -76,6 +77,7 @@ export default function Learn({athlete, state, progress, loadFailed, onRetry}: {
     </div>
    </header>
 
+   {loaded && <DashboardProblem warning={warning} stale="Your account couldn’t be refreshed, so your progress and numbers here may be out of date." onRetry={onRetry}/>}
    {!loaded && (
     <section className="learn-hero learn-pending" aria-live="polite">
      {loadFailed ? <>

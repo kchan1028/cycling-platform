@@ -353,6 +353,12 @@ A missing `ride_conditions` means neither was worked out. Both are saved wheneve
 
 ## Weight on the daily check-in
 
-Migration `0097_check_in_weight` adds `weight_kg` to `training_dailycheckin`: an optional decimal (kilograms to 0.01, 25 to 250), null when the rider didn't log it. Existing check-ins start as null. The app shows and takes it in the rider's `weight_unit`.
+Migration `0097_check_in_weight` adds `weight_kg` to `training_dailycheckin`: an optional decimal (kilograms to 0.01, 25 to 300, the same as the profile), null when the rider didn't log it. Existing check-ins start as null. The app shows and takes it in the rider's `weight_unit`.
 
 It is health data like the rest of the check-in: saved only with training data consent, deleted when consent is withdrawn or the account is deleted, included in the account export, and visible to an active coach on the recovery chart. It never changes `training_athlete.weight_kg` or its history (`training_athletesetting`), which W/kg and fueling use everywhere else.
+
+## Out-and-back passes on saved ride efforts
+
+No new table or migration. `Activity.best_efforts` (JSON) gains the key `drag_runs`: a list of the out-and-back pairs found in an outdoor ride (not an e-bike ride or one with estimated power), by the rule in [analysis-rules.md](analysis-rules.md#out-and-back-drag-test-drag_test). Each has `start_seconds`, `end_seconds` and `problem`: null when the pair can be used, else `short` (a pass in the middle of a test that turned back early), `slow`, `uneven`, `gaps`, `lengths` (the lengths from the recorded speed disagree with each other or with the GPS track), `bends`, `long_stop`, `no_altitude` or `hilly`. A usable pair also has `out` and `back`, each with `seconds`, `metres`, `joules`, `square` and `cube` (the sums of speed² and speed³ over time), `speed_change` (end speed² − start speed²), `rise` (metres), and the average `altitude` and `temperature` (null when not recorded).
+
+These are sums rather than a drag area, so the rider's weight, bike weight and tyres can be corrected without reading the recording again. No position is kept. It is saved only when the ride page is opened from the ride's own recording or a sensor correction is analysed, and is removed when the recording has no pairs. Excluding the power sensor drops it. It goes with the account export and is deleted with the ride.

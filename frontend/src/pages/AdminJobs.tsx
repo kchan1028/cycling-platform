@@ -55,7 +55,7 @@ export default function AdminJobs() {
     <>
      <section aria-labelledby="jobs-heading">
       <h2 id="jobs-heading">Jobs</h2>
-      <div className="jobs-scroll">
+      <div className="jobs-scroll" role="region" aria-label="Jobs table" tabIndex={0}>
        <table>
         <thead><tr><th scope="col">Job</th><th scope="col">Schedule</th><th scope="col">State</th><th scope="col">Last success</th><th scope="col">Last failure or miss</th><th scope="col">Next run</th></tr></thead>
         <tbody>
@@ -93,7 +93,7 @@ export default function AdminJobs() {
        </label>
       </div>
       {status.runs.length === 0 ? <p style={{color: '#828d9d'}}>No runs recorded.</p> : (
-       <div className="jobs-scroll">
+       <div className="jobs-scroll" role="region" aria-label="Recent runs table" tabIndex={0}>
         <table>
          <caption className="sr-only">The latest {status.runs.length} runs; runs are kept for {status.keep_runs_days} days.</caption>
          <thead><tr><th scope="col">Job</th><th scope="col">Started</th><th scope="col">Finished</th><th scope="col">Outcome</th><th scope="col">Report</th></tr></thead>

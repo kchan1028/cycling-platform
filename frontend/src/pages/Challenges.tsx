@@ -2,7 +2,7 @@ import type {ChallengeEvent, LeaderboardEntry} from '../types/types';
 import React, {useEffect, useState} from 'react';
 import {API_BASE, apiFetch} from '../api';
 import {ensureTimeZone} from '../utils/timeZone';
-import {dateKey} from '../utils/calendarDates';
+import {dateKey, formatDay} from '../utils/calendarDates';
 
 const tracks = ['all', 'sprint', 'anaerobic', 'vo2max', 'threshold', 'endurance', 'durability', 'repeatability'];
 // "Today" for start dates, status, joining and scoring is worked out on the
@@ -83,7 +83,7 @@ export default function Challenges() {
   <div className="challenge-layout"><section aria-label="Challenge events">
    <button className="outline" disabled={loading || busy} onClick={() => {setError(''); load(); if (selected) setSelected({...selected});}}>Refresh</button>
    {loading ? <p role="status">Loading events…</p> : events.length === 0 ? <p>No challenges yet. Create the first one.</p> : events.map(event => <article className="profile-panel challenge-event" key={event.id}>
-    <span className="kicker">{event.status} · {event.track === 'all' ? 'All tracks' : event.track}</span><h2>{event.name}</h2><p>{event.description}</p><p>{event.starts_on} – {event.ends_on} · {event.participant_count} registered</p>
+    <span className="kicker">{event.status} · {event.track === 'all' ? 'All tracks' : event.track}</span><h2>{event.name}</h2><p>{event.description}</p><p>{formatDay(event.starts_on)} – {formatDay(event.ends_on)} · {event.participant_count} registered</p>
     <div className="challenge-actions"><button className="outline" onClick={() => {setError(''); setSelected({...event});}}>View leaderboard</button><button disabled={busy || (!event.registered && event.status === 'ended')} onClick={() => register(event)}>{event.registered ? 'Leave challenge' : event.status === 'ended' ? 'Registration closed' : 'Register'}</button></div>
    </article>)}
   </section><section className="profile-panel challenge-board" aria-label="Challenge leaderboard">

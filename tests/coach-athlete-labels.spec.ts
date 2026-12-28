@@ -215,7 +215,7 @@ test('shows invite-date labels when athletes share a name, and the name when it 
  await expect(page.getByText(`to ${EARLY}`, {exact: true})).toBeVisible();
  const startDate = await page.locator('input[type="date"]').inputValue();
  await page.getByRole('button', {name: 'Assign Plan', exact: true}).click();
- await expect(page.getByText(`Added 1 draft workouts to ${EARLY}'s calendar, starting ${startDate}. They're hidden from ${EARLY} until you review and publish from their Calendar page.`)).toBeVisible();
+ await expect(page.getByText(`Added 1 draft workouts to ${EARLY}'s calendar, starting ${new Date(`${startDate}T12:00:00`).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}. They're hidden from ${EARLY} until you review and publish from their Calendar page.`)).toBeVisible();
  expect(posts.some(call => call.url.includes('/coach/athletes/11/assign-plan/'))).toBe(true);
 });
 
@@ -280,7 +280,7 @@ test('calendar and template assignment use the label, and the calendar still nam
  await expect(page.getByText(`to ${EARLY}`, {exact: true})).toBeVisible();
  const startDate = await page.locator('input[type="date"]').inputValue();
  await page.getByRole('button', {name: 'Assign Plan', exact: true}).click();
- await expect(page.getByText(`Added 1 draft workouts to ${EARLY}'s calendar, starting ${startDate}. They're hidden from ${EARLY} until you review and publish.`)).toBeVisible();
+ await expect(page.getByText(`Added 1 draft workouts to ${EARLY}'s calendar, starting ${new Date(`${startDate}T12:00:00`).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}. They're hidden from ${EARLY} until you review and publish.`)).toBeVisible();
 
  await page.goto(baseURL + '/coaching/templates');
  await expect(page.getByRole('heading', {name: 'Training Plan Templates'})).toBeVisible();
@@ -290,7 +290,7 @@ test('calendar and template assignment use the label, and the calendar still nam
  await expect(page.getByText(`to ${LATE}`, {exact: true})).toBeVisible();
  const templateStart = await page.locator('input[type="date"]').inputValue();
  await page.getByRole('button', {name: 'Assign Plan', exact: true}).click();
- await expect(page.getByText(`Added 1 draft workouts to ${LATE}'s calendar, starting ${templateStart}. They're hidden from ${LATE} until you review and publish from their Calendar page.`)).toBeVisible();
+ await expect(page.getByText(`Added 1 draft workouts to ${LATE}'s calendar, starting ${new Date(`${templateStart}T12:00:00`).toLocaleDateString('en-US', {month: 'short', day: 'numeric', year: 'numeric'})}. They're hidden from ${LATE} until you review and publish from their Calendar page.`)).toBeVisible();
  expect(posts.map(call => new URL(call.url).pathname)).toEqual([
   '/api/coach/athletes/11/assign-plan/',
   '/api/coach/athletes/12/assign-plan/',

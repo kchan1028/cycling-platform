@@ -6,6 +6,7 @@ import ChartHeading from '../components/ChartHeading';
 import {useDistanceUnit} from '../utils/distance';
 import {climbFacts} from '../utils/climbFormat';
 import {conditions, METRICS, missingReason, progressFinding, shortDate, type MetricKey} from '../utils/benchmarks';
+import LoadProblem from '../components/LoadProblem';
 import './monthlyRecap.css';
 import './benchmarks.css';
 
@@ -47,8 +48,7 @@ export default function Benchmarks() {
    <h1>Benchmarks</h1>
    <p>Pick a climb, route or saved interval you ride again and again to see every attempt over time.</p>
   </header>
-  {error && <div><p role="alert">{error}</p>
-   <button type="button" className="outline" onClick={() => setAttempt(previous => previous + 1)}>Try again</button></div>}
+  {error && <LoadProblem message={error} onRetry={() => setAttempt(previous => previous + 1)}/>}
   {!options && !error && <p role="status">Loading your benchmarks…</p>}
   {options && !options.length && <p className="recap-panel">No benchmarks yet. Climbs are found on outdoor rides with GPS.
    Give repeat rides the same route name on the ride page, or save an interval on a ride’s timeline with the same name each time.</p>}

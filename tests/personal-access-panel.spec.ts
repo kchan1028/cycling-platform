@@ -150,7 +150,7 @@ test('an eligible rider creates a token, copies it once, and revokes it @smoke',
  const revealed = access.getByLabel('Copy your token now. It’s shown only once.');
  await expect(revealed).toHaveValue('siq_7_created-token-value-shown-once');
  await expect(access.getByLabel('Current password for token', {exact: true})).toHaveValue('');
- const shownExpiry = await page.evaluate(iso => new Date(iso).toLocaleDateString(), expiresAt);
+ const shownExpiry = await page.evaluate(iso => new Date(iso).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}), expiresAt);
  await expect(access.getByRole('status').filter({hasText: 'Token expires'})).toHaveText(`Token expires ${shownExpiry}.`);
  await expect(access.getByRole('button', {name: 'Replace token'})).toBeVisible();
  expect(posts).toEqual([{password: 'correct-horse', csrf: 'test'}]);
@@ -178,7 +178,7 @@ test('a wrong password and a lockout stay on the panel and do not reveal a token
   },
  });
  const access = panel(page);
- const shownExpiry = await page.evaluate(iso => new Date(iso).toLocaleDateString(), expiresAt);
+ const shownExpiry = await page.evaluate(iso => new Date(iso).toLocaleDateString(undefined, {month: 'short', day: 'numeric', year: 'numeric'}), expiresAt);
  await expect(access.getByRole('status').filter({hasText: 'Token expires'})).toHaveText(`Token expires ${shownExpiry}.`);
  await access.getByLabel('Current password for token', {exact: true}).fill('nope');
  await access.getByRole('button', {name: 'Replace token'}).click();

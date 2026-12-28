@@ -92,6 +92,9 @@ async function register(name: string): Promise<Account> {
  });
  expect(created.status, created.text).toBe(200);
  expect(created.body.user.email).toBe(email);
+ // As the app does on a first visit: a day's numbers are only saved once the rider's time zone is known.
+ const zone = await call(ctx, 'POST', '/api/account/timezone/default/', {timezone: 'America/Los_Angeles'});
+ expect(zone.body.timezone, zone.text).toBe('America/Los_Angeles');
  return {ctx, email};
 }
 

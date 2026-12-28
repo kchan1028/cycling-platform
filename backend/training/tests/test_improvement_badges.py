@@ -79,7 +79,7 @@ class ImprovementBadgeTests(TestCase):
                                 duration_seconds=3600, sport_type='Ride', training_load=42)
 
         pmc = compute_pmc_for_athlete(self.athlete, TODAY)
-        self.assertEqual(pmc, {'chronic_load': 21.0, 'acute_load': 126.0, 'form': -105.0, 'readiness': 0})
+        self.assertEqual(pmc, {'chronic_load': 21.0, 'acute_load': 126.0, 'form': -105.0, 'readiness': 0, 'has_load': True})
         self.assertEqual(self.tracks()['peak_fitness']['count'], 21)
 
     def test_peak_fitness_ignores_rides_after_now(self):
