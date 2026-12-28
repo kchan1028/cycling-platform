@@ -394,8 +394,11 @@ class HealthWithdrawalTests(TestCase):
             for sent in ({}, {'content_version': version}):
                 late = self.client.patch(f'/api/workouts/{pk}/', {'notes': 'Hold 293 watts', **sent}, content_type='application/json')
                 self.assertEqual(late.status_code, 409)
-        for marked in (True, False):   # nor a copy from before it, whatever it says it is
-            self.assertEqual(self.post('/api/workouts/', {**draft, **day, 'from_plan': marked}).status_code, 409)
+        unstamped = {key: value for key, value in draft.items() if key not in ('from_plan', 'consent_stamp')}
+        for path in ('/api/workouts/', '/api/workout-library/'):   # nor a copy from before it, whatever it says it is
+            for copied in ({**draft, 'from_plan': True}, {**draft, 'from_plan': False}, unstamped):
+                self.assertEqual(self.post(path, {**copied, **day}).status_code, 409)
+        self.assertEqual(self.post('/api/workouts/', typed).status_code, 201)   # typing needs no stamp
 
     def test_workouts_the_rider_built_keep_everything(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': 'RPE 5–6/10.', 'cadence': None, 'ramp': False,
@@ -407,6 +410,13 @@ class HealthWithdrawalTests(TestCase):
         for item in built:
             item.refresh_from_db()
             self.assertEqual((item.notes, item.structure), ('2 × 20 min @ 147–163 bpm\nHold 270 W, 150 bpm', steps))
+
+    def test_giving_consent_replies_with_the_profile_as_it_is_now(self):
+        stale = Athlete.objects.get(pk=self.athlete.pk)   # read just before a withdrawal in another tab
+        self.withdraw()
+        with patch('training.views.account.current_athlete', return_value=stale):
+            reply = self.post('/api/account/health-consent/', {'consent': True}).json()
+        self.assertEqual((reply['athlete']['ftp'], reply['athlete']['weight_kg'], reply['athlete']['performance_data_confirmed']), (250, 75, False))
 
     def test_a_riders_own_summary_beside_the_same_target_is_kept(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': 'Hold 150', 'cadence': None, 'ramp': False,
@@ -455,6 +465,8 @@ class HealthWithdrawalTests(TestCase):
         generate(self.athlete, self.start + timedelta(days=7))
         self.assertIn('0 riders', run())   # planned without any
         workout = self.athlete.workouts.first()
+        week = self.athlete.training_weeks.get()
+        planned = week.analysis
         goal = PastGoal.objects.create(athlete=self.athlete, metric='ftp', target=310, target_date=self.today, set_at=timezone.now(),
                                        closed_at=timezone.now(), closed_on=self.today, closing='removed', outcome='behind')
         for item, change in ((self.athlete, {'ftp_proposal': {'watts': 305}}), (self.athlete, {'power_model_proposal': {'cp_watts': 283}}),
@@ -463,7 +475,13 @@ class HealthWithdrawalTests(TestCase):
                              (workout, {'assigned_snapshot': {'notes': '2 × 20 min @ 147–163 bpm', 'structure': None}}),
                              (workout, {'wahoo_sent_snapshot': {'notes': '', 'structure': {'version': 1, 'steps': [
                                  {'kind': 'work', 'instruction': '', 'target': {'type': 'hr_bpm', 'low': 147, 'high': 163}}]}}}),
-                             (self.athlete.training_weeks.get(), {'analysis': {'targets': {'ftp': 293}}})):
+                             (self.athlete.training_weeks.get(), {'analysis': {'targets': {'ftp': 293}}}),
+                             (week, {'analysis': {**planned, 'snapshot': {'last_7_days': [{'label': 'Cycling', 'value': '6 h 52 min'}]}}}),
+                             (week, {'analysis': {**planned, 'assessments': [{'area': 'Load', 'detail': '412 min'}]}}),
+                             (week, {'analysis': {**planned, 'observations': ['You rode 412 min.']}}),
+                             (week, {'analysis': {**planned, 'load_checks': [{**planned['load_checks'][0], 'recent': 'last week 412 min; 8-week avg 390 min'}]}}),
+                             (week, {'analysis': {}, 'coach_notes': {'objective': '10% above last week'}}),
+                             (week, {'analysis': planned, 'reviewed': True})):
             type(item).objects.filter(pk=item.pk).update(**change)
             self.assertIn('1 riders', run(), change)
             run('--execute')

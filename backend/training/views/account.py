@@ -87,9 +87,12 @@ def health_consent(request):
     weight with their history, and the figures saved plans and workouts took from them."""
     athlete = current_athlete(request)
     if request.data.get('consent') is True:
-        athlete.health_data_consent_at = timezone.now()
-        athlete.health_data_consent_version = settings.HEALTH_CONSENT_VERSION
-        athlete.save(update_fields=['health_data_consent_at', 'health_data_consent_version'])
+        with transaction.atomic():
+            # Read again under the lock: a withdrawal at the same moment may have deleted what the reply would show.
+            athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+            athlete.health_data_consent_at = timezone.now()
+            athlete.health_data_consent_version = settings.HEALTH_CONSENT_VERSION
+            athlete.save(update_fields=['health_data_consent_at', 'health_data_consent_version'])
     elif request.data.get('consent') is False:
         deauthorize(athlete)
         with transaction.atomic():

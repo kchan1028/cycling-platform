@@ -45,6 +45,7 @@ NOTE_FIGURES = re.compile(r'bpm \(from your heart-rate zones\)|from your (?:Prof
 NOTE_FRAGMENT = re.compile(r'from your heart-rate zones|from your (?:Profile|This Week|Strava) FTP|Pacing plan for|\bW average\b.*\bfrom CP \d|'
                            r'of W′ for the finish', re.IGNORECASE)
 STEP_FIGURES = re.compile(r'\bRPE [^".]+\. (?:HR (?:<|\d+–)\d+ bpm\.|Power (?:<|\d+–)\d+ W \([^)]*% FTP\))|' + PACING_STEP.pattern)
+PERIOD = re.compile(r'\b\d+-week\b|\blast \d+ (?:days|weeks)\b')   # in a load check's comparison with recent riding
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
@@ -102,7 +103,21 @@ def holds_performance(athlete):
         targets, facts = week.analysis.get('targets') or {}, week.analysis.get('facts') or {}
         if targets.get('ftp') or targets.get('hr_zones') or facts.get('last7_hours') or facts.get('avg8_hours'):
             return True
+        if not _planned_without_rides(athlete, week):
+            return True
     return False
+
+
+def _planned_without_rides(athlete, week):
+    """Whether nothing in a week's analysis or notes can come from rides: it was cleared, or it reads as a plan made
+    with none does. Anything else counts as taken from them. For an athlete whose rides are gone."""
+    analysis = week.analysis or {}
+    if not (analysis or week.coach_notes) or analysis.get('objective_reason') == DELETED:
+        return True
+    state = athlete_state(athlete, week.week_start)
+    evidence = to_json({'assessments': state.assessments, 'snapshot': state.snapshot, 'observations': state.observations})
+    ridden = any(re.search(r'[1-9]', PERIOD.sub('', check.get('recent') or '')) for check in analysis.get('load_checks') or [])
+    return not (ridden or week.reviewed or any(analysis.get(key) != value for key, value in evidence.items()))
 
 
 def _forget_week(athlete, week):
@@ -210,8 +225,11 @@ def on_create(athlete, data, request_data):
     notes, structure = data.get('notes') or '', data.get('structure')
     stamp, written = request_data.get('consent_stamp'), _holds_figures(notes, structure)
     holds = written or _summary_beside_its_target(notes, structure)
-    # Figures sent without the mark may be typed, but not when they come with the stamp of an earlier consent.
-    if (data.get('from_plan') or (holds and stamp is not None)) and (not athlete.has_health_consent or stamp != consent_stamp(athlete)):
+    # Figures sent without the mark may be typed, but not when they come with the stamp of an earlier consent, nor in
+    # the app's own words with no stamp once a withdrawal deleted them (an older page sends neither).
+    copied = data.get('from_plan') or (holds and stamp is not None) or (
+        written and athlete.figures_removed and athlete.has_health_consent)
+    if copied and (not athlete.has_health_consent or stamp != consent_stamp(athlete)):
         raise StaleCopy
     if holds and not athlete.has_health_consent:
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
