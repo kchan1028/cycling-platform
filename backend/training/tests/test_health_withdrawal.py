@@ -117,7 +117,8 @@ class HealthWithdrawalTests(TestCase):
         typed = '\nLap 2: hold 240 W average\nPrevious test: CP 250 W and W′ 18 kJ'
         for old, new in (('average, from', 'average, calm, from'), ('CP 281 W and', 'CP 281 W (tested Tuesday) and'),
                          ('at 266 W', '(calm) at 266 W'), (' at 266 W', '\nat 266 W'), ('W average', 'W\naverage'),
-                         (', keeping', ',\nkeeping'), ('W′ 19.4 kJ', 'also W′ 19.4 kJ')):
+                         (', keeping', ',\nkeeping'), ('W′ 19.4 kJ', 'also W′ 19.4 kJ'),
+                         ('W average', 'W avg'), ('266 W average', '266W'), (' of W′ for the finish.', ''), ('CP 281 W', 'threshold 281 W')):
             cleaned = _notes_without_figures('CP 244 W last year\n' + self.PACING.replace(old, new) + typed, {'race_pacing_event': 5})
             self.assertNotRegex(cleaned, r'266|281|19\.4|2\.5 kJ', new)
             self.assertTrue(cleaned.startswith('CP 244 W last year\n'), cleaned)
@@ -136,6 +137,8 @@ class HealthWithdrawalTests(TestCase):
             '2 × 20 min easy start · \n'
             'HR:  seated\n'
             'Power: 76–90% FTP (, indoors)\nfrom your Profile FTP of , stay low\n' + typed)
+        for line in ('Power: sprint at 1293 W', 'Power: 1223–264 W', 'HR: 1147–163 bpm'):
+            self.assertEqual(_notes_without_figures(line, plan), line)
         # Unedited, with the same numbers typed below.
         whole = ('2 × 20 min · 147–163 bpm\nHR: 147–163 bpm (from your heart-rate zones)\n'
                  'Power: 76–90% FTP (223–264 W) from your Profile FTP of 293 W\n')

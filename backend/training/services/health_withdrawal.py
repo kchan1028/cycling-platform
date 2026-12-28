@@ -24,11 +24,12 @@ GUIDANCE_FIGURE = re.compile(r' \((?:<|\d+–)\d+ W\)| from your [\w ]*?FTP of \
 BARE_FIGURE = re.compile(r'(?:<|\d+–)?\d+ (?:bpm|W)$')
 # Where each part of a session's notes starts (coaching/persist.py:_notes): the summary first, then a line each.
 NOTE_LABEL = re.compile(r'^(?:HR|Power|RPE|Talk test|Camp):', re.MULTILINE)
-# What race pacing writes (views/events.py:race_pacing_workout), and its figures in the order they stand there.
+# What race pacing writes (views/events.py:race_pacing_workout): one sentence, holding power and energy figures only.
 PACING_SENTENCE = re.compile(r'Pacing plan for .*?: about \d+ min at \d+ W average, from CP \d+ W and W′ [\d.]+ kJ, '
                              r'keeping [\d.]+ kJ of W′ for the finish\.')
-PACING_FIGURES = [re.compile(pattern) for pattern in
-                  (r'\d+ W(?=\s+average)', r'(?<=CP)\s+\d+ W\b', r'(?<=W′)\s+[\d.]+ kJ', r'\b[\d.]+ kJ(?=\s+of W′)')]
+PACING_FIGURE = re.compile(r'\s*\b\d+(?:\.\d+)?\s*(?:W|kJ)\b')
+# Where that sentence ends once edited: its last words, else the line of the last figure still recognisable.
+PACING_ENDS = [re.compile(pattern) for pattern in (r'for the finish', r'W′\s+[\d.]+ kJ.*', r'CP\s+\d+ W.*', r'.*')]
 
 
 def forget_performance(athlete):
@@ -111,8 +112,11 @@ def _notes_without_figures(notes, plan):
         else:
             for figure in GUIDANCE_FIGURE.findall(old[key]):
                 bare = BARE_FIGURE.search(figure.split(' (from')[0].strip(' ()'))[0]
-                found = next((text for text in (figure, bare) if text in part), '')
-                part = part.replace(found, '', 1)
+                # Whole numbers only: 293 W isn't in 1293 W.
+                found = next((match for text in (figure, bare)
+                              if (match := re.search(rf'(?<![\d–.,]){re.escape(text)}(?!\w)', part))), None)
+                if found:
+                    part = part[:found.start()] + part[found.end():]
         notes = notes[:start] + part + notes[end:]
     return notes
 
@@ -133,12 +137,9 @@ def _pacing_without_figures(notes):
     whole, count = PACING_SENTENCE.subn('', notes, count=1)
     if count:
         return whole
-    position = max(0, notes.find('Pacing plan for'))
-    for pattern in PACING_FIGURES:
-        found = pattern.search(notes, position)
-        if found:
-            notes, position = notes[:found.start()] + notes[found.end():], found.start()
-    return notes
+    start = max(0, notes.find('Pacing plan for'))
+    end = next(found.end() for pattern in PACING_ENDS if (found := pattern.search(notes, start)))
+    return notes[:start] + PACING_FIGURE.sub('', notes[start:end]) + notes[end:]
 
 
 def _guidance(plan):
