@@ -34,12 +34,14 @@ PACING_STEP = re.compile(r'\d+ W on ([+-][\d.]+% for [\d.]+ km), about \d+ min')
 BY_FEEL_SENTENCES = frozenset({*(f'RPE {rpe}.' for rpe in (*lib.RPE.values(), lib.TEST_RPE)), 'Spin 85–95 rpm, no efforts.',
                                'Your best even effort for 20 minutes: start a little conservative, finish strong.'})
 ROAD = re.compile(r'[+-][\d.]+% for [\d.]+ km')
+# A session's summary line by heart rate (coaching/sessions.py:build), such as '2 × 12 min @ 147–163 bpm' or '<121 bpm'.
+SUMMARY_FIGURE = r'^(?:Easy · |\d+ × [\d.]+ (?:min|s) [@·] (?:\d+–\d+ rpm · )?)?(?:<|\d+–)\d+ bpm\b'
 # The rider's figures as the app words them in a session's or pacing plan's notes, and in a step's instruction.
 NOTE_FIGURES = re.compile(r'bpm \(from your heart-rate zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
-                          + PACING_SENTENCE.pattern)
+                          + PACING_SENTENCE.pattern + '|' + SUMMARY_FIGURE, re.MULTILINE)
 # Parts of those sentences that only they have, which an edited one still in a note after cleaning gives away.
 NOTE_FRAGMENT = re.compile(r'from your heart-rate zones|from your (?:Profile|This Week|Strava) FTP|Pacing plan for|\bW average\b.*\bfrom CP \d|'
-                           r'of W′ for the finish', re.IGNORECASE)
+                           r'of W′ for the finish|' + SUMMARY_FIGURE, re.IGNORECASE | re.MULTILINE)
 STEP_FIGURES = re.compile(r'\bRPE [^".]+\. (?:HR (?:<|\d+–)\d+ bpm\.|Power (?:<|\d+–)\d+ W \([^)]*% FTP\))|' + PACING_STEP.pattern)
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
@@ -57,7 +59,7 @@ def forget_performance(athlete):
     athlete.past_goals.update(last_value=None)
     athlete.workouts.update(interval_result=None, race_pacing_snapshot=None)
     # Read before the targets are rebuilt, which writes a session's notes and steps afresh.
-    held = {w.pk: (w, _notes_without_figures(w.notes or '', w.plan or {}, w.figures_removed)) for w in athlete.workouts.all()}
+    held = {w.pk: (w, _notes_without_figures(w.notes or '', w.plan or {})) for w in athlete.workouts.all()}
     refresh_targets(athlete)   # sessions still to ride go by feel, and their Garmin copies follow
     for week in athlete.training_weeks.all():
         _forget_week(athlete, week)
@@ -123,10 +125,12 @@ def _forget_sessions(athlete, held):
             if plan.get('original'):
                 plan['original'] = {**plan['original'], 'why': ''}
             workout.figures_removed = True
+        elif workout.figures_removed:   # what was typed since is theirs; putting the figures back clears this (on_edit)
+            continue
         elif plan.get('race_pacing_event'):
             workout.notes, workout.structure = cleaned_notes, _without_own_numbers(workout.structure)
             workout.figures_removed = True
-        elif workout.from_plan and not workout.figures_removed:
+        elif workout.from_plan:
             _clean_copy(workout)
             workout.figures_removed = True
         else:
@@ -216,19 +220,17 @@ def _holds_figures(notes, structure):
     return bool(NOTE_FIGURES.search(notes) or STEP_FIGURES.search(json.dumps(steps, ensure_ascii=False)) or (planned and own))
 
 
-def _notes_without_figures(notes, plan, removed_before=False):
+def _notes_without_figures(notes, plan):
     """The notes without the figures the plan wrote. Where its text stands as written, only that text changes. Once
     someone edited it, its figures can't be told from theirs, so every line with a number goes: a line without one
     can't hold a figure. The privacy policies say so. That goes too for a second, edited copy of its text,
-    and for its wording put back after an earlier withdrawal (`removed_before`) took it out."""
-    notes = _without_plan_text(notes, plan, removed_before)
+    and for its wording put back into a session after an earlier withdrawal took it out."""
+    notes = _without_plan_text(notes, plan)
     return _lines_without_numbers(notes) if written_by_plan_details(plan) and NOTE_FRAGMENT.search(notes) else notes
 
 
-def _without_plan_text(notes, plan, removed_before):
+def _without_plan_text(notes, plan):
     if plan.get('race_pacing_event'):
-        if removed_before:
-            return notes
         cleaned, found = PACING_SENTENCE.subn('', notes)
         return (cleaned if found else _lines_without_numbers(notes)).strip()
     if not plan.get('session_type'):

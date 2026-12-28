@@ -15,7 +15,7 @@ from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySum
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build
-from training.services.health_withdrawal import _by_feel, _notes_without_figures, content_version
+from training.services.health_withdrawal import NOTE_FIGURES, _by_feel, _notes_without_figures, content_version
 from training.services.workout_block import copy_fields
 
 HR_ZONES = [[0, 121], [121, 147], [147, 163], [163, 179], [179, None]]
@@ -266,10 +266,15 @@ class HealthWithdrawalTests(TestCase):
                          ({'type': 'none'}, 'Eat early.\nSam starts at 9.', None, {}))
         self.assertEqual(pacing.structure['steps'][0]['instruction'], '+4.0% for 0.9 km')
         self.assertEqual((own.structure, own.notes), (built, 'Hold 270 W'))
-        self.post('/api/account/health-consent/', {'consent': True})   # and withdrawing again takes nothing more
+        # Withdrawing again takes nothing more, nor what the rider has added since.
+        typed = {**steps, 'steps': [{**steps['steps'][0], 'instruction': 'Hold 240 W', 'target': {'type': 'power_watts', 'low': 235, 'high': 245}}]}
+        added = self.client.patch(f'/api/workouts/{pacing.pk}/', {'structure': typed, 'content_version': content_version(pacing)}, content_type='application/json')
+        self.assertEqual(added.status_code, 200)
+        self.post('/api/account/health-consent/', {'consent': True})
         self.withdraw()
         pacing.refresh_from_db()
-        self.assertEqual(pacing.notes, 'Eat early.\nSam starts at 9.')
+        self.assertEqual((pacing.notes, pacing.structure['steps'][0]['instruction'], pacing.structure['steps'][0]['target']['low']),
+                         ('Eat early.\nSam starts at 9.', 'Hold 240 W', 235))
         # Put back while consent was on, it goes again.
         self.post('/api/account/health-consent/', {'consent': True})
         put_back = self.client.patch(f'/api/workouts/{pacing.pk}/', {
@@ -282,8 +287,12 @@ class HealthWithdrawalTests(TestCase):
     def test_a_plans_wording_put_back_into_a_session_goes_at_the_next_withdrawal(self):
         generate(self.athlete, self.start + timedelta(days=7))
         session = self.athlete.workouts.filter(notes__contains='bpm (from your heart-rate zones)').first()
-        written = session.notes
+        summary = '2 × 20 min @ 147–163 bpm'
+        written = session.notes + '\n' + summary
         self.withdraw()
+        session.refresh_from_db()
+        alone = {'notes': summary, 'content_version': content_version(session)}
+        self.assertEqual(self.client.patch(f'/api/workouts/{session.pk}/', alone, content_type='application/json').status_code, 400)
         self.post('/api/account/health-consent/', {'consent': True})
         self.client.patch(f'/api/workouts/{session.pk}/', {
             'notes': written + '\nWith Sam', 'content_version': content_version(self.athlete.workouts.get(pk=session.pk))}, content_type='application/json')
@@ -417,6 +426,15 @@ class HealthWithdrawalTests(TestCase):
             self.assertIn('1 riders', run(), change)
             run('--execute')
             self.assertIn('0 riders', run(), change)
+
+    def test_every_summary_by_heart_rate_is_known_as_the_apps(self):
+        ctx = {'mode': 'hr', 'hr_zones': HR_ZONES}
+        for session_type in SESSION_TYPES:
+            summary = build(session_type, {}, ctx)[3]
+            self.assertEqual(bool(NOTE_FIGURES.search('Bring a jacket\n' + summary)), 'bpm' in summary, summary)
+        self.assertTrue(NOTE_FIGURES.search(build('recovery', {'spin_ups': 3}, ctx)[3]))
+        for typed in ('Hold 270 W, 150 bpm', 'Stay at 140–150 bpm', '3 × 10 min easy'):
+            self.assertFalse(NOTE_FIGURES.search(typed), typed)
 
     def test_a_rider_who_never_withdrew_edits_a_plan_without_a_version(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None, performance_data_confirmed=False, training_zones=None)
