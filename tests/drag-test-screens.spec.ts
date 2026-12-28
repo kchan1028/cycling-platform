@@ -93,7 +93,7 @@ async function startVite(): Promise<void> {
  }
 }
 
-type Reply = {status?: number; json: unknown};
+type Reply = {status?: number; json: unknown; after?: Promise<void>};
 
 async function stub(page: Page, drag: (method: string, body: any) => Reply, tests: Reply = {json: {tests: [], rule_confirmed: false}}) {
  await page.route('http://localhost:8000/**', async route => {
@@ -107,7 +107,8 @@ async function stub(page: Page, drag: (method: string, body: any) => Reply, test
     : pathname.includes('/dashboard/') ? dashboard
     : pathname.includes('/activities/') || pathname.includes('/workouts/') ? []
     : pathname.includes('/strava/status/') ? {connected: true} : {}};
-  await route.fulfill({status: reply.status ?? 200, json: reply.json});
+  await reply.after;
+  await route.fulfill({status: reply.status ?? 200, json: reply.json}).catch(() => {});   // the page may have dropped it
  });
 }
 
@@ -164,6 +165,35 @@ test('wrong bike weight or tyres are explained and not sent, and a failed save k
  await expect(bike).toHaveValue('8.5');
  await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toHaveValue('Hoods');
  expect(puts).toBe(1);
+});
+
+test('a slow read from a new analysis does not undo a save', async ({page}) => {
+ let reads = 0, saved = false, answer = () => {};
+ const held = new Promise<void>(resolve => { answer = resolve; });
+ const named = () => result({saved: true, positions, comparisons,
+  pairs: result().pairs.map((item, index) => ({...item, setup: ['Hoods', 'Aero bars', 'Hoods', null][index]}))});
+ await stub(page, method => {
+  if (method === 'PUT') { saved = true; return {json: named()}; }
+  reads += 1;
+  // The second read is from before the save, and arrives after it.
+  return reads === 2 ? {json: result(), after: held} : {json: saved ? named() : result()};
+ });
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ await card.getByRole('combobox', {name: 'Position on pair 1'}).fill('Hoods');
+ await page.locator('details:has(#ride-timeline-fit) > summary').click();
+ await page.locator('#ride-timeline-fit').setInputFiles({name: 'ride.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit')});
+ await page.getByRole('button', {name: 'Load FIT timeline'}).click();
+ await expect.poll(() => reads).toBe(2);
+ await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toHaveValue('Hoods');   // typed, not saved yet
+ await card.getByRole('button', {name: 'Save'}).click();
+ const after = page.getByRole('region', {name: 'Aero bars had 9.3% less drag than Hoods'});
+ await expect(after.getByText('Saved.')).toBeVisible();
+ await expect.poll(() => reads).toBe(3);
+ answer();
+ await page.waitForTimeout(300);   // time for the old answer to do harm
+ await expect(after.getByRole('combobox', {name: 'Position on pair 2'})).toHaveValue('Aero bars');
+ await expect(after.getByText('Saved.')).toBeVisible();
 });
 
 test('names can be removed', async ({page}) => {

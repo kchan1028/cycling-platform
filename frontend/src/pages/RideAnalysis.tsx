@@ -379,7 +379,7 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
     <RideBestEfforts efforts={analysis.data.best_efforts ?? {}} onFocus={focusTimeline}/>
    </section>}
 
-   {!coachView && analysis && <RideDragTest rideId={rideId} recording={analysis.data} onFocus={focusTimeline}/>}
+   {!coachView && recording && <RideDragTest rideId={rideId} recording={recording.data} outdated={outdatedRecording} onFocus={focusTimeline}/>}
 
    {analysis?.data.race_pacing_review && <RideRacePacingReview review={analysis.data.race_pacing_review}
     onFocus={Object.keys(analysis.data.series).length ? focusTimeline : undefined}/>}
