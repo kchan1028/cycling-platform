@@ -263,7 +263,8 @@ class HealthWithdrawalTests(TestCase):
             self.assertNotRegex(cleaned, r'\d', new)
             self.assertTrue(cleaned.startswith('Power: charge meter\n') and cleaned.endswith('Bring a jacket'), cleaned)
         # A second, reworded copy beside the text as written is known by its numbers.
-        for copy in ('Power: 76–90% FTP (223–264 W) based on FTP of 293 W', 'Between 223 and 264 watts', 'Stay at 147-163', 'My FTP is 293', 'my ftp is 293'):
+        for copy in ('Power: 76–90% FTP (223–264 W) based on FTP of 293 W', 'Between 223 and 264 watts', 'Stay at 147-163', 'My FTP is 293', 'my ftp is 293',
+                     'My FTP is\n293 W', '293 W\nis my FTP', 'Between 147\nand 163 bpm', 'From 223 W\n\nup to 264'):
             cleaned = _notes_without_figures(f'{written}\n{copy}\nBring a jacket', plan)
             self.assertNotRegex(cleaned, r'\d', copy)
             self.assertTrue(cleaned.endswith('Bring a jacket'), cleaned)

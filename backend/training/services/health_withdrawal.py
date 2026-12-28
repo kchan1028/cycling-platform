@@ -360,12 +360,17 @@ def _guidance_missing(plan):
 
 
 def _repeats_guidance(notes, plan):
-    """Whether a line has both ends of a range in the session's guidance, or its FTP and the word, however it's put."""
+    """Whether a line has both ends of a range in the session's guidance, or its FTP and the word, however it's put
+    and wherever it breaks."""
     written = ' '.join(value for value in (plan.get('guidance') or {}).values() if isinstance(value, str))
     pairs = [(rf'(?<!\d){low}(?!\d)', rf'(?<!\d){high}(?!\d)') for low, high in re.findall(r'(\d+)–(\d+) (?:bpm|W)\b', written)]
     pairs += [(rf'<\s*{high}(?!\d)',) for high in re.findall(r'<(\d+) (?:bpm|W)\b', written)]
     pairs += [(r'\bFTP\b', rf'(?<!\d){ftp}(?!\d)') for ftp in re.findall(r'FTP of (\d+) W\b', written)]
-    return any(all(re.search(part, line, re.IGNORECASE) for part in pair) for line in notes.split('\n') for pair in pairs)
+    if any(all(re.search(part, line, re.IGNORECASE) for part in pair) for line in notes.split('\n') for pair in pairs):
+        return True
+    # Or split over lines: close together, with no other number between.
+    return any(re.search(rf'{first}\D{{0,40}}{second}', notes, re.IGNORECASE)
+               for pair in pairs if len(pair) == 2 for first, second in (pair, pair[::-1]))
 
 
 def _without_plan_text(notes, plan):
