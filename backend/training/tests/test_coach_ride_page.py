@@ -85,6 +85,7 @@ class CoachRidePageTests(TestCase):
         response = self.client.post(self.url(timeline=True))
         self.assertEqual(response.status_code, 200, response.content)
         self.assertNotIn('route', response.json())
+        self.assertFalse({'drag_analysis', 'drag_waiting'} & set(response.json()))   # only the rider sees their drag test
         self.assertEqual(response.json()['series']['power'][0]['average'], 200)
 
     @patch('training.services.interval_analysis.get_activity_streams')

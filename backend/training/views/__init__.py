@@ -43,6 +43,7 @@ from training.services.coaching.types import RIDE_SPORTS
 from training.services.analysis_queue import enqueue as enqueue_ride_analysis, refresh_after_match
 from training.services.effort_backfill import STREAM_KEYS, ZONES_DENIED, ZONES_REFRESHED
 from training.services.fueling import ride_fueling
+from training.services.drag_results import analysis_id
 from training.services.events import matched_announcements_for
 from training.services.fit_import import ConsentRequired, FitImportError, import_activity
 from training.services.gamification import training_progress
@@ -62,6 +63,7 @@ from training.services.ride_zones import (
     heart_rate_zones, past_heart_rate_shares, past_zone_shares, power_zone_limits, save_timeline_records,
     w_prime_past, w_prime_record,
 )
+from training.services.sensor_corrections import canonical_recording
 from training.services.strava import (
     StravaHistoryError,
     StravaStreamError,
@@ -134,12 +136,20 @@ def timeline_response(ride, data=None, workout_start=None):
                     'pedalling': timeline.pop('_pedalling', None),
                     'drag_runs': timeline.pop('_drag_runs', None)}
     correction_analysis = timeline.pop('_correction_analysis', None)
+    saved = False
     if correction_analysis:
         if not save_corrected_analysis(ride, correction_analysis, zone_records):
             return Response({'detail': 'The recording or sensor exclusions changed. Reload the timeline.'}, status=409)
+        saved = canonical_recording(ride, correction_analysis[0])
     elif data is None or (ride.source_file_sha256 and hashlib.sha256(data).hexdigest() == ride.source_file_sha256):
-        save_timeline_records(ride, zone_records, consent_at)
+        saved = save_timeline_records(ride, zone_records, consent_at)
+    # The drag test read next carries the same id unless it comes from another analysis. None when this analysis wasn't
+    # saved, as for another uploaded file.
+    timeline['drag_analysis'] = analysis_id(zone_records['drag_runs'] or []) if saved else None
     own_recording = data is None or bool(ride.source_file_sha256 and hashlib.sha256(data).hexdigest() == ride.source_file_sha256)
+    # Usable passes in the ride's own recording that couldn't be saved, usually because the ride is still queued for analysis.
+    timeline['drag_waiting'] = own_recording and not saved and any(
+        run['problem'] is None for run in zone_records['drag_runs'] or [])
     if workout is not None and own_recording:
         # The time in target the page shows, kept for the calendars' compliance (only from the ride's own recording).
         interval_results.save(workout, ride, timeline['intervals'], 'strava' if data is None else 'fit',

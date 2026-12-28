@@ -370,6 +370,42 @@ test('a saved name is not given to two pairs when one is split and two are joine
  }
 });
 
+test('a pair that matches two saved names keeps the one entered last', async () => {
+ test.setTimeout(60_000);
+ const rider = await register('Nia');
+ const [seeded] = seedRides(rider.email, [{passes: 8}]);
+ const first = seeded.runs[0];
+ const at = (seconds: number) => ({
+  start_seconds: first.start_seconds + seconds, end_seconds: first.end_seconds + seconds,
+ });
+ const place = (seconds: number) => {
+  const moved = {...first, ...at(seconds)};
+  patchRide(rider.email, seeded.ride, {runs: [moved, ...seeded.runs.slice(1)]});
+ };
+ const setup = async () => {
+  const opened = await read(await rider.ctx.get(dragUrl(seeded.ride)));
+  expect(opened.status, opened.text).toBe(200);
+  return opened.body.pairs[0].setup as string | null;
+ };
+ const save = async (seconds: number, name: string) => {
+  const saved = await send(rider.ctx, dragUrl(seeded.ride), {setups: [{...at(seconds), name}]}, 'put');
+  expect(saved.status, saved.text).toBe(200);
+ };
+
+ place(0);
+ await save(0, 'Hoods');
+ place(20);
+ expect(await setup()).toBeNull();
+ await save(20, 'Aero');
+ place(10);   // within a few seconds of both saved names
+ expect(await setup()).toBe('Aero');
+ await save(10, '');   // clears both, so the older name can't come back
+ for (const seconds of [10, 0, 20]) {
+  place(seconds);
+  expect(await setup()).toBeNull();
+ }
+});
+
 test('one low pair does not hide a difference between the well-measured positions', async () => {
  test.setTimeout(60_000);
  const rider = await register('Eve');
@@ -406,6 +442,83 @@ test('heavier tyres leave less drag for the air, and the next test starts from t
  expect(light.status, light.text).toBe(200);
  expect(heavy.status, heavy.text).toBe(200);
  expect(light.body.pairs[0].cda).toBeGreaterThan(heavy.body.pairs[0].cda);
+});
+
+test('a later save changes only the pairs and details it mentions', async () => {
+ test.setTimeout(90_000);
+ const rider = await register('Lea');
+ const [seeded] = seedRides(rider.email, [{passes: 8}]);
+ const saved = await send(rider.ctx, dragUrl(seeded.ride), named(seeded.runs, ['Hoods', 'Aero', 'hoods', 'Aero'], {bike_kg: 8.2, crr: 0.004}), 'put');
+ expect(saved.status, saved.text).toBe(200);
+
+ const renamed = await send(rider.ctx, dragUrl(seeded.ride), {setups: [{
+  start_seconds: seeded.runs[0].start_seconds, end_seconds: seeded.runs[0].end_seconds, name: 'Tops',
+ }]}, 'put');
+ expect(renamed.status, renamed.text).toBe(200);
+ expect(renamed.body.inputs.bike_kg).toBeCloseTo(8.2, 5);
+ expect(renamed.body.inputs.crr).toBeCloseTo(0.004, 5);
+ expect(renamed.body.pairs.map((pair: {setup: string | null}) => pair.setup)).toEqual(['Tops', 'Aero', 'hoods', 'Aero']);
+
+ const heavier = await send(rider.ctx, dragUrl(seeded.ride), {bike_kg: 9.5, setups: []}, 'put');
+ expect(heavier.status, heavier.text).toBe(200);
+ expect(heavier.body.inputs.bike_kg).toBeCloseTo(9.5, 5);
+ expect(heavier.body.inputs.crr).toBeCloseTo(0.004, 5);
+ expect(heavier.body.pairs.map((pair: {setup: string | null}) => pair.setup)).toEqual(['Tops', 'Aero', 'hoods', 'Aero']);
+
+ const ignored = await send(rider.ctx, dragUrl(seeded.ride), {shown: {bike_kg: 12, crr: 0.01}, setups: []}, 'put');
+ expect(ignored.status, ignored.text).toBe(200);
+ expect(ignored.body.inputs.bike_kg).toBeCloseTo(9.5, 5);
+ expect(ignored.body.inputs.crr).toBeCloseTo(0.004, 5);
+ const nan = await send(rider.ctx, dragUrl(seeded.ride), {shown: {bike_kg: 'NaN', crr: 0.005}, setups: []}, 'put');
+ expect(nan.status, nan.text).toBe(400);
+ const kept = await read(await rider.ctx.get(dragUrl(seeded.ride)));
+ expect(kept.body.inputs.bike_kg).toBeCloseTo(9.5, 5);
+ expect(kept.body.pairs.map((pair: {setup: string | null}) => pair.setup)).toEqual(['Tops', 'Aero', 'hoods', 'Aero']);
+
+ patchRide(rider.email, seeded.ride, {runs: seeded.runs.slice(0, 2)});
+ const partial = await send(rider.ctx, dragUrl(seeded.ride), {setups: [
+  {start_seconds: seeded.runs[0].start_seconds, end_seconds: seeded.runs[0].end_seconds, name: 'Drops'},
+  {start_seconds: seeded.runs[1].start_seconds, end_seconds: seeded.runs[1].end_seconds, name: ''},
+ ]}, 'put');
+ expect(partial.status, partial.text).toBe(200);
+ expect(partial.body.pairs.map((pair: {setup: string | null}) => pair.setup)).toEqual(['Drops', null]);
+ patchRide(rider.email, seeded.ride, {runs: seeded.runs});
+ const restored = await read(await rider.ctx.get(dragUrl(seeded.ride)));
+ expect(restored.body.pairs.map((pair: {setup: string | null}) => pair.setup)).toEqual(['Drops', null, 'hoods', 'Aero']);
+
+ const narrowed = await send(rider.ctx, dragUrl(seeded.ride), {setups: [
+  {start_seconds: seeded.runs[0].start_seconds, end_seconds: seeded.runs[0].end_seconds, name: ''},
+  {start_seconds: seeded.runs[1].start_seconds, end_seconds: seeded.runs[1].end_seconds, name: 'Tops'},
+ ]}, 'put');
+ expect(narrowed.status, narrowed.text).toBe(200);
+ expect(narrowed.body.pairs.map((pair: {setup: string | null}) => pair.setup)).toEqual([null, 'Tops', 'hoods', 'Aero']);
+});
+
+test('the first save uses the bike details the page showed', async () => {
+ test.setTimeout(90_000);
+ const rider = await register('Noa');
+ const [older, fresh] = seedRides(rider.email, [{days: 5, passes: 4}, {days: 0, passes: 4}]);
+ const saved = await send(rider.ctx, dragUrl(older.ride), named(older.runs, ['Hoods', 'Aero'], {bike_kg: 9.5, crr: 0.004}), 'put');
+ expect(saved.status, saved.text).toBe(200);
+
+ const opened = await send(rider.ctx, dragUrl(fresh.ride), {
+  crr: 0.006, shown: {bike_kg: 7.7, crr: 0.005}, setups: [],
+ }, 'put');
+ expect(opened.status, opened.text).toBe(200);
+ expect(opened.body.saved).toBe(true);
+ expect(opened.body.inputs.bike_kg).toBeCloseTo(7.7, 5);
+ expect(opened.body.inputs.crr).toBeCloseTo(0.006, 5);
+ expect(opened.body.pairs.every((pair: {setup: string | null}) => pair.setup === null)).toBe(true);
+
+ const [again] = seedRides(rider.email, [{days: 1, passes: 4}]);
+ const inherited = await send(rider.ctx, dragUrl(again.ride), {setups: [{
+  start_seconds: again.runs[0].start_seconds, end_seconds: again.runs[0].end_seconds, name: 'Tops',
+ }]}, 'put');
+ expect(inherited.status, inherited.text).toBe(200);
+ expect(inherited.body.inputs.bike_kg).toBeCloseTo(7.7, 5);
+ expect(inherited.body.inputs.crr).toBeCloseTo(0.006, 5);
+ expect(inherited.body.pairs[0].setup).toBe('Tops');
+ expect(inherited.body.pairs.slice(1).every((pair: {setup: string | null}) => pair.setup === null)).toBe(true);
 });
 
 test('named tests are listed newest first, including one with no drag area @smoke', async () => {

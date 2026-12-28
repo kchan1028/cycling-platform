@@ -254,7 +254,7 @@ def save_timeline_records(ride, records, consent_at):
     balance, aerobic decoupling, repeatability, watts at each heart rate, conditions, pedalling, out-and-back passes) for comparisons with later rides. Only rides already analysed are touched (not a provider's
     unavailable or denied marker), so an unanalysed ride stays queued. Empty records are skipped, a zone
     record without zoned time too, and nothing is saved when health-data consent changed since
-    `consent_at` (the consent the samples were fetched under)."""
+    `consent_at` (the consent the samples were fetched under). Returns whether the ride now holds them."""
     from django.db import transaction
     from training.models import Activity, Athlete
     # A zone record without zoned time says nothing new, so it never replaces a saved one.
@@ -263,21 +263,21 @@ def save_timeline_records(ride, records, consent_at):
     cleared = [key for key in CLEARED_WHEN_MISSING if key in records and not records[key]]
     records = {key: record for key, record in records.items() if record or key in SAVED_WHEN_EMPTY}
     if not (records or cleared) or consent_at is None:
-        return
+        return False
     with transaction.atomic():
         locked = Athlete.objects.select_for_update().filter(pk=ride.athlete_id).first()
         if locked is None or locked.health_data_consent_at != consent_at:
-            return
+            return False
         if 'heart_rate_zones' in records and not heart_rate_record_current(locked, ride.started_at,
                                                                             records['heart_rate_zones']):
             records = {key: record for key, record in records.items() if key != 'heart_rate_zones'}
             if not records and not cleared:
-                return
+                return False
         efforts = Activity.objects.select_for_update().filter(pk=ride.pk).values_list('best_efforts', flat=True).first()
         # Never an unanalysed ride (it stays queued) or a provider marker; a heart-rate-only ride is fine.
         from .best_efforts import DENIED, UNAVAILABLE
         if not isinstance(efforts, dict) or efforts in (UNAVAILABLE, DENIED) or efforts.get('corrected_sensors'):
-            return
+            return False
         if records.get('repeatability'):
             from .repeatability import kept_result
             records = {**records, 'repeatability': kept_result(efforts.get('repeatability'), records['repeatability'])}
@@ -286,6 +286,7 @@ def save_timeline_records(ride, records, consent_at):
         if changed or removed:
             kept = {key: value for key, value in efforts.items() if key not in removed}
             Activity.objects.filter(pk=ride.pk).update(best_efforts={**kept, **changed})
+        return True
 
 
 def past_heart_rate_shares(ride, record):

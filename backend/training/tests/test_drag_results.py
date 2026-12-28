@@ -117,6 +117,68 @@ class DragTestApiTests(TestCase):
             with self.subTest(share=share):
                 self.assertEqual([pair['setup'] for pair in self.client.get(self.url()).json()['pairs']], [None, None, None, 'Aero'])
 
+    def test_saving_keeps_the_names_of_pairs_missing_for_now(self):
+        self.put()
+        Activity.objects.filter(pk=self.activity.pk).update(best_efforts={'drag_runs': self.runs[:2]})   # a sensor correction
+        self.assertEqual(self.put(names=('Drops', '')).status_code, 200)
+        Activity.objects.filter(pk=self.activity.pk).update(best_efforts={'drag_runs': self.runs})
+        names = [pair['setup'] for pair in self.client.get(self.url()).json()['pairs']]
+        self.assertEqual(names, ['Drops', None, 'hoods', 'Aero'])
+        # Saved from a page opened while they were missing, after they were found again.
+        self.assertEqual(self.put(names=('', 'Tops')).status_code, 200)
+        names = [pair['setup'] for pair in self.client.get(self.url()).json()['pairs']]
+        self.assertEqual(names, [None, 'Tops', 'hoods', 'Aero'])
+
+    def test_a_pair_that_matches_two_saved_names_takes_the_one_entered_last(self):
+        def analysed_again(seconds):
+            moved = {key: self.runs[0][key] + seconds for key in ('start_seconds', 'end_seconds')}
+            Activity.objects.filter(pk=self.activity.pk).update(best_efforts={'drag_runs': [{**self.runs[0], **moved}, *self.runs[1:]]})
+            return moved
+
+        def name():
+            return self.client.get(self.url()).json()['pairs'][0]['setup']
+
+        def save(pair, position):
+            response = self.client.put(self.url(), {'setups': [{**pair, 'name': position}]}, content_type='application/json')
+            self.assertEqual(response.status_code, 200)
+
+        save(analysed_again(0), 'Hoods')
+        moved = analysed_again(20)
+        self.assertIsNone(name())
+        save(moved, 'Aero')
+        between = analysed_again(10)   # near enough to both
+        self.assertEqual(name(), 'Aero')
+        save(between, '')              # clears both, so the older name can't come back
+        for seconds in (10, 0, 20):
+            analysed_again(seconds)
+            self.assertIsNone(name())
+
+    def test_whatever_is_left_out_keeps_its_saved_value(self):
+        self.put(bike_kg=8.2, crr=0.004)
+        first = {key: self.runs[0][key] for key in ('start_seconds', 'end_seconds')}
+        for body, inputs, name in (({'setups': [{**first, 'name': 'Tops'}]}, (8.2, 0.004), 'Tops'),
+                                   ({'bike_kg': 9.5, 'setups': []}, (9.5, 0.004), 'Tops')):
+            result = self.client.put(self.url(), body, content_type='application/json').json()
+            self.assertEqual((result['inputs']['bike_kg'], result['inputs']['crr']), inputs)
+            self.assertEqual([pair['setup'] for pair in result['pairs']], [name, 'Aero', 'hoods', 'Aero'])
+        self.put(shown={'bike_kg': 12, 'crr': 0.01}, bike_kg=9.5, crr=0.004)   # a saved ride ignores what the page showed
+        self.assertEqual(self.client.get(self.url()).json()['inputs'], {'rider_kg': 71, 'bike_kg': 9.5, 'crr': 0.004})
+        body = {'shown': {'bike_kg': 12, 'crr': 0.01}, 'setups': []}
+        self.client.put(self.url(), body, content_type='application/json')
+        self.assertEqual(self.client.get(self.url()).json()['inputs'], {'rider_kg': 71, 'bike_kg': 9.5, 'crr': 0.004})
+        # A first save uses what the page showed, even if another ride has been saved since.
+        fresh = self.ride(days=-2)
+        body = {'crr': 0.006, 'shown': {'bike_kg': 7.7, 'crr': 0.005}, 'setups': []}
+        result = self.client.put(self.url(fresh), body, content_type='application/json').json()
+        self.assertEqual((result['inputs']['bike_kg'], result['inputs']['crr']), (7.7, 0.006))
+        self.assertEqual(self.put(shown={'bike_kg': 'NaN', 'crr': 0.005}).status_code, 400)
+        fresh.delete()
+        # A first save without them starts from the last bike, as the page shows.
+        DragTest.objects.update(crr=0.0045)
+        other = self.ride(days=-1)
+        result = self.client.put(self.url(other), {'setups': [{**first, 'name': 'Tops'}]}, content_type='application/json').json()
+        self.assertEqual((result['inputs']['bike_kg'], result['inputs']['crr']), (9.5, 0.0045))
+
     def test_an_old_page_cannot_name_a_pair_that_now_ends_elsewhere(self):
         first = self.runs[0]
         shorter = {**first, 'end_seconds': (first['start_seconds'] + first['end_seconds']) // 2}

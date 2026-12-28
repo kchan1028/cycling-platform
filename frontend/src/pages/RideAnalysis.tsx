@@ -27,6 +27,7 @@ import {scanRideClimbs} from '../api/climbs';
 import PedalQuadrants from '../components/PedalQuadrants';
 import RideTimeInZones from '../components/RideTimeInZones';
 import RepeatRideComparison from '../components/RepeatRideComparison';
+import RideDragTest from '../components/RideDragTest';
 import RideFueling from '../components/RideFueling';
 import RideRaceType from '../components/RideRaceType';
 import SessionFeel from '../components/SessionFeel';
@@ -383,6 +384,9 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
     <h2 id="ride-best-efforts">Best efforts</h2>
     <RideBestEfforts efforts={analysis.data.best_efforts ?? {}} onFocus={focusTimeline}/>
    </section>}
+
+   {!coachView && recording && <RideDragTest rideId={rideId} recording={recording.data} outdated={outdatedRecording} onFocus={focusTimeline}
+   onRefresh={() => void loadTimeline(recording.input, recording.data.workout_start_seconds, true)}/>}
 
    {analysis?.data.race_pacing_review && <RideRacePacingReview review={analysis.data.race_pacing_review}
     onFocus={Object.keys(analysis.data.series).length ? focusTimeline : undefined}/>}

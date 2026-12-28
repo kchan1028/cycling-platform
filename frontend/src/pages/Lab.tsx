@@ -7,6 +7,7 @@ import Repeatability, {repeatabilityTitle, useRepeatability} from '../components
 import Recovery, {recoveryTitle, useRecovery} from '../components/Recovery';
 import FuelingFade from '../components/FuelingFade';
 import IntervalExecution, {intervalExecutionTitle, useIntervalExecution} from '../components/IntervalExecution';
+import Aerodynamics, {aerodynamicsTitle, useDragTests} from '../components/Aerodynamics';
 import EnvironmentComparison, {environmentTitle, useEnvironment} from '../components/EnvironmentComparison';
 import {fuelingFinding} from '../utils/fuelingFade';
 import RiderProfileComparison from '../components/RiderProfileComparison';
@@ -28,6 +29,7 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
  const repeatability = useRepeatability();
  const intervalExecution = useIntervalExecution();
  const environment = useEnvironment();
+ const dragTests = useDragTests();
  const recovery = useRecovery();
  const noData = <MissingData>Your performance data didn't load. Reload the page to try again.</MissingData>;
 
@@ -341,12 +343,12 @@ export default function Lab({perfData}: {perfData: Performance | null}) {
       id: 'aerodynamics',
       cat: 'power',
       question: 'Aerodynamics',
-      finding: 'No aerodynamic estimate yet',
-      sub: 'For TT/road: power vs speed/CdA context',
+      finding: aerodynamicsTitle(dragTests),
+      sub: 'Which position is fastest for the same power?',
       tag: '💨 Aero / CdA',
       tagBg: 'rgba(209,112,255,0.15)',
       tagColor: '#d170ff',
-      content: <MissingData>Not calculated yet. Estimating CdA needs steady efforts on flat roads with speed, power and wind.</MissingData>
+      content: <Aerodynamics state={dragTests}/>
      },
      {
       id: 'body_comp',

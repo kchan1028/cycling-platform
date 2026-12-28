@@ -295,8 +295,8 @@ test('shows saved efforts on Performance and Lab instead of estimated watts @smo
  await expect(labCard(page, 'Fueling')).not.toContainText('Fuelling isn\'t logged');
  await expect(labCard(page, 'Heat/altitude').getByRole('heading')).toHaveText('Heat/altitude');
  await expect(labCard(page, 'Heat/altitude')).toContainText('Couldn’t load the heat and altitude comparison.');   // charted in environment.spec.ts
- await expect(labCard(page, 'Aerodynamics').getByRole('heading')).toHaveText('No aerodynamic estimate yet');
- await expect(labCard(page, 'Aerodynamics')).toContainText('Not calculated yet. Estimating CdA needs steady efforts on flat roads with speed, power and wind.');
+ await expect(labCard(page, 'Aerodynamics').getByRole('heading')).toHaveText('Aerodynamics');
+ await expect(labCard(page, 'Aerodynamics')).toContainText('Couldn’t load your drag tests.');   // tests/drag-test-screens.spec.ts
  await expect(labCard(page, 'Body composition').getByRole('heading')).toHaveText('Your threshold power is 3.89 W/kg');
  await expect(labCard(page, 'Body composition')).toContainText('3.89 W/kg');
  await expect(labCard(page, 'Body composition')).toContainText('280 W FTP at 72 kg, from your profile.');
