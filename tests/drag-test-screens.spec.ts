@@ -167,33 +167,58 @@ test('wrong bike weight or tyres are explained and not sent, and a failed save k
  expect(puts).toBe(1);
 });
 
-test('a slow read from a new analysis does not undo a save', async ({page}) => {
- let reads = 0, saved = false, answer = () => {};
- const held = new Promise<void>(resolve => { answer = resolve; });
- const named = () => result({saved: true, positions, comparisons,
-  pairs: result().pairs.map((item, index) => ({...item, setup: ['Hoods', 'Aero bars', 'Hoods', null][index]}))});
- await stub(page, method => {
-  if (method === 'PUT') { saved = true; return {json: named()}; }
+async function loadFitFile(page: Page) {
+ await page.locator('details:has(#ride-timeline-fit) > summary').click();
+ await page.locator('#ride-timeline-fit').setInputFiles({name: 'ride.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit')});
+ await page.getByRole('button', {name: 'Load FIT timeline'}).click();
+}
+
+function gate() {
+ let open = () => {};
+ return {passed: new Promise<void>(resolve => { open = resolve; }), open: () => open()};
+}
+
+test('a new analysis hides the old pairs until its own arrive, and keeps what was typed', async ({page}) => {
+ let reads = 0;
+ const second = gate();
+ await stub(page, () => {
   reads += 1;
-  // The second read is from before the save, and arrives after it.
-  return reads === 2 ? {json: result(), after: held} : {json: saved ? named() : result()};
+  return reads === 1 ? {json: result()} : {json: result({pairs: [pair(0, 0.331), pair(4, 0.305)]}), after: second.passed};
  });
  await page.goto(baseURL + '/activities/31');
  const card = page.getByRole('region', {name: 'Drag test'});
  await card.getByRole('combobox', {name: 'Position on pair 1'}).fill('Hoods');
- await page.locator('details:has(#ride-timeline-fit) > summary').click();
- await page.locator('#ride-timeline-fit').setInputFiles({name: 'ride.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit')});
- await page.getByRole('button', {name: 'Load FIT timeline'}).click();
+ await card.getByRole('combobox', {name: 'Position on pair 2'}).fill('Aero bars');
+ await loadFitFile(page);
  await expect.poll(() => reads).toBe(2);
- await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toHaveValue('Hoods');   // typed, not saved yet
+ await expect(page.getByText('CdA 0.331 m²')).toHaveCount(0);
+ await expect(page.getByRole('combobox', {name: 'Position on pair 1'})).toHaveCount(0);
+ second.open();
+ await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toHaveValue('Hoods');
+ await expect(card.getByRole('combobox', {name: 'Position on pair 2'})).toHaveValue('');   // another pair now
+});
+
+test('a new analysis that arrives during a save does not undo it', async ({page}) => {
+ let reads = 0, saved = false;
+ const reply = gate();
+ const named = () => result({saved: true, positions, comparisons,
+  pairs: result().pairs.map((item, index) => ({...item, setup: ['Hoods', 'Aero bars', 'Hoods', null][index]}))});
+ await stub(page, method => {
+  if (method === 'PUT') { saved = true; return {json: named(), after: reply.passed}; }
+  reads += 1;
+  return {json: saved && reads > 2 ? named() : result()};   // the second read is from before the save
+ });
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ await card.getByRole('combobox', {name: 'Position on pair 1'}).fill('Hoods');
  await card.getByRole('button', {name: 'Save'}).click();
+ await loadFitFile(page);
+ await expect.poll(() => reads).toBe(2);
+ reply.open();
  const after = page.getByRole('region', {name: 'Aero bars had 9.3% less drag than Hoods'});
  await expect(after.getByText('Saved.')).toBeVisible();
- await expect.poll(() => reads).toBe(3);
- answer();
- await page.waitForTimeout(300);   // time for the old answer to do harm
  await expect(after.getByRole('combobox', {name: 'Position on pair 2'})).toHaveValue('Aero bars');
- await expect(after.getByText('Saved.')).toBeVisible();
+ expect(reads).toBe(3);
 });
 
 test('names can be removed', async ({page}) => {
