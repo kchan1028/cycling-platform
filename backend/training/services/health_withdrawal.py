@@ -16,7 +16,7 @@ from training.services.coaching.persist import athlete_state, refresh_targets, t
 from training.services.workout_block import written_by_plan, written_by_plan_details
 
 CONSENT_NEEDED = 'Turn on consent for training and heart-rate data in Privacy & data before adding your FTP or weight.'
-FIGURES_NEED_CONSENT = ('These notes or steps have heart-rate or FTP figures from your plan. Turn on consent for training and '
+FIGURES_NEED_CONSENT = ('These notes or steps have heart-rate or FTP figures like those in your plan. Turn on consent for training and '
                         'heart-rate data in Privacy & data to save them.')
 DELETED = 'The riding data behind this plan was deleted when you withdrew consent.'
 # Targets that hold a rider's own numbers. A share of FTP or a zone number says nothing about the rider.
@@ -35,8 +35,9 @@ BY_FEEL_SENTENCES = frozenset({*(f'RPE {rpe}.' for rpe in (*lib.RPE.values(), li
                                'Your best even effort for 20 minutes: start a little conservative, finish strong.'})
 ROAD = re.compile(r'[+-][\d.]+% for [\d.]+ km')
 # A session's summary line by heart rate (coaching/sessions.py:build), such as '2 × 12 min @ 147–163 bpm' or 'Easy · <121 bpm'.
-# A rider may write the same, so it counts only in what a plan wrote or beside a step aiming for the same range.
-SUMMARY_FIGURE = re.compile(r'^(?:Easy · |\d+ × [\d.]+ (?:min|s) [@·] (?:\d+–\d+ rpm · )?)(?:<|(\d+)–)(\d+) bpm\b', re.MULTILINE)
+# A rider may write the same, so outside what a plan wrote it's never a reason to delete anything. Beside a step aiming
+# for the same range it's a reason to refuse it while consent is off.
+SUMMARY_FIGURE = re.compile(r'^(?:Easy · |\d+ × [\d.]+ (?:min|s) [@·] (?:\d+–\d+ rpm · )?)(?:<|(\d{1,3})–)(\d{1,3}) bpm\b', re.MULTILINE)
 # The rider's figures as the app words them in a session's or pacing plan's notes, and in a step's instruction.
 NOTE_FIGURES = re.compile(r'bpm \(from your heart-rate zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
                           + PACING_SENTENCE.pattern)
@@ -54,8 +55,9 @@ def forget_performance(athlete):
         setattr(athlete, field, Athlete._meta.get_field(field).default)
     for field in ('plan_ftp', 'ftp_proposal', 'tested_power_model', 'power_model_proposal'):
         setattr(athlete, field, None)
+    athlete.figures_removed = True   # what is saved from now on names its consent (check_consent)
     athlete.save(update_fields=['ftp', 'weight_kg', 'performance_data_confirmed', 'plan_ftp', 'ftp_proposal',
-                                'tested_power_model', 'power_model_proposal'])
+                                'tested_power_model', 'power_model_proposal', 'figures_removed'])
     athlete.settings_history.all().delete()   # after the save, which records what it changed
     athlete.past_goals.update(last_value=None)
     athlete.workouts.update(interval_result=None, race_pacing_snapshot=None)
@@ -187,19 +189,33 @@ def consent_stamp(athlete):
     return athlete.health_data_consent_at.isoformat() if athlete.has_health_consent else None
 
 
+def check_consent(athlete, request_data):
+    """Refuses a new FTP, weight or threshold heart rate from a page opened before a withdrawal, which would put the
+    deleted one back, also once consent is given again. `athlete` is locked. A rider who never withdrew needs no
+    stamp, but one that is sent has to match."""
+    stamp = request_data.get('consent_stamp')
+    if (stamp is not None or athlete.figures_removed) and stamp != consent_stamp(athlete):
+        raise StalePage
+
+
+class StalePage(APIException):
+    status_code = 409
+    default_detail = 'Your consent for training data changed since you opened this page. Reload it and make your change again.'
+
+
 def on_create(athlete, data, request_data):
     """What a new workout or library entry needs besides what it was sent with, `athlete` being locked. A plan's copy
     from a form opened before a withdrawal would bring the figures back, so it's refused, also once consent is given
     again. Nothing is taken out of what was sent."""
-    stamp, holds = request_data.get('consent_stamp'), _holds_figures(data.get('notes') or '', data.get('structure'))
+    notes, structure = data.get('notes') or '', data.get('structure')
+    stamp, written = request_data.get('consent_stamp'), _holds_figures(notes, structure)
+    holds = written or _summary_beside_its_target(notes, structure)
     # Figures sent without the mark may be typed, but not when they come with the stamp of an earlier consent.
     if (data.get('from_plan') or (holds and stamp is not None)) and (not athlete.has_health_consent or stamp != consent_stamp(athlete)):
         raise StaleCopy
-    if not holds:
-        return {}
-    if not athlete.has_health_consent:
+    if holds and not athlete.has_health_consent:
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
-    return {'from_plan': True}   # even if the request doesn't say so
+    return {'from_plan': True} if written else {}   # even if the request doesn't say so
 
 
 class StaleCopy(APIException):
@@ -223,10 +239,11 @@ def on_edit(athlete, workout, data, request_data):
     changed = any(field in data and data[field] != getattr(workout, field) for field in ('notes', 'structure'))
     if changed and (version is not None or workout.figures_removed) and version != content_version(workout):
         raise StaleEdit
-    holds = changed and (_holds_figures(notes, structure) or bool(written_by_plan(workout) and SUMMARY_FIGURE.search(notes)))
-    if holds and not athlete.has_health_consent:   # it would put deleted figures back
+    written = changed and (_holds_figures(notes, structure) or bool(written_by_plan(workout) and SUMMARY_FIGURE.search(notes)))
+    # It would put deleted figures back.
+    if changed and not athlete.has_health_consent and (written or _summary_beside_its_target(notes, structure)):
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
-    return {'from_plan': True, 'figures_removed': False} if holds else {}
+    return {'from_plan': True, 'figures_removed': False} if written else {}
 
 
 def content_version(workout):
@@ -238,14 +255,21 @@ def _holds_figures(notes, structure):
     """Whether notes or steps have the rider's figures in the app's own words, or the planner's steps with targets
     in the rider's own numbers."""
     steps = (structure or {}).get('steps') or []
-    # Repeats go one level deep.
-    targets = [step.get('target') or {} for outer in steps for step in (outer.get('steps') or [outer])]
-    ranges = {(target.get('low'), target.get('high')) for target in targets if target.get('type') == 'hr_bpm'}
-    if any((int(low or 0), int(high)) in ranges for low, high in SUMMARY_FIGURE.findall(notes)):
-        return True
     planned = [step.get('instruction') for step in steps[:1] + steps[-1:]] == [lib.WARMUP_TEXT, lib.COOLDOWN_TEXT]
-    own = any(target.get('type') in OWN_NUMBERS for target in targets)
+    own = any(target.get('type') in OWN_NUMBERS for target in _targets(structure))
     return bool(NOTE_FIGURES.search(notes) or STEP_FIGURES.search(json.dumps(steps, ensure_ascii=False)) or (planned and own))
+
+
+def _summary_beside_its_target(notes, structure):
+    """Whether a summary by heart rate stands beside a step aiming for the same range. Likely the plan's, but a rider
+    may write both."""
+    ranges = {(target.get('low'), target.get('high')) for target in _targets(structure) if target.get('type') == 'hr_bpm'}
+    return any((int(low or 0), int(high)) in ranges for low, high in SUMMARY_FIGURE.findall(notes))
+
+
+def _targets(structure):
+    steps = (structure or {}).get('steps') or []   # repeats go one level deep
+    return [step.get('target') or {} for outer in steps for step in (outer.get('steps') or [outer])]
 
 
 def _notes_without_figures(notes, plan):

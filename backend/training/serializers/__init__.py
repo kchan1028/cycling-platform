@@ -10,7 +10,7 @@ from training.services.coaching.persist import profile_ftp, refresh_targets
 from training.services.coaching.planner import limiter_how
 from training.services.fueling import carb_target, ride_fueling
 from training.services.gamification import TRACKS
-from training.services.health_withdrawal import CONSENT_NEEDED
+from training.services.health_withdrawal import CONSENT_NEEDED, check_consent, consent_stamp
 from training.services.ride_zones import heart_rate_zones
 from training.services.rider_heart_rate_zones import MAX_THRESHOLD_HR, MIN_THRESHOLD_HR, threshold_hr, with_threshold
 from training.services.workout_structure import StructureError, summary, validate_structure
@@ -36,16 +36,19 @@ class AthleteSerializer(serializers.ModelSerializer):
             if touches_ftp or touches_zones:
                 # Compared under the lock, so a save racing another can't act on a stale FTP or zones.
                 instance = Athlete.objects.select_for_update().get(pk=instance.pk)
-            if touches_ftp and not instance.has_health_consent and any(
-                    field in validated_data and validated_data[field] != getattr(instance, field)
-                    for field in ('ftp', 'weight_kg', 'performance_data_confirmed')):
-                raise serializers.ValidationError({'detail': CONSENT_NEEDED})
+            if touches_ftp and any(field in validated_data and validated_data[field] != getattr(instance, field)
+                                   for field in ('ftp', 'weight_kg', 'performance_data_confirmed')):
+                if not instance.has_health_consent:
+                    raise serializers.ValidationError({'detail': CONSENT_NEEDED})
+                check_consent(instance, self.initial_data)
             new_zones = touches_zones and validated_data['threshold_hr'] != threshold_hr(instance)
             if touches_zones:
                 value = validated_data.pop('threshold_hr')
                 if new_zones:
                     if value is not None and not instance.has_health_consent:
                         raise serializers.ValidationError({'threshold_hr': NO_HEART_RATE_CONSENT})
+                    if value is not None:
+                        check_consent(instance, self.initial_data)
                     validated_data['training_zones'] = with_threshold(instance.training_zones, value)
             before = profile_ftp(instance)     # the profile FTP planning may use (confirmed), else None
             for field, value in validated_data.items():
@@ -84,6 +87,13 @@ class AthleteSerializer(serializers.ModelSerializer):
                            'max': None if zone['max'] is None else zone['max'] - 1} for zone in zones],
                 'confirmed': self._zones_confirmed}
 
+    # Sent back with a new FTP, weight or threshold heart rate. Only for the rider, not their coach.
+    consent_stamp = serializers.SerializerMethodField()
+
+    def get_consent_stamp(self, athlete):
+        request = self.context.get('request')
+        return consent_stamp(athlete) if request and request.user.pk == athlete.user_id else None
+
     ftp = serializers.IntegerField(min_value=1, max_value=2000, required=False)
 
     def validate_ftp(self, value):
@@ -112,7 +122,7 @@ class AthleteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model=Athlete
-        fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weight_unit','weekly_hours','primary_goal','a_race_date','home_location','distance_unit','timezone','strava_athlete_id','strava_token_expires_at','guides_read','setup_done','threshold_hr','heart_rate_zones']
+        fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weight_unit','weekly_hours','primary_goal','a_race_date','home_location','distance_unit','timezone','strava_athlete_id','strava_token_expires_at','guides_read','setup_done','threshold_hr','heart_rate_zones','consent_stamp']
         read_only_fields=['role','strava_athlete_id','strava_token_expires_at','guides_read','setup_done']
 def visible_to_coach(note, coach_id):
     """A coach (coach_id) sees every coach's notes, as before replies existed, but only the

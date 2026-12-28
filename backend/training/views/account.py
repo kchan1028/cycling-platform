@@ -114,7 +114,7 @@ def health_consent(request):
     else:
         return Response({'detail': 'Send consent as true or false.'}, status=400)
     # The profile as it now stands, so an open form can drop what was deleted without another request.
-    return Response({'health_consent': athlete.has_health_consent, 'athlete': AthleteSerializer(athlete).data})
+    return Response({'health_consent': athlete.has_health_consent, 'athlete': AthleteSerializer(athlete, context={'request': request}).data})
 
 
 @api_view(['POST'])

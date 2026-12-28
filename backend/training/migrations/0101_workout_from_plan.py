@@ -6,8 +6,6 @@ from django.db import migrations, models
 # Sentences only the app writes, in full so that a rider's own "RPE 5–6/10" or "(80% FTP)" doesn't count.
 NOTE_WORDING = re.compile(r'bpm \(from your heart-rate zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
                           r'Pacing plan for .*?: about \d+ min at \d+ W average')
-# A session's summary line. A rider may write the same, so it counts only beside a step aiming for the same range.
-SUMMARY = re.compile(r'^(?:Easy · |\d+ × [\d.]+ (?:min|s) [@·] (?:\d+–\d+ rpm · )?)(?:<|(\d+)–)(\d+) bpm\b', re.MULTILINE)
 STEP_WORDING = re.compile(r'\bRPE [^".]+\. (?:HR (?:<|\d+–)\d+ bpm\.|'
                           r'Power (?:<|\d+–)\d+ W \([^)]*% FTP\))|\d+ W on [+-][\d.]+% for [\d.]+ km, about \d+ min')
 
@@ -16,15 +14,12 @@ PLANNER_ENDS = [('warmup', 'Warm-up', 'Build gradually. RPE 2–3/10.'), ('coold
 
 
 def _written_by_app(version):
-    """Whether these notes and steps (a workout, or a kept copy of one) hold the app's own sentences."""
+    """Whether these notes and steps (a workout, or a kept copy of one) hold the app's own sentences. A summary such as
+    '2 × 20 min @ 147–163 bpm' doesn't count, even beside a matching target: a rider may write both."""
     structure = version.get('structure') or {}
     steps = structure.get('steps') or []
     ends = [(step.get('kind'), step.get('label'), step.get('instruction')) for step in (steps[:1] + steps[-1:])]
     if ends == PLANNER_ENDS:
-        return True
-    targets = [step.get('target') or {} for outer in steps for step in (outer.get('steps') or [outer])]
-    ranges = {(target.get('low'), target.get('high')) for target in targets if target.get('type') == 'hr_bpm'}
-    if any((int(low or 0), int(high)) in ranges for low, high in SUMMARY.findall(version.get('notes') or '')):
         return True
     steps = json.dumps(structure, ensure_ascii=False)
     return bool(NOTE_WORDING.search(version.get('notes') or '') or STEP_WORDING.search(steps))
@@ -54,6 +49,7 @@ class Migration(migrations.Migration):
     dependencies = [('training', '0100_strava_purged_at')]
 
     operations = [
+        migrations.AddField('athlete', 'figures_removed', models.BooleanField(default=False)),
         migrations.AddField('workout', 'from_plan', models.BooleanField(default=False)),
         migrations.AddField('workout', 'figures_removed', models.BooleanField(default=False)),
         migrations.AddField('savedworkout', 'from_plan', models.BooleanField(default=False)),

@@ -15,7 +15,7 @@ from training.services.coaching.planner import FOCUS
 from training.services.race_calendar import goal_race
 from training.services.coaching.season_plan import season_plan
 from training.services.ftp_suggestion import ftp_suggestion
-from training.services.health_withdrawal import CONSENT_NEEDED
+from training.services.health_withdrawal import CONSENT_NEEDED, check_consent, consent_stamp
 from training.services.season_analysis import rider_zone, week_load
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
@@ -175,6 +175,7 @@ def _response(athlete, start):
                      'scheduled': scheduled, 'suggestions': adjustments.propose(week, today) if week else [],
                      'has_activities': athlete.activities.exists(), 'preferences': week_preferences(athlete, week),
                      'race_date': athlete.a_race_date.isoformat() if athlete.a_race_date else None,
+                     'consent_stamp': consent_stamp(athlete),   # sent back with a new FTP
                      'ftp': athlete.plan_ftp, 'profile_ftp': profile_ftp(athlete),
                      # The FTP the plan uses and whose it is ('this_week', 'profile' or 'strava').
                      'ftp_in_use': _ftp_in_use(athlete),
@@ -237,6 +238,7 @@ def set_plan_ftp(request):
         athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
         if not athlete.has_health_consent:
             return Response({'detail': CONSENT_NEEDED}, status=403)
+        check_consent(athlete, request.data)
         if athlete.coaches.filter(status='active').exists():
             send_ftp_to_coach(athlete, ftp)   # the coach approves it before the plan uses it
         else:
@@ -356,6 +358,8 @@ def generate_training_week(request):
         athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
         if asked_ftp and ftp and not athlete.has_health_consent:
             return Response({'detail': CONSENT_NEEDED}, status=403)
+        if asked_ftp and ftp and ftp != athlete.plan_ftp:
+            check_consent(athlete, request.data)
         # With no cycling in the last 8 weeks, the week is built from the rider's
         # starting point (sent now, or saved on the profile), so one is needed.
         starting = prefs['starting_point'] if prefs and 'starting_point' in prefs else athlete.plan_preferences.get('starting_point')

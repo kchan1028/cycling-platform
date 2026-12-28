@@ -15,7 +15,7 @@ from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySum
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build
-from training.services.health_withdrawal import SUMMARY_FIGURE, _by_feel, _notes_without_figures, content_version
+from training.services.health_withdrawal import SUMMARY_FIGURE, _by_feel, _notes_without_figures, _summary_beside_its_target, content_version
 from training.services.workout_block import copy_fields
 
 HR_ZONES = [[0, 121], [121, 147], [147, 163], [163, 179], [179, None]]
@@ -188,7 +188,7 @@ class HealthWithdrawalTests(TestCase):
                 ('Tempo', 'Power: 76–85% FTP (223–249 W) from your Profile FTP of 293 W', None, True),
                 ('Endurance ride', '', step('Steady; flat or rolling terrain. RPE 3–4/10. HR 121–135 bpm.'), True),
                 ('Climb', '', step('275 W on +4.0% for 0.9 km, about 3 min'), True),
-                ('Summary and steps', '2 × 20 min @ 147–163 bpm', aims, True),
+                ('Own summary and steps', '2 × 20 min @ 147–163 bpm', aims, False),
                 ('Own intervals', '2 × 20 min @ 147–163 bpm\nMeet at 9', None, False),
                 ('Own range', '140–150 bpm on climbs', None, False),
                 ('Race pacing: Hill', 'Hold 270 W', None, False),   # named by the rider: no plan on it
@@ -386,6 +386,7 @@ class HealthWithdrawalTests(TestCase):
         second = self.client.patch(path, {'notes': typed['notes']}, content_type='application/json')
         self.assertEqual((second.status_code, self.client.get(path).json()['notes']), (400, ''))
         self.assertEqual(self.client.patch(path, {'notes': 'Meet at 9'}, content_type='application/json').status_code, 200)
+        self.assertEqual(self.post('/api/workouts/', {**typed, 'structure': aims}).status_code, 400)
         own = self.post('/api/workouts/', {**day, 'name': 'Mine', 'workout_type': 'Tempo', 'notes': 'Hold 270 W, 150 bpm'}).json()
         self.assertEqual(own['notes'], 'Hold 270 W, 150 bpm')   # what a rider types stays
         self.post('/api/account/health-consent/', {'consent': True})
@@ -406,6 +407,31 @@ class HealthWithdrawalTests(TestCase):
         for item in built:
             item.refresh_from_db()
             self.assertEqual((item.notes, item.structure), ('2 × 20 min @ 147–163 bpm\nHold 270 W, 150 bpm', steps))
+
+    def test_a_riders_own_summary_beside_the_same_target_is_kept(self):
+        steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': 'Hold 150', 'cadence': None, 'ramp': False,
+                                          'duration': {'type': 'time', 'seconds': 1200}, 'target': {'type': 'hr_bpm', 'low': 147, 'high': 163}}]}
+        fields = {'name': 'Mine', 'workout_type': 'Tempo', 'notes': '2 × 20 min @ 147–163 bpm\nMeet at 9', 'structure': steps}
+        day = {'scheduled_date': self.today.isoformat()}
+        there = [Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, **fields), SavedWorkout.objects.create(athlete=self.athlete, **fields)]
+        import_module('training.migrations.0101_workout_from_plan').mark_existing_copies(apps, None)
+        added = [self.post(path, {**fields, **day}).json() for path in ('/api/workouts/', '/api/workout-library/')]
+        edited = self.post('/api/workouts/', {**fields, **day, 'notes': ''}).json()
+        self.client.patch(f"/api/workouts/{edited['id']}/", {'notes': fields['notes']}, content_type='application/json')
+        self.withdraw()
+        kept = [*there, Workout.objects.get(pk=added[0]['id']), SavedWorkout.objects.get(pk=added[1]['id']), Workout.objects.get(pk=edited['id'])]
+        for item in kept:
+            item.refresh_from_db()
+            self.assertEqual((item.notes, item.structure, item.from_plan), (fields['notes'], steps, False))
+
+    def test_a_note_with_an_endless_number_is_no_figure(self):
+        steps = {'version': 1, 'steps': [{'kind': 'work', 'instruction': '', 'target': {'type': 'hr_bpm', 'low': 0, 'high': 121}}]}
+        for notes in (f"Easy · <{'9' * 5000} bpm", f"2 × 20 min @ {'9' * 5000}–163 bpm"):
+            item = Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Mine', notes=notes, structure=steps)
+            import_module('training.migrations.0101_workout_from_plan').mark_existing_copies(apps, None)
+            self.assertFalse(_summary_beside_its_target(notes, steps))
+            item.refresh_from_db()
+            self.assertFalse(item.from_plan)
 
     def test_the_command_cleans_riders_without_consent_only_when_told_to(self):
         def run(*args):
@@ -462,8 +488,10 @@ class HealthWithdrawalTests(TestCase):
         self.assertEqual((edited.status_code, edited.json()['notes']), (200, 'Meet at 9'))
 
     def test_ftp_and_weight_need_consent_to_be_saved_again(self):
-        self.withdraw()
         path = f'/api/athletes/{self.athlete.pk}/'
+        before = self.client.get(path).json()['consent_stamp']
+        self.assertTrue(before)
+        self.withdraw()
         patch_profile = lambda body: self.client.patch(path, body, content_type='application/json')
         for body in ({'ftp': 293}, {'weight_kg': 68.5}, {'performance_data_confirmed': True}):   # a form left open
             self.assertEqual(patch_profile({'name': 'Rider', **body}).status_code, 400, body)
@@ -474,6 +502,20 @@ class HealthWithdrawalTests(TestCase):
         self.athlete.refresh_from_db()
         self.assertEqual((self.athlete.name, self.athlete.ftp, self.athlete.weight_kg, self.athlete.plan_ftp), ('New name', 250, 75, None))
         self.post('/api/account/health-consent/', {'consent': True})
-        self.assertEqual(patch_profile({'ftp': 280, 'weight_kg': 70, 'performance_data_confirmed': True}).status_code, 200)
+        # A page opened before the withdrawal still can't, with or without the stamp it was given.
+        entered = {'ftp': 280, 'weight_kg': 70, 'performance_data_confirmed': True, 'threshold_hr': 165}
+        week_ftp = {'start': start, 'ftp': 293}
+        for sent in ({}, {'consent_stamp': before}, {'consent_stamp': None}):
+            for field, value in entered.items():
+                self.assertEqual(patch_profile({'name': 'Rider', field: value, **sent}).status_code, 409, field)
+            for path_ in ('/api/training-week/ftp/', '/api/training-week/generate/'):
+                self.assertEqual(self.post(path_, {**week_ftp, **sent}).status_code, 409)
+        self.athlete.refresh_from_db()
+        self.assertEqual((self.athlete.name, self.athlete.ftp, self.athlete.plan_ftp, self.athlete.training_zones), ('New name', 250, None, None))
+        self.assertEqual(patch_profile({'name': 'Newer name', 'ftp': 250, 'threshold_hr': None}).status_code, 200)   # nothing of the kind
+        now = self.client.get(path).json()['consent_stamp']
+        self.assertEqual(self.client.get(f'/api/training-week/?start={start}').json()['consent_stamp'], now)
+        self.assertEqual(self.post('/api/training-week/ftp/', {**week_ftp, 'consent_stamp': now}).status_code, 200)
+        self.assertEqual(patch_profile({**entered, 'consent_stamp': now}).status_code, 200)
         self.athlete.refresh_from_db()
         self.assertEqual(self.athlete.setting_on('ftp', timezone.now() - timedelta(days=400)), (280, None))

@@ -58,20 +58,22 @@ async function stubApp(page: Page, ftp = 262, confirmedBefore = true) {
  const saves: Record<string, unknown>[] = [];
  const failRereads = {on: false};
  const held: {next: boolean; release?: () => void} = {next: false};   // holds back one answer about the session
- let consent = true;
- let athlete: Record<string, unknown> = {...dashboard.athlete, ftp, weight_kg: 64, performance_data_confirmed: confirmedBefore, timezone: 'UTC',
+ let consent = true, given = 1;
+ let athlete: Record<string, unknown> = {...dashboard.athlete, ftp, weight_kg: 64, consent_stamp: 'given-1', performance_data_confirmed: confirmedBefore, timezone: 'UTC',
   heart_rate_zones: {source: null, threshold_hr: null, zones: [], confirmed: false}};
  await page.route('http://localhost:8000/**', route => {
   const {pathname} = new URL(route.request().url());
   const reply = (json: unknown, status = 200) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(json)});
   if (pathname.endsWith('/account/health-consent/')) {
    consent = route.request().postDataJSON().consent;
-   if (!consent) athlete = {...athlete, ftp: 250, weight_kg: 75, performance_data_confirmed: false};
+   if (!consent) athlete = {...athlete, ftp: 250, weight_kg: 75, performance_data_confirmed: false, consent_stamp: null};
+   else athlete = {...athlete, consent_stamp: `given-${++given}`};
    return reply({health_consent: consent, athlete});
   }
   if (pathname.endsWith('/athletes/7/') && route.request().method() !== 'GET') {
    const change = route.request().postDataJSON();
    saves.push(change);
+   if ('ftp' in change && change.consent_stamp !== athlete.consent_stamp) return reply({detail: 'Your consent for training data changed since you opened this page. Reload it and make your change again.'}, 409);
    athlete = {...athlete, ...change};
    return reply(athlete);
   }
@@ -90,7 +92,8 @@ async function stubApp(page: Page, ftp = 262, confirmedBefore = true) {
   if (pathname.endsWith('/activities/') || pathname.endsWith('/workouts/')) return reply([]);
   return reply({detail: 'Not stubbed'}, 404);
  });
- return {saves, failRereads, held};
+ const changeElsewhere = () => { athlete = {...athlete, ftp: 250, weight_kg: 75, performance_data_confirmed: false, consent_stamp: `given-${++given}`}; };
+ return {saves, failRereads, held, changeElsewhere};
 }
 
 // 250 W is also a new account's placeholder, so the number doesn't change when it's reset.
@@ -126,8 +129,26 @@ for (const ftp of [262, 250]) {
   await expect(ftpField).toBeEnabled();
   await expect(ftpField).toHaveValue('250');
   await expect(weight).toHaveValue('75');
+  await ftpField.fill('280');
+  await page.getByRole('button', {name: 'Save changes'}).click();
+  await expect.poll(() => saves.length).toBe(2);
+  expect(saves[1]).toMatchObject({ftp: 280, consent_stamp: 'given-2'});   // the consent given on this page
+  await expect(page.getByText('Your profile has been saved.')).toBeVisible();
  });
 }
+
+test('a page left open while consent was withdrawn and given again elsewhere cannot restore the old figures', async ({page}) => {
+ const {saves, changeElsewhere} = await stubApp(page);
+ await page.goto(`${baseURL}/profile`);
+ await expect(page.getByLabel('FTP (watts)')).toHaveValue('262');
+ changeElsewhere();
+ await page.getByLabel('Display name').fill('New Name');
+ await page.getByRole('button', {name: 'Save changes'}).click();
+ await expect(page.getByText('Reload it and make your change again.')).toBeVisible();
+ expect(saves[0]).toMatchObject({ftp: 262, consent_stamp: 'given-1'});
+ await page.reload();
+ await expect(page.getByLabel('FTP (watts)')).toHaveValue('250');
+});
 
 test('the form still drops the deleted figures when nothing can be read again afterwards', async ({page}) => {
  const {saves, failRereads} = await stubApp(page);

@@ -134,6 +134,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
     // Pounds shown to two decimals can land just outside a limit, so an edited weight is held to it.
     weight_kg: weightKg === null || !weightEdited ? weightKg : Math.min(MAX_WEIGHT_KG, Math.max(MIN_WEIGHT_KG, weightKg)),
    }),
+   ...(profile.consent_stamp ? {consent_stamp: profile.consent_stamp} : {}),
    weight_unit: weightUnit,
    // Only when changed, so saving other details never touches zones set in another tab.
    ...(thresholdHr !== (profile.heart_rate_zones?.threshold_hr ?? null) ? {threshold_hr: thresholdHr} : {}),
