@@ -158,8 +158,8 @@ class HealthWithdrawalTests(TestCase):
                 ('Endurance ride', '', step('Steady; flat or rolling terrain. RPE 3–4/10. HR 121–135 bpm.'), True),
                 ('Climb', '', step('275 W on +4.0% for 0.9 km, about 3 min'), True),
                 ('Race pacing: Hill', 'Start easy', None, True),
-                ('By heart rate', '', step('Even pacing. RPE 5–6/10.'), True),
-                ('Rated', 'Felt like RPE 5–6/10', step('RPE 9/10'), False),
+                ('By heart rate', '', step('Build gradually. RPE 2–3/10.'), True),
+                ('Rated', 'RPE 5–6/10, HR 140–150 bpm. Around 250 W (80% FTP)', step('RPE 5–6/10.'), False),
                 ('Mine', 'Hold 270 W, 150 bpm', step('Hold 270 W'), False)]
         for name, notes, structure, _ in rows:
             fields = {'athlete': self.athlete, 'name': name, 'workout_type': 'Tempo', 'notes': notes, 'structure': structure}
@@ -167,10 +167,16 @@ class HealthWithdrawalTests(TestCase):
             SavedWorkout.objects.create(**fields)
         planned = Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Planned', workout_type='Tempo',
                                          notes=rows[0][1], plan={'session_type': 'tempo'})
+        steps = step('Even pacing. RPE 5–6/10. HR 147–163 bpm.')
+        rewritten = [Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name=f'Rewritten {field}', workout_type='Tempo',
+                                            notes='Ride with Sam', **{field: {'notes': notes, 'structure': structure}})
+                     for field, notes, structure in (('assigned_snapshot', '', steps), ('wahoo_sent_snapshot', rows[0][1], None))]
+        rows += [(w.name, None, None, True) for w in rewritten]
         import_module('training.migrations.0101_workout_from_plan').mark_existing_copies(apps, None)
         for model in (Workout, SavedWorkout):
-            marked = dict(model.objects.exclude(pk=planned.pk if model is Workout else None).values_list('name', 'from_plan'))
-            self.assertEqual(marked, {name: expected for name, _, _, expected in rows})
+            marked = dict(model.objects.exclude(name='Planned').values_list('name', 'from_plan'))
+            self.assertEqual(marked, {name: expected for name, _, _, expected in rows if name in marked})
+            self.assertGreaterEqual(len(marked), 7)
         planned.refresh_from_db()
         self.assertFalse(planned.from_plan)
 
@@ -258,6 +264,7 @@ class HealthWithdrawalTests(TestCase):
                                           'duration': {'type': 'time', 'seconds': 900}, 'target': {'type': 'power_watts', 'low': 270, 'high': 280}}]}
         fields = {'athlete': self.athlete, 'name': 'Mine', 'workout_type': 'Tempo', 'notes': 'Hold 270 W, 150 bpm', 'structure': steps}
         built = [Workout.objects.create(scheduled_date=self.today, **fields), SavedWorkout.objects.create(**fields)]
+        import_module('training.migrations.0101_workout_from_plan').mark_existing_copies(apps, None)   # as if they were there before it
         self.withdraw()
         for item in built:
             item.refresh_from_db()
