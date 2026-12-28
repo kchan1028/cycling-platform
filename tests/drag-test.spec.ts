@@ -478,6 +478,10 @@ test('a bend, disagreeing lengths, and a stop at the limit are saved with the re
  const rider = await register('Eve');
  await openScenes(rider, [
   {name: 'straight', ride: {scene: 'bend', args: {sweep: 0}, efforts: analysed}, problem: null},
+  // A steady bend of 60° used to be refused. 120° is still inside the 80% straight limit; 160° is past it.
+  {name: 'bend of 60 degrees', ride: {scene: 'bend', args: {sweep: 60}, efforts: analysed}, problem: null},
+  {name: 'bend of 120 degrees', ride: {scene: 'bend', args: {sweep: 120}, efforts: analysed}, problem: null},
+  {name: 'bend of 160 degrees', ride: {scene: 'bend', args: {sweep: 160}, efforts: analysed}, problem: 'bends'},
   {name: 'hairpin', ride: {scene: 'bend', args: {sweep: 180}, efforts: analysed}, problem: 'bends'},
   {name: 'lengths', ride: {scene: 'opposite', args: {share: 0.04, column: 3}, efforts: analysed}, problem: 'lengths'},
   {name: 'close lengths', ride: {scene: 'opposite', args: {share: 0.01, column: 3}, efforts: analysed}, problem: null},
@@ -491,6 +495,7 @@ test('standing still, a bent road, and the shared road are saved from the record
  const rider = await register('Fran');
  await openScenes(rider, [
   {name: 'swing within 100 m', ride: {scene: 'zigzag', args: {advance: 0.96, swing: 100}, efforts: analysed}, problem: null},
+  {name: 'wide swings within the limit', ride: {scene: 'zigzag', args: {advance: 0.82, swing: 1000}, efforts: analysed}, problem: null},
   {name: 'wide swings past the limit', ride: {scene: 'zigzag', args: {advance: 0.78, swing: 1000}, efforts: analysed}, problem: 'bends'},
   {name: 'wheel a little high', ride: {scene: 'high_distance', args: {share: 1.03}, efforts: analysed}, problem: null},
   {name: 'speed and distance disagree', ride: {scene: 'split_scale', args: {share: 0.9}, efforts: analysed}, problem: 'lengths'},
