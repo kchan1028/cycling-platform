@@ -19,19 +19,14 @@ OWN_NUMBERS = ('hr_bpm', 'power_watts')
 # The same numbers as an interval's instruction words them (coaching/sessions.py:_instruction).
 OWN_NUMBERS_TEXT = re.compile(r'\s*(?:HR [^ ]+ bpm|Power [^ ]+ W \([^)]*\)(?: if it agrees with HR)?)\.')
 
-# The same in a session's guidance (coaching/sessions.py:guidance), each with the words around it.
-GUIDANCE_FIGURE = re.compile(r' \((?:<|\d+–)\d+ W\)| from your [\w ]*?FTP of \d+ W|(?:<|\d+–)\d+ bpm(?: \(from your heart-rate zones\))?')
-BARE_FIGURE = re.compile(r'(?:<|\d+–)?\d+ (?:bpm|W)$')
 # Where each part of a session's notes starts (coaching/persist.py:_notes): the summary first, then a line each.
 NOTE_LABEL = re.compile(r'^(?:HR|Power|RPE|Talk test|Camp):', re.MULTILINE)
-# What race pacing writes (views/events.py:race_pacing_workout): one sentence, holding power and energy figures only.
+# What race pacing writes (views/events.py:race_pacing_workout), then how it's recognised once edited: the words it
+# starts with (else the line of others only it has), and where it ends.
 PACING_SENTENCE = re.compile(r'Pacing plan for .*?: about \d+ min at \d+ W average, from CP \d+ W and W′ [\d.]+ kJ, '
                              r'keeping [\d.]+ kJ of W′ for the finish\.')
-PACING_FIGURE = re.compile(r'\s*\b\d+(?:\.\d+)?\s*(?:W|kJ)\b')
-# Words only that sentence has. Notes with none of them were written by someone else and are left alone.
-PACING_WORDS = re.compile(r'Pacing plan for|\d+\s*W average, from CP|from CP \d+\s*W and W′|kJ of W′ for the finish')
-# Where that sentence ends once edited: its last words, else the line of the last figure still recognisable.
-PACING_ENDS = [re.compile(pattern) for pattern in (r'for the finish', r'W′\s+[\d.]+ kJ.*', r'CP\s+\d+ W.*', r'.*')]
+PACING_STARTS = [re.compile(r'Pacing plan for'), re.compile(r'^.*(?:from CP\b|of W′ for the finish)', re.MULTILINE)]
+PACING_ENDS = [re.compile(pattern) for pattern in (r'for the finish\.?', r'W′.*', r'\bCP\b.*', r'.*')]
 
 
 def forget_performance(athlete):
@@ -96,37 +91,35 @@ def _forget_sessions(athlete, notes):
 
 
 def _notes_without_figures(notes, plan):
-    """The notes with what the plan wrote put by feel. Its text is replaced as a whole where it stands unedited;
-    where it was edited, each of its figures goes once, from the part it was written in. What the rider or a coach
-    typed stays, even the same number elsewhere."""
+    """The notes with what the plan wrote put by feel. Text of the plan's that someone edited goes whole, as its
+    figures can't be told from theirs; everything else in the notes stays. The privacy policies say so."""
     if plan.get('race_pacing_event'):
-        return _pacing_without_figures(notes).strip()
+        return _without_pacing(notes).strip()
     if not plan.get('session_type'):
         return notes
     old, by_feel = plan.get('guidance') or {}, _guidance(plan)
     for key, label in (('summary', None), ('hr', 'HR:'), ('power', 'Power:')):
-        if not old.get(key) or old[key] == by_feel.get(key):
+        written = old.get(key)
+        if not written or written == by_feel.get(key):
             continue
         start, end = _part(notes, label)
         part = notes[start:end]
-        if old[key] in part:
-            part = part.replace(old[key], by_feel.get(key, ''), 1)
+        if written in part:
+            part = part.replace(written, by_feel.get(key, ''), 1)
         else:
-            for figure in GUIDANCE_FIGURE.findall(old[key]):
-                bare = BARE_FIGURE.search(figure.split(' (from')[0].strip(' ()'))[0]
-                found = re.search(rf'(?<![\d–.,]){re.escape(figure)}(?!\w)', part) or _retyped(bare).search(part)
-                if found:
-                    part = part[:found.start()] + part[found.end():]
+            figures = _figures(written)
+            part = ''.join(line for line in part.splitlines(keepends=True)
+                           if not (label and line.startswith(label)) and not any(f.search(line) for f in figures))
         notes = notes[:start] + part + notes[end:]
     return notes
 
 
-def _retyped(figure):
-    """Finds a figure whatever its spacing, dash or unit now is ('147–163 bpm' as '147-163bpm', '293 W' as '293'),
-    but only the whole number: 293 W isn't in 1293 W."""
-    numbers = r'\s*(?:-|–|—|to)\s*'.join(re.findall(r'\d+', figure))
-    less = r'<\s*' if figure.startswith('<') else ''
-    return re.compile(rf'(?<![\d–—.,-]){less}{numbers}(?![\d–—-]|[.,]\d)(?:\s*(?:bpm|watts?|W)\b)?', re.IGNORECASE)
+def _figures(written):
+    """Finds the plan's figures however they are now spaced: a range ('147–163'), an upper limit ('<133'), or the
+    FTP beside the word FTP, since a single number could be anything."""
+    found = [re.compile(rf'(?<!\d){low}\s*(?:-|–|—|to)\s*{high}(?!\d)') for low, high in re.findall(r'(\d+)–(\d+) (?:bpm|W)', written)]
+    found += [re.compile(rf'<\s*{top}(?!\d)') for top in re.findall(r'<(\d+) (?:bpm|W)', written)]
+    return found + [re.compile(rf'FTP.*(?<!\d){watts}(?!\d)') for watts in re.findall(r'FTP of (\d+) W', written)]
 
 
 def _part(notes, label):
@@ -141,16 +134,13 @@ def _part(notes, label):
     return labels[at].start(), labels[at + 1].start() if at + 1 < len(labels) else len(notes)
 
 
-def _pacing_without_figures(notes):
+def _without_pacing(notes):
     whole, count = PACING_SENTENCE.subn('', notes, count=1)
-    if count:
+    begins = next((found for pattern in PACING_STARTS if (found := pattern.search(notes))), None)
+    if count or begins is None:
         return whole
-    words = PACING_WORDS.search(notes)
-    if words is None:
-        return notes
-    start = notes.rfind('\n', 0, words.start()) + 1
-    end = next(found.end() for pattern in PACING_ENDS if (found := pattern.search(notes, start)))
-    return notes[:start] + PACING_FIGURE.sub('', notes[start:end]) + notes[end:]
+    end = next(found.end() for pattern in PACING_ENDS if (found := pattern.search(notes, begins.start())))
+    return notes[:begins.start()] + notes[end:]
 
 
 def _guidance(plan):
