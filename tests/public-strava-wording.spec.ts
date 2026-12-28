@@ -145,10 +145,19 @@ test('with Strava off, the policies describe an uploaded ride and do not say we 
  await expect(page.getByRole('heading', {name: 'Strava', exact: true})).toHaveCount(0);
  await expect(page.locator('body')).not.toContainText(OFFERS_STRAVA);
  await expect(page.locator('body')).not.toContainText(/strava/i);
+ await expect(page.getByRole('heading', {name: 'Garmin and Wahoo'})).toBeVisible();
+ await expect(page.getByText('we don’t receive data from either company or send your data to them.')).toBeVisible();
+ await expect(page.getByText('When you change or delete a workout you’ve already sent to Garmin, its copy there is updated or removed.')).toBeVisible();
+ await expect(page.getByText('When you delete a workout you’ve already sent to Wahoo, its copy there is removed; other changes aren’t sent to Wahoo.')).toBeVisible();
+ await expect(page.getByText('we keep your user ID for that account and the workout’s ID until it has been removed there or you delete your SurgeIQ Lab account.')).toBeVisible();
+ await expect(page.getByText('Garmin, only if you connected an account while that was on offer, for updates to and removals of workouts you’ve already sent, until you disconnect it.')).toBeVisible();
+ await expect(page.getByText('Wahoo, only if you connected an account while that was on offer, for removals of workouts you’ve already sent, until you disconnect it.')).toBeVisible();
 
  await open(page, offURL, '/health-data-privacy/');
  await expect(page.getByText('From you (profile, workouts, daily check-ins, and rides you upload as FIT files) and from a coach you’ve accepted. From an uploaded ride we keep a summary and the figures worked out from it. We keep the file itself, with its GPS route and second-by-second heart rate and power, only if you choose to keep it.')).toBeVisible();
  await expect(page.getByText('That deletes your rides with any coach feedback on them, heart-rate zones, readiness history, daily check-ins and share links.')).toBeVisible();
+ await expect(page.getByText('Garmin, only if you connected an account while that was on offer: updates to workouts you’ve already sent, with their targets and notes, until you disconnect it.')).toBeVisible();
+ await expect(page.getByText('Wahoo, only if you connected an account while that was on offer: requests to remove workouts you’ve already sent, without their targets or notes, until you disconnect it.')).toBeVisible();
  await expect(page.getByText('never the GPS track')).toHaveCount(0);
  await expect(page.locator('body')).not.toContainText(/strava/i);
 
