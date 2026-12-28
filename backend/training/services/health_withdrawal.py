@@ -37,6 +37,9 @@ ROAD = re.compile(r'[+-][\d.]+% for [\d.]+ km')
 # The rider's figures as the app words them in a session's or pacing plan's notes, and in a step's instruction.
 NOTE_FIGURES = re.compile(r'bpm \(from your heart-rate zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
                           + PACING_SENTENCE.pattern)
+# Parts of those sentences that only they have, which an edited one still in a note after cleaning gives away.
+NOTE_FRAGMENT = re.compile(r'from your heart-rate zones|from your (?:Profile|This Week|Strava) FTP|Pacing plan for|\bW average\b|\bfrom CP \d|'
+                           r'of W′ for the finish', re.IGNORECASE)
 STEP_FIGURES = re.compile(r'\bRPE [^".]+\. (?:HR (?:<|\d+–)\d+ bpm\.|Power (?:<|\d+–)\d+ W \([^)]*% FTP\))|' + PACING_STEP.pattern)
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
@@ -163,8 +166,9 @@ def on_edit(athlete, workout, data, request_data):
     the version they were written from (content_version): a form opened before the withdrawal can't, and is refused
     rather than guessed at from its text. A workout someone built needs no version, but one that is out of date is refused."""
     version, holds = request_data.get('content_version'), _holds_figures(data.get('notes') or '', data.get('structure'))
-    needs_version = version is not None or holds or written_by_plan(workout)
-    if (not athlete.has_health_consent and needs_version and version != content_version(workout)
+    # One that is sent has to match even with consent given again: the form may be older than the withdrawal.
+    needs_version = version is not None or (not athlete.has_health_consent and (holds or written_by_plan(workout)))
+    if (needs_version and version != content_version(workout)
             and any(field in data and data[field] != getattr(workout, field) for field in ('notes', 'structure'))):
         raise StaleEdit
     if holds and not athlete.has_health_consent:   # up to date, but it would put deleted figures back
@@ -189,10 +193,10 @@ def _holds_figures(notes, structure):
 def _notes_without_figures(notes, plan, removed_before=False):
     """The notes without the figures the plan wrote. Where its text stands as written, only that text changes. Once
     someone edited it, its figures can't be told from theirs, so every line with a number goes: a line without one
-    can't hold a figure. The privacy policies say so. That goes too for the app's wording put back after an earlier
-    withdrawal (`removed_before`) took it out."""
+    can't hold a figure. The privacy policies say so. That goes too for a second, edited copy of its text,
+    and for its wording put back after an earlier withdrawal (`removed_before`) took it out."""
     notes = _without_plan_text(notes, plan, removed_before)
-    return _lines_without_numbers(notes) if written_by_plan_details(plan) and NOTE_FIGURES.search(notes) else notes
+    return _lines_without_numbers(notes) if written_by_plan_details(plan) and NOTE_FRAGMENT.search(notes) else notes
 
 
 def _without_plan_text(notes, plan, removed_before):

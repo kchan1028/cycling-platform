@@ -223,6 +223,9 @@ class HealthWithdrawalTests(TestCase):
             self.assertNotRegex(clean(f'{self.PACING.replace(old, new)}\n{typed}'), r'\d', new)
             self.assertIn('Ride home from CP with Sam', clean(f'{self.PACING.replace(old, new)}\n{typed}'))
         self.assertEqual(clean('Ride home from CP with Sam'), 'Ride home from CP with Sam')
+        # An edited copy of the sentence beside the one as written.
+        for old, new in ((' at 266 W', ' at 266'), ('Pacing plan for Hill: ', 'Plan: '), ('from CP', 'with CP')):
+            self.assertEqual(clean(f'{self.PACING}\n{self.PACING.replace(old, new)}\nEat early'), 'Eat early')
 
     def test_session_notes_lose_the_plans_text_or_once_edited_every_line_with_a_number(self):
         plan = {'session_type': 'tempo', 'params': {}, 'guidance': {
@@ -350,6 +353,8 @@ class HealthWithdrawalTests(TestCase):
         own = self.post('/api/workouts/', {**day, 'name': 'Mine', 'workout_type': 'Tempo', 'notes': 'Hold 270 W, 150 bpm'}).json()
         self.assertEqual(own['notes'], 'Hold 270 W, 150 bpm')   # what a rider types stays
         self.post('/api/account/health-consent/', {'consent': True})
+        late = {'notes': 'Hold 293 watts', 'content_version': opened[session.pk]}   # still older than the withdrawal
+        self.assertEqual(self.client.patch(f'/api/workouts/{session.pk}/', late, content_type='application/json').status_code, 409)
         self.assertEqual(self.post('/api/workouts/', {**draft, **day}).json()['notes'], draft['notes'])
 
     def test_workouts_the_rider_built_keep_everything(self):
