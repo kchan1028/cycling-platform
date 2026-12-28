@@ -421,6 +421,12 @@ class HealthWithdrawalTests(TestCase):
             for copied in ({**draft, 'from_plan': True}, {**draft, 'from_plan': False}, unstamped, reworded):
                 self.assertEqual(self.post(path, {**copied, **day}).status_code, 409)
         self.assertEqual(self.post('/api/workouts/', typed).status_code, 201)   # typing needs no stamp
+        # Reworded and unmarked, a copy with the current stamp is still known as one.
+        stamp = self.client.get(f'/api/athletes/{self.athlete.pk}/').json()['consent_stamp']
+        for path in ('/api/workouts/', '/api/workout-library/'):
+            self.assertTrue(self.post(path, {**reworded, **day, 'consent_stamp': stamp}).json()['from_plan'])
+        self.withdraw()
+        self.assertFalse(self.athlete.workouts.filter(notes__contains='293').exists() or self.athlete.saved_workouts.filter(notes__contains='293').exists())
 
     def test_workouts_the_rider_built_keep_everything(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': 'RPE 5–6/10.', 'cadence': None, 'ramp': False,
@@ -506,7 +512,7 @@ class HealthWithdrawalTests(TestCase):
         self.assertIn('0 riders', run())   # planned without any
         workout = self.athlete.workouts.first()
         week = self.athlete.training_weeks.get()
-        planned = week.analysis
+        planned, notes = week.analysis, week.coach_notes
         # Its guidance says nothing of the figures; its notes or steps still do.
         session = self.athlete.workouts.filter(plan__session_type='endurance').first()
         by_heart_rate = {'version': 1, 'steps': [{'kind': 'work', 'instruction': 'Steady', 'target': {'type': 'hr_bpm', 'low': 121, 'high': 135}}]}
@@ -525,6 +531,10 @@ class HealthWithdrawalTests(TestCase):
                              (week, {'analysis': {**planned, 'observations': ['You rode 412 min.']}}),
                              (week, {'analysis': {**planned, 'load_checks': [{**planned['load_checks'][0], 'recent': 'last week 412 min; 8-week avg 390 min'}]}}),
                              (week, {'analysis': {}, 'coach_notes': {'objective': '10% above last week'}}),
+                             (week, {'analysis': planned, 'coach_notes': {**notes, 'objective': '10% above last week'}}),
+                             (week, {'analysis': planned, 'coach_notes': {**notes, 'watch': ['the target is 121–135 bpm']}}),
+                             (week, {'analysis': {**planned, 'objective_reason': 'Load looks balanced (6 h 52 min)'}, 'coach_notes': notes}),
+                             (week, {'analysis': {**planned, 'review_note': 'You rode 412 min'}, 'coach_notes': notes}),
                              (week, {'analysis': planned, 'reviewed': True})):
             if item is session:
                 change = {**change, 'figures_removed': False, 'plan': {**session.plan, 'guidance': {}}}

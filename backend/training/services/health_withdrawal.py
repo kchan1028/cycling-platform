@@ -54,6 +54,10 @@ STEP_FIGURES = re.compile(f"(?:{'|'.join(map(re.escape, STEP_CUES))}) RPE (?:{'|
 PERIOD = re.compile(r'\b\d+-week\b|\blast \d+ (?:days|weeks)\b')   # in a load check's comparison with recent riding
 # The first and last step the planner gives its rides, as (kind, label, instruction) (coaching/sessions.py).
 PLANNER_ENDS = [('warmup', 'Warm-up', lib.WARMUP_TEXT), ('cooldown', 'Cool-down', lib.COOLDOWN_TEXT)]
+# Why a week is planned as it is when there are no rides to say so (coaching/planner.py:choose_objective), and what only
+# rides or heart-rate zones add to its coach notes. Their objective compares with last week: '(n/a)' without rides.
+RIDELESS_REASON = re.compile(r'There are no rides in the last 8 weeks|Your target race is in \d+ days|Your B race, ')
+RIDDEN_NOTE = re.compile(r'\bbpm\b|heart rate for a given power|\d% vs last week')
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
@@ -139,7 +143,11 @@ def _planned_without_rides(athlete, week):
     state = athlete_state(athlete, week.week_start)
     evidence = to_json({'assessments': state.assessments, 'snapshot': state.snapshot, 'observations': state.observations})
     ridden = any(re.search(r'[1-9]', PERIOD.sub('', check.get('recent') or '')) for check in analysis.get('load_checks') or [])
-    return not (ridden or week.reviewed or any(analysis.get(key) != value for key, value in evidence.items()))
+    notes, reason = week.coach_notes or {}, analysis.get('objective_reason')
+    told = (bool(reason) and not RIDELESS_REASON.search(reason)) or bool(analysis.get('review_note')) or (
+        any(notes.values()) and '(n/a)' not in (notes.get('objective') or '')) or bool(
+        RIDDEN_NOTE.search(json.dumps(notes, ensure_ascii=False)))
+    return not (ridden or told or week.reviewed or any(analysis.get(key) != value for key, value in evidence.items()))
 
 
 def _forget_week(athlete, week):
@@ -271,7 +279,8 @@ def on_create(athlete, data, request_data):
         raise StaleCopy
     if holds and not athlete.has_health_consent:
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
-    return {'from_plan': True} if written else {}   # even if the request doesn't say so
+    # Even if the request doesn't say so: a stamp is only ever offered with a plan's copy.
+    return {'from_plan': True} if written or stamp is not None else {}
 
 
 class StaleCopy(APIException):
