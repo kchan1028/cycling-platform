@@ -117,6 +117,11 @@ Run `python manage.py seed_demo_admin` to create a `demo_admin` account
 (password `DemoAdmin2024!`) for trying the announcement flow without manually
 promoting an account in Django admin.
 
+## Going live
+
+[docs/production-launch.md](docs/production-launch.md) is the plan for launching accounts: the decisions still open,
+the steps in order, and how to go back.
+
 ## Database
 
 The application uses **Supabase PostgreSQL** in production and a local PostgreSQL
