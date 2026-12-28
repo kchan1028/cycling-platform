@@ -28,13 +28,17 @@ def threshold_hr(athlete):
 
 
 def with_threshold(training_zones, value):
-    """training_zones with the rider's zones for `value`, or with the rider's zones removed for None. Anything else
-    in it (Strava's FTP) is kept."""
-    rest = {key: held for key, held in (training_zones or {}).items()
-            if key not in ('hr_zones', 'hr_zone_source', 'threshold_hr')}
+    """training_zones with the rider's zones for `value`, or back to Strava's zones (if any) for None. Strava's are
+    held in 'strava_hr_zones' while the rider's are in use; anything else (Strava's FTP) is kept as it is."""
+    held = training_zones or {}
+    rest = {key: item for key, item in held.items()
+            if key not in ('hr_zones', 'hr_zone_source', 'threshold_hr', 'strava_hr_zones')}
+    strava = held.get('strava_hr_zones') if is_rider_zones(held) else \
+        {key: held[key] for key in ('hr_zones', 'hr_zone_source') if key in held}
     if value is None:
-        return rest or None
-    return {**rest, 'hr_zones': zones_from_threshold(value), 'hr_zone_source': RIDER, 'threshold_hr': value}
+        return {**rest, **(strava or {})} or None
+    return {**rest, **({'strava_hr_zones': strava} if strava else {}),
+            'hr_zones': zones_from_threshold(value), 'hr_zone_source': RIDER, 'threshold_hr': value}
 
 
 def rider_zones_only(training_zones):

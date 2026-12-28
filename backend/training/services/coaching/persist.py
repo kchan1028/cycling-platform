@@ -16,7 +16,7 @@ from training.services.challenges import athlete_today, athlete_zone
 from training.services.check_in_flags import RETURN_DAYS, illness
 from training.services.fueling import carb_target
 from training.services.power_profile import plan_limiter
-from training.services.rider_heart_rate_zones import RIDER, rider_zones_only
+from training.services.rider_heart_rate_zones import RIDER, is_rider_zones, with_threshold
 from training.services.workout_compliance import compliance
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
 
@@ -744,7 +744,7 @@ def import_strava(athlete, payload):
         # Zones the rider entered in Profile come ahead of Strava's. Read under the lock, so a Profile save made
         # during the import is neither missed nor undone.
         saved = Athlete.objects.select_for_update().values_list('training_zones', flat=True).get(pk=athlete.pk)
-        athlete.training_zones = {**strava_zones, **(rider_zones_only(saved) or {})}
+        athlete.training_zones = with_threshold(strava_zones, saved['threshold_hr']) if is_rider_zones(saved) else strava_zones
         athlete.save(update_fields=fields)
 
     created = updated = 0

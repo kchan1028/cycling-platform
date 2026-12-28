@@ -416,7 +416,7 @@ Chart 12 to 24 weeks as stacked bars of time in each power zone (the app's six z
 
 ### Riders can set their own heart-rate zones
 
-A rider enters their threshold heart rate in Profile and gets five heart-rate zones, so rides uploaded as FIT files have time in heart-rate zones and the weekly plan can set heart-rate targets without Strava. The rider's zones come ahead of Strava's, are dated like FTP, and survive a Strava disconnect. Removing the threshold removes them, and so does withdrawing consent.
+A rider enters their threshold heart rate in Profile and gets five heart-rate zones, so rides uploaded as FIT files have time in heart-rate zones and the weekly plan can set heart-rate targets without Strava. The rider's zones come ahead of Strava's, are dated like FTP, and survive a Strava disconnect. Removing the threshold removes them and brings back any zones from Strava. Withdrawing consent deletes them all.
 
 ### Riders can see whether a training block worked
 

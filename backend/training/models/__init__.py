@@ -65,7 +65,8 @@ class Athlete(models.Model):
     # {"source": "strava", "fetched_on", "ftp", "ftp_is_estimated",
     #  "ftp_unchanged_since", "hr_zone_source", "hr_zones": [[min, max|null], ...]}.
     # Heart-rate zones from the threshold heart rate a rider enters in Profile are kept here too, with
-    # "hr_zone_source": "rider" and "threshold_hr" (services/rider_heart_rate_zones.py).
+    # "hr_zone_source": "rider" and "threshold_hr"; Strava's zones then wait in "strava_hr_zones"
+    # (services/rider_heart_rate_zones.py).
     # Read by the weekly planner; never invented when Strava has no value.
     training_zones=models.JSONField(null=True,blank=True)
     # Year only (data minimisation): sign-up requires 13+, and riders under 16
@@ -169,7 +170,7 @@ class Athlete(models.Model):
         # Set or removed by the rider rather than Strava, so the row outlives a Strava disconnect.
         from training.services.rider_heart_rate_zones import is_rider_zones
         was_riders, now_riders = is_rider_zones(before.get('training_zones')), is_rider_zones(after['training_zones'])
-        rider_entered = was_riders or now_riders
+        rider_entered = now_riders or (was_riders and not new)
         history = self.heart_rate_zone_history
         undated = history.filter(effective_at__isnull=True).first()
         # An empty or unusable list (Strava can send []) counts as no zones yet, so the first usable

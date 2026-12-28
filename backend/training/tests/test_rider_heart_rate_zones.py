@@ -115,6 +115,51 @@ class RiderHeartRateZonesTests(TestCase):
         self.assertEqual(self.athlete.training_zones['hr_zones'], STRAVA)
         self.assertNotIn('threshold_hr', self.athlete.training_zones)
 
+    def test_removing_the_threshold_brings_stravas_zones_back(self):
+        import_strava(self.athlete, {'zones': {'ftp': 240, 'hr_zones': STRAVA, 'hr_zone_source': 'custom'}})
+        before = Athlete.objects.get(pk=self.athlete.pk).training_zones
+        self.save(threshold_hr=165)
+        self.save(threshold_hr=170)
+        reply = self.save(threshold_hr=None)
+        self.assertEqual(reply.data['heart_rate_zones']['source'], 'strava')
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.training_zones, before)
+        # An import made while the rider's zones are in use updates the ones that come back.
+        self.save(threshold_hr=165)
+        newer = [[0, 125], *STRAVA[1:]]
+        import_strava(self.athlete, {'zones': {'hr_zones': newer}})
+        self.save(threshold_hr=None)
+        self.athlete.refresh_from_db()
+        self.assertEqual(self.athlete.training_zones['hr_zones'], newer)
+        # Strava's zones go with Strava's data, and the rider's removed ones stay removed.
+        purge_strava_data(self.athlete)
+        self.athlete.refresh_from_db()
+        self.assertIsNone(self.athlete.training_zones)
+        self.assertEqual(heart_rate_zones(self.athlete, timezone.now()), [])
+        kept = self.athlete.heart_rate_zone_history.values_list('zones', flat=True)
+        self.assertFalse([zones for zones in kept if zones in (STRAVA, newer)])
+
+    def test_a_disconnect_drops_the_held_strava_zones(self):
+        import_strava(self.athlete, {'zones': {'hr_zones': STRAVA}})
+        self.save(threshold_hr=165)
+        self.athlete.refresh_from_db()
+        purge_strava_data(self.athlete)
+        self.save(threshold_hr=None)
+        self.athlete.refresh_from_db()
+        self.assertIsNone(self.athlete.training_zones)
+
+    def test_a_disconnect_tells_strava_records_from_the_riders_when_the_zones_are_equal(self):
+        import_strava(self.athlete, {'zones': {'hr_zones': OWN}})
+        self.save(threshold_hr=165)
+        stravas = self.ride(self.bounds(OWN), days_ago=30)
+        riders = self.ride(self.bounds(OWN), days_ago=0)
+        self.athlete.refresh_from_db()
+        purge_strava_data(self.athlete)
+        stravas.refresh_from_db()
+        riders.refresh_from_db()
+        self.assertNotIn('heart_rate_zones', stravas.best_efforts)
+        self.assertIn('heart_rate_zones', riders.best_efforts)
+
     def test_an_import_cannot_mark_zones_as_the_riders(self):
         for _ in range(2):   # a second import reads what the first one saved
             import_strava(self.athlete, {'zones': {'hr_zones': STRAVA, 'hr_zone_source': 'rider', 'threshold_hr': 165}})

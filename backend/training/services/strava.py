@@ -4,6 +4,7 @@ from math import isfinite
 import requests
 from django.conf import settings
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone as django_timezone
 
 from ..models import Activity, Athlete
@@ -534,6 +535,44 @@ def deauthorize(athlete):
         pass
 
 
+def _rides_with_strava_zones(athlete):
+    """[(ride id, best_efforts)] for rides whose heart-rate zone record isn't known to use zones the rider entered.
+    Told by whose zones were in force when the ride started: Strava's can have the same bounds as the rider's."""
+    history = _zone_history(athlete)
+    found = []
+    for ride_id, started_at, efforts in athlete.activities.filter(best_efforts__has_key='heart_rate_zones').values_list(
+            'pk', 'started_at', 'best_efforts'):
+        in_force = next((row for row in reversed(history) if row.effective_at is None or row.effective_at <= started_at), None)
+        if in_force and in_force.rider_entered:
+            zones = [[zone['min'], zone['max']] for zone in parse_heart_rate_zones(in_force.zones)]
+            if zones and (efforts['heart_rate_zones'] or {}).get('bounds') == zones:
+                continue
+        found.append((ride_id, efforts))
+    return found
+
+
+def _zone_history(athlete):
+    return list(athlete.heart_rate_zone_history.order_by(F('effective_at').asc(nulls_first=True), 'id'))
+
+
+def _keep_rider_zone_history(athlete):
+    """Deletes Strava's zones from the history. Where they took over from the rider's own, a row without zones stays,
+    so zones the rider removed don't come back into force."""
+    kept = None
+    for row in _zone_history(athlete):
+        if not row.rider_entered:
+            if not (kept and kept.zones):
+                row.delete()
+                continue
+            row.zones, row.rider_entered = None, True
+            row.save(update_fields=['zones', 'rider_entered'])
+        if kept is None and row.effective_at:
+            # The rider's first zones now stand for every earlier ride, as they would have without Strava.
+            row.effective_at = None
+            row.save(update_fields=['effective_at'])
+        kept = row
+
+
 @transaction.atomic
 def purge_strava_data(athlete):
     """Removes the Strava link and everything imported through it: tokens,
@@ -551,6 +590,7 @@ def purge_strava_data(athlete):
     athlete.queued_strava_rides.all().delete()   # rides waiting for analysis (services/analysis_queue.py)
     athlete.activities.exclude(source='strava').update(strava_id=None, strava_gear_id='')
     athlete.bikes.update(strava_gear_id='')   # the bikes stay; their link to Strava gear goes with Strava's data
+    rides_with_zones = _rides_with_strava_zones(athlete)   # read before the zone history changes
     athlete.strava_access_token = None
     athlete.strava_refresh_token = None
     athlete.strava_athlete_id = None
@@ -559,18 +599,8 @@ def purge_strava_data(athlete):
     athlete.strava_history = None
     athlete.save(update_fields=['strava_access_token', 'strava_refresh_token', 'strava_athlete_id',
                                 'strava_token_expires_at', 'training_zones', 'strava_history'])
-    # Heart-rate zones from Strava go from the history too, and so do the zone records kept on the remaining
-    # (uploaded) rides whose bounds are those Strava thresholds. Zones the rider entered stay.
-    athlete.heart_rate_zone_history.filter(rider_entered=False).delete()
-    first = athlete.heart_rate_zone_history.order_by('effective_at', 'id').first()
-    if first and first.effective_at and not athlete.heart_rate_zone_history.filter(effective_at__isnull=True).exists():
-        # The rider's first zones now stand for every earlier ride, as they would have without Strava.
-        athlete.heart_rate_zone_history.filter(pk=first.pk).update(effective_at=None)
-    zones_at = athlete.heart_rate_zones_lookup()
-    for ride_id, started_at, efforts in athlete.activities.filter(best_efforts__has_key='heart_rate_zones').values_list(
-            'pk', 'started_at', 'best_efforts'):
-        zones = [[zone['min'], zone['max']] for zone in parse_heart_rate_zones(zones_at(started_at))]
-        if zones and (efforts['heart_rate_zones'] or {}).get('bounds') == zones:
-            continue
+    # Uploaded rides whose heart-rate zone records use Strava's zones lose those records; the rider's own stay.
+    for ride_id, efforts in rides_with_zones:
         efforts.pop('heart_rate_zones', None)
         athlete.activities.filter(pk=ride_id).update(best_efforts=efforts)
+    _keep_rider_zone_history(athlete)
