@@ -141,14 +141,14 @@ test('with Strava off, the policies describe an uploaded ride and do not say we 
  await expect(page.getByText('where each climb starts and ends')).toBeVisible();
  await expect(page.getByText('including its GPS route and second-by-second data, only if you choose to keep it')).toBeVisible();
  await expect(page.getByText('Uploaded rides: until you withdraw consent or delete your account.')).toBeVisible();
- await expect(page.getByText('That deletes your rides, heart-rate zones, readiness history, daily check-ins and share links.')).toBeVisible();
+ await expect(page.getByText('That deletes your rides with any coach feedback on them, heart-rate zones, readiness history, daily check-ins and share links.')).toBeVisible();
  await expect(page.getByRole('heading', {name: 'Strava', exact: true})).toHaveCount(0);
  await expect(page.locator('body')).not.toContainText(OFFERS_STRAVA);
  await expect(page.locator('body')).not.toContainText(/strava/i);
 
  await open(page, offURL, '/health-data-privacy/');
  await expect(page.getByText('From you (profile, workouts, daily check-ins, and rides you upload as FIT files) and from a coach you’ve accepted. From an uploaded ride we keep a summary and the figures worked out from it. We keep the file itself, with its GPS route and second-by-second heart rate and power, only if you choose to keep it.')).toBeVisible();
- await expect(page.getByText('That deletes your rides, heart-rate zones, readiness history, daily check-ins and share links.')).toBeVisible();
+ await expect(page.getByText('That deletes your rides with any coach feedback on them, heart-rate zones, readiness history, daily check-ins and share links.')).toBeVisible();
  await expect(page.getByText('never the GPS track')).toHaveCount(0);
  await expect(page.locator('body')).not.toContainText(/strava/i);
 
@@ -211,6 +211,6 @@ test('with Strava on, those pages describe connecting it and still say what an u
  await open(page, onURL, '/health-data-privacy/');
  await expect(page.getByText('and, if you connect it, from Strava')).toBeVisible();
  await expect(page.getByText('We keep the file itself, with its GPS route and second-by-second heart rate and power, only if you choose to keep it.')).toBeVisible();
- await expect(page.getByText('That disconnects Strava and deletes your rides, heart-rate zones, readiness history, daily check-ins and share links.')).toBeVisible();
+ await expect(page.getByText('That disconnects Strava and deletes your rides with any coach feedback on them, heart-rate zones, readiness history, daily check-ins and share links.')).toBeVisible();
  await expect(page.getByText('never the GPS track')).toHaveCount(0);
 });

@@ -79,7 +79,7 @@ test('the Garmin calendar guide says each workout is sent by hand and may need s
 test('the policies say what outlasts a withdrawal, a disconnect and a coach, and what Garmin and Wahoo receive', async () => {
  for (const render of [await launch, await full]) {
   for (const path of ['/privacy/', '/health-data-privacy/']) assert.match(text(render(path)), /Weekly plans already made, power test results and how closely you hit a workout\u2019s targets also stay/, path);
-  assert.match(text(render('/privacy/')), /Feedback on your rides, your replies to it, and notes they wrote on your goal or power profile stay/);
+  assert.match(text(render('/privacy/')), /Their feedback on your rides, and your replies, stay as long as the ride does\. Notes they wrote on your goal or power profile also stay/);
  }
  const all = text((await full)('/privacy/'));
  assert.match(all, /Garmin receives the workout\u2019s name, any notes on it/);
@@ -104,5 +104,14 @@ test('the policies agree that messages and private notes go when coaching ends',
  const privacy = text((await launch)('/privacy/'));
  assert.match(privacy, /messages and a coach\u2019s private notes stay until the coaching ends/);
  assert.doesNotMatch(privacy, /messages and coaches\u2019 notes stay\s+until you delete your account/);
- assert.match(text((await launch)('/health-data-privacy/')), /except a coach\u2019s private notes, which are also deleted when the\s+coaching ends/);
+ assert.match(text((await launch)('/health-data-privacy/')), /A coach\u2019s private notes about you are also deleted when the coaching ends/);
+});
+
+test('the policies say coach feedback goes with the rides a withdrawal deletes', async () => {
+ for (const path of ['/privacy/', '/health-data-privacy/']) {
+  const policy = text((await launch)(path));
+  assert.match(policy, /deletes\s+your rides with any coach feedback on them, heart-rate zones/, path);
+  assert.doesNotMatch(policy, /notes and feedback stay/, path);
+ }
+ assert.match(text((await launch)('/privacy/')), /A coach\u2019s feedback on a ride, and your replies: until the ride is deleted/);
 });
