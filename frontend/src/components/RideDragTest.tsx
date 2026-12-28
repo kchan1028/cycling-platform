@@ -13,6 +13,7 @@ import './dragTest.css';
 type Draft = {bike: string; crr: string; names: Record<string, string>};
 // Both times: a new analysis can keep a pair's start and move its end, and a typed name mustn't follow it to that other pair.
 const pairKey = (pair: DragPair) => `${pair.start_seconds}-${pair.end_seconds}`;
+type Typed = Partial<Omit<Draft, 'names'>> & {names: Record<string, string>};
 const draftOf = (result: DragResult): Draft => ({
  bike: String(result.inputs.bike_kg), crr: String(result.inputs.crr),
  names: Object.fromEntries(result.pairs.map(pair => [pairKey(pair), pair.setup ?? ''])),
@@ -29,13 +30,12 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
  const unit = useDistanceUnit();
  const [loaded, setLoaded] = useState<{result: DragResult; recording: object} | null>(null);
  const result = loaded?.recording === recording ? loaded.result : null;
- const [draft, setDraft] = useState<Draft>({bike: '', crr: '', names: {}});
+ const [typed, setTyped] = useState<Typed>({names: {}});   // only what the rider changed: the rest follows the latest reply
  const [busy, setBusy] = useState<'' | 'save' | 'remove'>('');
  const [status, setStatus] = useState('');
  const [loadError, setLoadError] = useState(false);
  const [attempt, setAttempt] = useState(0);
  const read = useRef<{controller: AbortController; settled: boolean}>();
- const edited = useRef(false);   // what the rider typed isn't replaced when the ride is analysed again
 
  useEffect(() => {
   const controller = new AbortController();
@@ -46,7 +46,6 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
    if (controller.signal.aborted) return;
    if (!Array.isArray(reply?.pairs)) { setLoaded(null); return; }
    setLoaded({result: reply, recording});
-   setDraft(current => edited.current ? {...current, names: {...draftOf(reply).names, ...current.names}} : draftOf(reply));
   }).catch(() => { if (!controller.signal.aborted) setLoadError(true); }).finally(() => { current.settled = true; });
   return () => controller.abort();
  }, [rideId, recording, attempt]);
@@ -67,13 +66,14 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
    {elapsedTime(pair.start_seconds)}–{elapsedTime(pair.end_seconds)}: {PROBLEMS[pair.problem!]}</li>)}</ul>
  </details>;
 
- const bikeValid = inside(draft.bike, 4, 30), crrValid = inside(draft.crr, 0.002, 0.015);
  const saved = draftOf(result);
+ const draft: Draft = {...saved, ...typed, names: {...saved.names, ...typed.names}};
+ const bikeValid = inside(draft.bike, 4, 30), crrValid = inside(draft.crr, 0.002, 0.015);
  const changed = draft.bike !== saved.bike || draft.crr !== saved.crr
   || usable.some(pair => (draft.names[pairKey(pair)] ?? '').trim() !== (pair.setup ?? ''));
  const names = [...new Set(usable.map(pair => (draft.names[pairKey(pair)] ?? '').trim()).filter(Boolean))];
 
- const edit = (change: Partial<Draft>) => { edited.current = true; setStatus(''); setDraft({...draft, ...change}); };
+ const edit = (change: Partial<Typed>) => { setStatus(''); setTyped(current => ({...current, ...change})); };
 
  async function act(kind: 'save' | 'remove', work: () => Promise<DragResult>, done: string) {
   setBusy(kind); setStatus('');
@@ -83,8 +83,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
    // A read that overlapped this change may hold what was there before it, or newer passes than this reply: drop it and
    // read once more.
    if (read.current !== settled) { read.current?.controller.abort(); setAttempt(value => value + 1); }
-   edited.current = false;
-   setLoaded({result: next, recording}); setDraft(draftOf(next)); setStatus(done);
+   setLoaded({result: next, recording}); setTyped({names: {}}); setStatus(done);
   } catch (error) { setStatus(error.message); } finally { setBusy(''); }
  }
  const save = (event: React.FormEvent) => {
@@ -116,7 +115,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus}: {
      </div>
      {usable.includes(pair) && <label><span>Position on pair {index + 1}</span>
       <input type="text" maxLength={40} list={`${id}-names`} placeholder="Such as Hoods" value={draft.names[pairKey(pair)] ?? ''}
-       onChange={event => edit({names: {...draft.names, [pairKey(pair)]: event.target.value}})}/></label>}
+       onChange={event => edit({names: {...typed.names, [pairKey(pair)]: event.target.value}})}/></label>}
     </li>)}</ol>
     <div className="drag-inputs">
      <label><span>Bike, kit and bottles (kg)</span>
