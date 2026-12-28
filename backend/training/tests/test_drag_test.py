@@ -605,6 +605,35 @@ class SavedWithTheRideTests(DatabaseTestCase):
         run, = saved['drag_runs']
         self.assertAlmostEqual(drag_area(run, MASS, CRR)['cda'], 0.27, delta=0.005)
         self.assertNotIn('_drag_runs', reply)
+        # The timeline names the passes it saved, and the drag test read next has the same ones.
+        pairs = self.client.get(f'/api/activities/{Activity.objects.get().pk}/drag-test/').json()['pairs']
+        self.assertEqual(reply['drag_passes'], [[pair['start_seconds'], pair['end_seconds']] for pair in pairs])
+        self.assertEqual(len(pairs), 1)
+
+    def test_the_timeline_names_only_passes_it_saved(self, fetch):
+        _, reply = self.open_ride(fetch, ride(passes=1))
+        self.assertEqual(reply['drag_passes'], [])
+        activity = Activity.objects.get()
+        Activity.objects.filter(pk=activity.pk).update(best_efforts=None)   # not analysed yet, so nothing is saved
+        reply = self.client.post(f'/api/activities/{activity.pk}/timeline/', {'source': 'strava'}).json()
+        self.assertIsNone(reply['drag_passes'])
+
+    def test_the_timeline_of_a_corrected_recording_names_its_passes(self, fetch):
+        _, before = self.open_ride(fetch, ride())
+        activity = Activity.objects.get()
+        correction = before['sensor_correction']
+        for sensor, problem in (('cadence', None), ('power', 'gaps')):   # without power the pair is found, but can't be used
+            with self.subTest(sensor):
+                reply = self.client.post(f'/api/activities/{activity.pk}/sensor-corrections/', {
+                    'recording_key': correction['recording_key'], 'recording_token': correction['recording_token'], 'sensor': sensor, 'start': 0, 'end': None,
+                    'revision': correction['revision']}, content_type='application/json')
+                self.assertLess(reply.status_code, 300, reply.content)
+                after = self.client.post(f'/api/activities/{activity.pk}/timeline/', {'source': 'strava'}).json()
+                correction = after['sensor_correction']
+                self.assertEqual(after['drag_passes'], before['drag_passes'])
+                pairs = self.client.get(f'/api/activities/{activity.pk}/drag-test/').json()['pairs']
+                self.assertEqual([[pair['start_seconds'], pair['end_seconds']] for pair in pairs], before['drag_passes'])
+                self.assertEqual([pair['problem'] for pair in pairs], [problem])
 
     def test_rides_whose_power_says_nothing_about_drag_and_rides_without_pairs_save_none(self, fetch):
         for name, samples, fields in (('indoor', ride(), {'is_indoor': True}), ('virtual', ride(), {'sport_type': 'VirtualRide'}),

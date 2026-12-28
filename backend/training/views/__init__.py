@@ -62,6 +62,7 @@ from training.services.ride_zones import (
     heart_rate_zones, past_heart_rate_shares, past_zone_shares, power_zone_limits, save_timeline_records,
     w_prime_past, w_prime_record,
 )
+from training.services.sensor_corrections import canonical_recording
 from training.services.strava import (
     StravaHistoryError,
     StravaStreamError,
@@ -134,11 +135,16 @@ def timeline_response(ride, data=None, workout_start=None):
                     'pedalling': timeline.pop('_pedalling', None),
                     'drag_runs': timeline.pop('_drag_runs', None)}
     correction_analysis = timeline.pop('_correction_analysis', None)
+    saved = False
     if correction_analysis:
         if not save_corrected_analysis(ride, correction_analysis, zone_records):
             return Response({'detail': 'The recording or sensor exclusions changed. Reload the timeline.'}, status=409)
+        saved = canonical_recording(ride, correction_analysis[0])
     elif data is None or (ride.source_file_sha256 and hashlib.sha256(data).hexdigest() == ride.source_file_sha256):
-        save_timeline_records(ride, zone_records, consent_at)
+        saved = save_timeline_records(ride, zone_records, consent_at)
+    # When each saved out-and-back pass pair starts and ends, so the page can tell whether the drag test it then reads is
+    # from this analysis or a later one. None when this analysis wasn't saved, as for another uploaded file.
+    timeline['drag_passes'] = [[run['start_seconds'], run['end_seconds']] for run in zone_records['drag_runs'] or []] if saved else None
     own_recording = data is None or bool(ride.source_file_sha256 and hashlib.sha256(data).hexdigest() == ride.source_file_sha256)
     if workout is not None and own_recording:
         # The time in target the page shows, kept for the calendars' compliance (only from the ride's own recording).

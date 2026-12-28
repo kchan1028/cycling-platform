@@ -29,18 +29,21 @@ const unsaved = (edits: Edits, saved: Fields): Edits => Object.fromEntries(Objec
  .filter(([field, {text, from}]) => !same(field, text, from) && !(field in saved && same(field, text, saved[field]))));
 const inside = (text: string, low: number, high: number) => text.trim() !== '' && Number(text) >= low && Number(text) <= high;
 
-// The latest reply for a recording. One whose pairs aren't those already on the page comes from an analysis made elsewhere, such as
-// in another tab: its times don't belong to the recording shown here, so it is `moved` until the page analyses the ride again.
-type Loaded = {result: DragResult; recording: object; moved: boolean};
-const receive = (reply: DragResult, recording: object) => (current: Loaded | null): Loaded =>
- current?.recording === recording && current.result.pairs.map(pairKey).join() !== reply.pairs.map(pairKey).join()
-  ? {...current, moved: true} : {result: reply, recording, moved: false};
+type Recording = {drag_passes?: [number, number][] | null};
+// The latest reply for a recording, and the `passes` that belong to it: the ones its analysis saved, or when it saved none, those
+// of the first reply. A reply with other passes comes from an analysis made elsewhere, such as in another tab, and its times don't
+// fit the recording shown here.
+type Loaded = {result: DragResult; recording: Recording; passes: string};
+const passesOf = (result: DragResult) => result.pairs.map(pairKey).join();
+const receive = (reply: DragResult, recording: Recording) => (current: Loaded | null): Loaded => ({
+ result: reply, recording, passes: recording.drag_passes?.map(([start, end]) => `${start}-${end}`).join()
+  ?? (current?.recording === recording ? current.passes : passesOf(reply))});
 
 // Out-and-back passes found on the rider's own ride: they name the position used on each pair, and see the drag area.
 // `recording` changes each time the ride is analysed, which is when its passes are found. Until the
 // passes of the current analysis arrive, or while it is `outdated`, nothing is shown, but what the rider typed is kept.
 export default function RideDragTest({rideId, recording, outdated, onFocus, onRefresh}: {
- rideId: string; recording: object; outdated: boolean; onFocus: (start: number, duration: number) => void; onRefresh: () => void;
+ rideId: string; recording: Recording; outdated: boolean; onFocus: (start: number, duration: number) => void; onRefresh: () => void;
 }) {
  const id = useId();
  const unit = useDistanceUnit();
@@ -72,7 +75,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus, onRe
   <p role="alert">Couldn’t check this ride for a drag test.</p>
   <button type="button" className="outline" onClick={() => setAttempt(value => value + 1)}>Try again</button>
  </section>;
- if (result && loaded?.moved) return <section className="ride-analysis-panel" aria-label="Drag test">
+ if (result && loaded && passesOf(result) !== loaded.passes) return <section className="ride-analysis-panel" aria-label="Drag test">
   <p role="alert">{status} This ride was analysed again somewhere else, and its out-and-back passes changed. Refresh the analysis to see them.</p>
   <button type="button" className="outline" onClick={onRefresh}>Refresh analysis</button>
  </section>;

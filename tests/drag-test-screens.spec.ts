@@ -375,6 +375,23 @@ for (const [action, done] of [['Save', 'Saved.'], ['Remove names and bike detail
  });
 }
 
+test('passes from a later analysis are not shown on the first load either', async ({page}) => {
+ let analyses = 0;
+ await stub(page, () => ({json: result({pairs: [pair(4, 0.305)]})}));   // another tab analysed the ride after this timeline
+ await page.route('http://localhost:8000/api/activities/31/timeline/', async route => {
+  analyses += 1;
+  await route.fulfill({json: {...timeline, drag_passes: analyses === 1 ? [[20, 580]] : [[2420, 2980]]}});
+ });
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ await expect(card.getByRole('alert')).toContainText('This ride was analysed again somewhere else');
+ await expect(card.getByText('CdA 0.305 m²')).toHaveCount(0);
+ await card.getByRole('button', {name: 'Refresh analysis'}).click();
+ await expect(card.getByText('CdA 0.305 m²')).toBeVisible();
+ await expect(card.getByRole('alert')).toHaveCount(0);
+ expect(analyses).toBe(2);
+});
+
 test('a named pair that can no longer be used keeps its name when something else is saved', async ({page}) => {
  const saves: any[] = [];
  const reply = result({saved: true, pairs: [{...pair(0, 0.331), setup: 'Hoods'}, {...pair(1, null, 'gaps'), setup: 'Aero bars'}]});

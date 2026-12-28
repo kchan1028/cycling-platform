@@ -70,4 +70,6 @@ def coached_ride_timeline(request, athlete_id, activity_id):
     if response.status_code == 200 and not shares_route:
         response.data.pop('route', None)
         response.data.pop('race_pacing_review', None)
+    if response.status_code == 200:
+        response.data.pop('drag_passes', None)   # only the rider sees their drag test
     return response
