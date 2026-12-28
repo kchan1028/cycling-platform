@@ -18,6 +18,7 @@ from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 from training.auth import current_athlete, normalize_email
 from training.models import Athlete, PersonalAccessToken
+from training.serializers import AthleteSerializer
 from training.services import account, coach_follow_up, health_withdrawal
 from training.services.account_export import download_account_data
 from training.services.challenges import athlete_today
@@ -82,8 +83,8 @@ def delete_account(request):
 @api_view(['POST'])
 def health_consent(request):
     """{"consent": true} records explicit consent; false withdraws it, which
-    disconnects Strava and deletes activities, the readiness history, daily check-ins, weekly summaries, FTP and weight with their
-    history, and the figures saved plans and workouts took from them."""
+    disconnects Strava and deletes activities, the readiness history, daily check-ins, weekly summaries, FTP and
+    weight with their history, and the figures saved plans and workouts took from them."""
     athlete = current_athlete(request)
     if request.data.get('consent') is True:
         athlete.health_data_consent_at = timezone.now()
@@ -112,7 +113,8 @@ def health_consent(request):
             athlete.save(update_fields=['health_data_consent_at', 'health_data_consent_version', 'coach_route_sharing_at'])
     else:
         return Response({'detail': 'Send consent as true or false.'}, status=400)
-    return Response({'health_consent': athlete.has_health_consent})
+    # The profile as it now stands, so an open form can drop what was deleted without another request.
+    return Response({'health_consent': athlete.has_health_consent, 'athlete': AthleteSerializer(athlete).data})
 
 
 @api_view(['POST'])

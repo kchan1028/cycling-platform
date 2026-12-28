@@ -11,7 +11,7 @@ from training.models import Activity, Athlete, PastGoal, WeeklySummary, Workout
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import _instruction
-from training.services.health_withdrawal import OWN_NUMBERS_TEXT
+from training.services.health_withdrawal import OWN_NUMBERS_TEXT, _notes_without_figures
 
 HR_ZONES = [[0, 121], [121, 147], [147, 163], [163, 179], [179, None]]
 
@@ -72,6 +72,10 @@ class HealthWithdrawalTests(TestCase):
         ridden.notes += '\nMy own note'
         ridden.interval_result = {'ride_id': 1, 'targeted_seconds': 600}
         ridden.save()
+        # One still to ride, with a comment on its own line, one inside the first line and an edited HR line.
+        ahead = self.athlete.workouts.filter(training_week__week_start__gt=self.start, notes__contains='Power: ').exclude(structure=None).first()
+        ahead.notes = 'Bring a jacket\n' + ahead.notes.replace('\nHR: ', ' (with Sam)\nHR: about ') + ', stay low'
+        ahead.save()
         before = {w.pk: (w.scheduled_date, w.name, w.duration_minutes) for w in self.athlete.workouts.all()}
         saved = json.dumps([[w.analysis, w.coach_notes] for w in self.athlete.training_weeks.all()])
         self.assertIn('293', saved + json.dumps([w.plan for w in self.athlete.workouts.all()]))
@@ -94,6 +98,9 @@ class HealthWithdrawalTests(TestCase):
             self.assertEqual(workout.plan['why'], '')
         ridden.refresh_from_db()
         self.assertIn('My own note', ridden.notes)
+        ahead.refresh_from_db()
+        for typed in ('Bring a jacket\n', ' (with Sam)\nHR: about ', ', stay low'):
+            self.assertIn(typed, ahead.notes)
         week = self.client.get('/api/training-week/', {'start': old_start.isoformat()})   # the page still opens
         self.assertEqual(week.status_code, 200)
 
@@ -103,19 +110,33 @@ class HealthWithdrawalTests(TestCase):
             self.assertRegex(text, 'bpm| W ')
             self.assertEqual(OWN_NUMBERS_TEXT.sub('', text), 'Even pacing. RPE 5–6/10.')
 
+    PACING = ('Pacing plan for Hill: about 45 min at 266 W average, from CP 281 W and W′ 19.4 kJ, '
+              'keeping 2.5 kJ of W′ for the finish.')
+
+    def test_edited_notes_lose_the_figures_and_keep_the_words(self):
+        edited = self.PACING.replace('average, from', 'average, calm, from')
+        cleaned = _notes_without_figures(edited, {'race_pacing_event': 5})
+        self.assertNotRegex(cleaned, r'266|281|19\.4|2\.5')
+        self.assertIn('calm', cleaned)
+        plan = {'session_type': 'tempo', 'params': {}, 'guidance': {}}
+        self.assertEqual(_notes_without_figures('HR: 147–163 bpm (from your heart-rate zones) seated\n'
+                                                'Power: 76–90% FTP (223–264 W) from your Profile FTP of 293 W, stay low\n'
+                                                'Last time I held 255 W', plan),
+                         'HR:  seated\nPower: 76–90% FTP, stay low\nLast time I held 255 W')
+
     def test_race_pacing_loses_its_watts_and_a_riders_own_workout_is_left_alone(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Climb', 'instruction': '', 'cadence': None, 'ramp': False,
                                           'duration': {'type': 'distance', 'meters': 900},
                                           'target': {'type': 'power_watts', 'low': 270, 'high': 280}}]}
         day = self.today + timedelta(days=3)
         pacing = Workout.objects.create(athlete=self.athlete, scheduled_date=day, name='Race pacing: Hill', workout_type='Race',
-                                        structure=steps, notes='from CP 281 W', plan={'race_pacing_event': 5},
+                                        structure=steps, notes=self.PACING + ' Eat early.\nSam starts at 9.', plan={'race_pacing_event': 5},
                                         race_pacing_snapshot={'sections': [1]}, wahoo_workout_id='9', wahoo_sent_snapshot={'notes': 'CP 281 W'})
         own = Workout.objects.create(athlete=self.athlete, scheduled_date=day, name='Mine', workout_type='Tempo', structure=steps, notes='Hold 270 W')
         self.withdraw()
         pacing.refresh_from_db(); own.refresh_from_db()
         self.assertEqual((pacing.structure['steps'][0]['target'], pacing.notes, pacing.race_pacing_snapshot, pacing.wahoo_sent_snapshot),
-                         ({'type': 'none'}, '', None, {}))
+                         ({'type': 'none'}, 'Eat early.\nSam starts at 9.', None, {}))
         self.assertEqual((own.structure, own.notes), (steps, 'Hold 270 W'))
 
     def test_ftp_and_weight_need_consent_to_be_saved_again(self):

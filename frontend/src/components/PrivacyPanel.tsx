@@ -2,6 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {apiFetch, API_BASE} from '../api';
 import PersonalAccessPanel from './PersonalAccessPanel';
 import {STRAVA_ENABLED} from '../features';
+import type {Athlete} from '../types/types';
 
 type Account = {email: string; email_verified?: boolean; health_consent?: boolean; coach_route_sharing?: boolean} | null;
 
@@ -11,7 +12,7 @@ const post = (path: string, body: object = {}) => apiFetch(API_BASE + path, {
 
 // Data rights in one place: email confirmation, health-data consent,
 // a download of everything stored, and permanent account deletion.
-export default function PrivacyPanel({account, onChanged}: {account: Account; onChanged: () => void}) {
+export default function PrivacyPanel({account, onChanged}: {account: Account; onChanged: (consent?: boolean, athlete?: Athlete) => void}) {
  const [busy, setBusy] = useState(false);
  const [message, setMessage] = useState('');
  const [error, setError] = useState('');
@@ -39,9 +40,9 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
 
  const setConsent = (consent: boolean) => run(async () => {
   if (!consent && !window.confirm(`Withdrawing consent ${STRAVA_ENABLED ? 'disconnects Strava and ' : ''}permanently deletes your rides, FTP, weight, heart-rate zones, readiness history, weekly summaries and check-ins, and the figures your plans took from them. Continue?`)) return;
-  await post('/account/health-consent/', {consent});
+  const {athlete} = await post('/account/health-consent/', {consent});
   if (!consent) setSavedSharing(false);   // withdrawing consent also stops route sharing
-  onChanged();
+  onChanged(consent, athlete);
   return consent ? 'Consent recorded.' : 'Consent withdrawn and the related data deleted.';
  });
 

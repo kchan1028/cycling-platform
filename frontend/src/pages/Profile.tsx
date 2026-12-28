@@ -75,18 +75,20 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
  }
  useEffect(() => {load();}, []);
 
- // After a consent change: re-read the account flags and Strava link without reloading the page.
- // Withdrawing also resets FTP, weight and zones, so the profile is read again: saving the form can't put them back.
- const refreshAccount = () => Promise.all([apiFetch(API_BASE + '/auth/session/').then(r => r.json()), getStravaStatus(),
-   apiFetch(API_BASE + '/athletes/').then(r => r.json())])
-  .then(([session, strava, profiles]) => {
-   setAccount(session.user);
-   setConnection(strava);
-   if (!profiles.length) return;
-   setProfile(profiles[0]);
-   loadWeight(profiles[0]);
-   onSaved(profiles[0]);
-  }).catch(() => {});
+ // After a consent or sharing change, without reloading the page. The consent reply carries the profile as it now
+ // stands, applied at once: a withdrawal deletes FTP, weight and zones, and the form mustn't keep or resend them even
+ // if a re-read below fails.
+ const refreshAccount = (consent?: boolean, athlete?: Athlete) => {
+  if (consent !== undefined) setAccount(current => current && {...current, health_consent: consent});
+  if (consent === false) setConnection({connected: false, strava_athlete_id: null});
+  if (athlete) {
+   setProfile(athlete);
+   loadWeight(athlete);
+   onSaved(athlete);
+  }
+  Promise.all([apiFetch(API_BASE + '/auth/session/').then(r => r.json()), getStravaStatus()])
+   .then(([session, strava]) => {setAccount(session.user); setConnection(strava);}).catch(() => {});
+ };
 
  async function changeEmail(event) {
   event.preventDefault();
@@ -192,7 +194,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
         setWeightKg(Number.isFinite(value) ? weightInKilograms(value, weightUnit) : null);
        }}/></label>
       {noConsent && <p>To add your FTP or weight, first give consent under Privacy &amp; data on this page.</p>}
-      <HeartRateZoneField saved={profile.heart_rate_zones}/>
+      <HeartRateZoneField key={String(noConsent)} saved={profile.heart_rate_zones}/>
       <label>Distance units<select name="distance_unit" defaultValue={profile.distance_unit ?? 'km'}>
        <option value="km">Kilometers (km)</option>
        <option value="mi">Miles (mi)</option>
@@ -213,7 +215,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
        )}
        <small>Sets when a day starts and ends for you, e.g. for challenges.</small>
       </label>
-      <label className="profile-confirm"><input key={String(profile.performance_data_confirmed)} name="performance_data_confirmed" type="checkbox" disabled={noConsent} defaultChecked={profile.performance_data_confirmed} />I confirm my FTP and weight reflect my current performance.</label>
+      <label className="profile-confirm"><input key={`${noConsent} ${profile.performance_data_confirmed}`} name="performance_data_confirmed" type="checkbox" disabled={noConsent} defaultChecked={profile.performance_data_confirmed} />I confirm my FTP and weight reflect my current performance.</label>
      </fieldset>
      <div className="profile-actions"><BusyButton type="submit" aria-busy={busy} disabled={busy}>Save changes</BusyButton><span role="status">{message}</span></div>
     </form>

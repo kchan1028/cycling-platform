@@ -2,7 +2,6 @@
 (views/account.py:health_consent): FTP and weight with their history, tested critical power, and the figures worked
 out from rides or heart-rate zones that saved weeks and workouts keep. The workouts, dates and durations stay."""
 import re
-from types import SimpleNamespace
 
 from django.db import transaction
 
@@ -10,7 +9,7 @@ from training.models import Athlete
 from training.services import garmin
 from training.services.challenges import athlete_today
 from training.services.coaching import planner, sessions as lib
-from training.services.coaching.persist import _notes, athlete_state, refresh_targets, to_json
+from training.services.coaching.persist import athlete_state, refresh_targets, to_json
 
 CONSENT_NEEDED = 'Turn on consent for training and heart-rate data in Privacy & data before adding your FTP or weight.'
 DELETED = 'The riding data behind this plan was deleted when you withdrew consent.'
@@ -19,6 +18,14 @@ OWN_NUMBERS = ('hr_bpm', 'power_watts')
 
 # The same numbers as an interval's instruction words them (coaching/sessions.py:_instruction).
 OWN_NUMBERS_TEXT = re.compile(r'\s*(?:HR [^ ]+ bpm|Power [^ ]+ W \([^)]*\)(?: if it agrees with HR)?)\.')
+
+# The same in the notes the plan wrote (coaching/sessions.py:guidance), for a line the rider has since edited.
+NOTE_FIGURES = re.compile(r'\s*\((?:<|\d+–)\d+ W\)|\s*from your [\w ]*?FTP of \d+ W'
+                          r'|(?:<|\d+–)\d+ (?:bpm(?: \(from your heart-rate zones\))?|W\b)')
+# What race pacing writes (views/events.py:race_pacing_workout), whole or with words added inside it.
+PACING_FIGURES = re.compile(r'Pacing plan for .*?: about \d+ min at \d+ W average, from CP \d+ W and W′ [\d.]+ kJ, '
+                            r'keeping [\d.]+ kJ of W′ for the finish\.'
+                            r'|(?:at )?\d+ W average,?|(?:from )?CP \d+ W(?: and W′ [\d.]+ kJ)?,?|keeping [\d.]+ kJ of W′ for the finish')
 
 
 def forget_performance(athlete):
@@ -33,10 +40,12 @@ def forget_performance(athlete):
     athlete.settings_history.all().delete()   # after the save, which records what it changed
     athlete.past_goals.update(last_value=None)
     athlete.workouts.update(interval_result=None, race_pacing_snapshot=None)
+    # Read before the targets are rebuilt, which writes a session's notes afresh.
+    notes = {w.pk: _notes_without_figures(w.notes or '', w.plan) for w in athlete.workouts.filter(plan__isnull=False)}
     refresh_targets(athlete)   # sessions still to ride go by feel, and their Garmin copies follow
     for week in athlete.training_weeks.all():
         _forget_week(athlete, week)
-    _forget_sessions(athlete)
+    _forget_sessions(athlete, notes)
 
 
 def _forget_week(athlete, week):
@@ -51,9 +60,10 @@ def _forget_week(athlete, week):
     week.save(update_fields=['analysis', 'coach_notes'])
 
 
-def _forget_sessions(athlete):
+def _forget_sessions(athlete, notes):
     """Generated sessions lose the reasons, guidance and targets taken from the rider's rides, zones and FTP; so do
-    race pacing workouts, whose watts come from critical power. A rider's or coach's own workouts are left alone."""
+    race pacing workouts, whose watts come from critical power. Notes a rider or coach added stay, and their own
+    workouts are left alone."""
     today, changed = athlete_today(athlete), []
     for workout in athlete.workouts.select_for_update().filter(plan__isnull=False):
         plan = dict(workout.plan)
@@ -62,16 +72,11 @@ def _forget_sessions(athlete):
             continue
         before = (workout.structure, workout.notes)
         workout.structure = _without_own_numbers(workout.structure)
-        if pacing:
-            workout.notes = ''
-        else:
-            written = _notes(_session(plan))
+        workout.notes = notes[workout.pk]
+        if not pacing:
             plan.update(why='', limiter='', limiter_how='', guidance=_guidance(plan))
             if plan.get('original'):
                 plan['original'] = {**plan['original'], 'why': ''}
-            # Only the lines the plan wrote: anything the rider added to the notes stays.
-            if written:
-                workout.notes = (workout.notes or '').replace(written, _notes(_session(plan)))
         workout.plan = plan
         upcoming = workout.scheduled_date >= today
         if workout.wahoo_sent_snapshot is not None:
@@ -84,9 +89,19 @@ def _forget_sessions(athlete):
     transaction.on_commit(lambda: [garmin.sync_change(workout) for workout in changed])
 
 
-def _session(plan):
-    return SimpleNamespace(session_type=plan['session_type'], params=plan.get('params') or {},
-                           guidance=plan.get('guidance') or {})
+def _notes_without_figures(notes, plan):
+    """The notes with what the plan wrote put by feel. Works phrase by phrase, so what the rider or a coach added
+    stays wherever it is, and a line they edited still loses the figures."""
+    if plan.get('race_pacing_event'):
+        return PACING_FIGURES.sub('', notes).strip()
+    if not plan.get('session_type'):
+        return notes
+    old, by_feel = plan.get('guidance') or {}, _guidance(plan)
+    for key in ('summary', 'hr', 'power'):
+        if old.get(key):
+            notes = notes.replace(old[key], by_feel.get(key, ''))
+    return '\n'.join(NOTE_FIGURES.sub('', line) if line.startswith(('HR:', 'Power:')) or ' · ' in line else line
+                     for line in notes.split('\n'))
 
 
 def _guidance(plan):

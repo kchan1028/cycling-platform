@@ -54,10 +54,11 @@ test.beforeAll(async () => {
 test.afterAll(() => { devServer?.kill('SIGTERM'); });
 
 // A rider with consent; withdrawing resets the profile as the server does.
-async function stubApp(page: Page, ftp = 262) {
+async function stubApp(page: Page, ftp = 262, confirmedBefore = true) {
  const saves: Record<string, unknown>[] = [];
+ const failRereads = {on: false};
  let consent = true;
- let athlete: Record<string, unknown> = {...dashboard.athlete, ftp, weight_kg: 64, performance_data_confirmed: true, timezone: 'UTC',
+ let athlete: Record<string, unknown> = {...dashboard.athlete, ftp, weight_kg: 64, performance_data_confirmed: confirmedBefore, timezone: 'UTC',
   heart_rate_zones: {source: null, threshold_hr: null, zones: [], confirmed: false}};
  await page.route('http://localhost:8000/**', route => {
   const {pathname} = new URL(route.request().url());
@@ -65,7 +66,7 @@ async function stubApp(page: Page, ftp = 262) {
   if (pathname.endsWith('/account/health-consent/')) {
    consent = route.request().postDataJSON().consent;
    if (!consent) athlete = {...athlete, ftp: 250, weight_kg: 75, performance_data_confirmed: false};
-   return reply({health_consent: consent});
+   return reply({health_consent: consent, athlete});
   }
   if (pathname.endsWith('/athletes/7/') && route.request().method() !== 'GET') {
    const change = route.request().postDataJSON();
@@ -73,6 +74,7 @@ async function stubApp(page: Page, ftp = 262) {
    athlete = {...athlete, ...change};
    return reply(athlete);
   }
+  if (failRereads.on) return reply({detail: 'Unavailable'}, 503);
   if (pathname.endsWith('/auth/session/')) return reply({authenticated: true, csrf_token: 'token',
    user: {email: 'rider@example.com', username: 'rider', email_verified: true, health_consent: consent}});
   if (pathname.endsWith('/strava/status/')) return reply({connected: false});
@@ -81,13 +83,13 @@ async function stubApp(page: Page, ftp = 262) {
   if (pathname.endsWith('/activities/') || pathname.endsWith('/workouts/')) return reply([]);
   return reply({detail: 'Not stubbed'}, 404);
  });
- return saves;
+ return {saves, failRereads};
 }
 
 // 250 W is also a new account's placeholder, so the number doesn't change when it's reset.
 for (const ftp of [262, 250]) {
  test(`withdrawing consent empties FTP (${ftp} W) and weight, and saving the form does not send them again`, async ({page}) => {
-  const saves = await stubApp(page, ftp);
+  const {saves} = await stubApp(page, ftp);
   let warning = '';
   page.on('dialog', dialog => { warning = dialog.message(); return dialog.accept(); });
   await page.goto(`${baseURL}/profile`);
@@ -119,3 +121,36 @@ for (const ftp of [262, 250]) {
   await expect(weight).toHaveValue('75');
  });
 }
+
+test('the form still drops the deleted figures when nothing can be read again afterwards', async ({page}) => {
+ const {saves, failRereads} = await stubApp(page);
+ page.on('dialog', dialog => dialog.accept());
+ await page.goto(`${baseURL}/profile`);
+ await expect(page.getByLabel('FTP (watts)')).toHaveValue('262');
+ failRereads.on = true;
+ await page.getByRole('button', {name: 'Withdraw consent'}).click();
+ await expect(page.getByText('Consent withdrawn and the related data deleted.')).toBeVisible();
+ for (const label of ['FTP (watts)', 'Weight (kg)']) {
+  await expect(page.getByLabel(label)).toBeDisabled();
+  await expect(page.getByLabel(label)).toHaveValue('');
+ }
+ await page.getByRole('button', {name: 'Save changes'}).click();
+ await expect(page.getByText('Your profile has been saved.')).toBeVisible();
+ for (const field of ['ftp', 'weight_kg', 'performance_data_confirmed']) expect(saves[0]).not.toHaveProperty(field);
+});
+
+test('ticks and numbers not saved before a withdrawal are gone when consent is given again', async ({page}) => {
+ await stubApp(page, 262, false);
+ page.on('dialog', dialog => dialog.accept());
+ await page.goto(`${baseURL}/profile`);
+ const confirmed = page.getByLabel('I confirm my FTP and weight reflect my current performance.');
+ const threshold = page.getByLabel('Threshold heart rate (bpm, optional)');
+ await confirmed.check();
+ await threshold.fill('171');
+ await page.getByRole('button', {name: 'Withdraw consent'}).click();
+ await expect(confirmed).not.toBeChecked();
+ await expect(threshold).toHaveValue('');
+ await page.getByRole('button', {name: 'Give consent'}).click();
+ await expect(confirmed).toBeEnabled();
+ await expect(confirmed).not.toBeChecked();
+});
