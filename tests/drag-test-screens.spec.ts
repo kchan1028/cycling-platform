@@ -4,6 +4,8 @@
 // @covers frontend/src/components/dragTest.css
 // @covers frontend/src/api/dragTest.ts
 // @covers frontend/src/utils/dragTest.ts
+// @covers frontend/src/pages/Lab.tsx
+// @covers frontend/src/pages/RideAnalysis.tsx
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -95,7 +97,7 @@ async function startVite(): Promise<void> {
 
 type Reply = {status?: number; json: unknown; after?: Promise<void>};
 
-async function stub(page: Page, drag: (method: string, body: any) => Reply, tests: Reply = {json: {tests: [], rule_confirmed: false}}) {
+async function stub(page: Page, drag: (method: string, body: any) => Reply, tests: Reply = {json: {tests: [], rule_confirmed: false}}, athlete: {role?: string; distance_unit?: 'km' | 'mi'} = {}) {
  await page.route('http://localhost:8000/**', async route => {
   const request = route.request();
   const pathname = new URL(request.url()).pathname;
@@ -103,8 +105,8 @@ async function stub(page: Page, drag: (method: string, body: any) => Reply, test
    : pathname.endsWith('/performance/drag-tests/') ? tests
    : pathname.endsWith('/performance/') ? {status: 500, json: {detail: 'Not needed here.'}}
    : {json: pathname.includes('/auth/session/') ? {user, csrf_token: 'test'}
-    : pathname.endsWith('/timeline/') ? timeline : pathname.endsWith('/activities/31/') ? ride
-    : pathname.includes('/dashboard/') ? dashboard
+    : pathname.endsWith('/timeline/') ? timeline : pathname.endsWith('/activities/31/') || pathname.endsWith('/rides/31/') ? ride
+    : pathname.includes('/dashboard/') ? {...dashboard, athlete: {...dashboard.athlete, ...athlete}}
     : pathname.includes('/activities/') || pathname.includes('/workouts/') ? []
     : pathname.includes('/strava/status/') ? {connected: true} : {}};
   await reply.after;
@@ -310,6 +312,48 @@ test('a failed check can be tried again', async ({page}) => {
  await expect(page.getByText('CdA 0.331 m²')).toBeVisible();
 });
 
+test('a windy pair can still be named, bad tyres are refused, and the pair opens on the timeline', async ({page}) => {
+ const pairs = [{...pair(0, 0.331), problem: 'windy' as const}];
+ const only = [{name: 'Hoods', pairs: 1, cda: 0.331, low: 0.331, high: 0.331}];
+ await stub(page, () => ({json: result({pairs, positions: only})}));
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Hoods: CdA about 0.331 m²'});
+ await expect(card.getByText('Too windy for a trustworthy answer.')).toBeVisible();
+ await expect(card.getByRole('row', {name: /Hoods/})).toContainText('—');
+ await expect(card.getByRole('combobox', {name: 'Position on pair 1'})).toBeVisible();
+ const crr = card.getByRole('textbox', {name: 'Rolling resistance (Crr)'});
+ await crr.fill('0.02');
+ await expect(card.getByText('Enter 0.002 to 0.015. A road tyre is about 0.005.')).toBeVisible();
+ await expect(card.getByRole('button', {name: 'Save'})).toBeDisabled();
+ await crr.fill('0.001');
+ await expect(card.getByRole('button', {name: 'Save'})).toBeDisabled();
+ await crr.fill('0.005');
+ const full = page.getByRole('button', {name: 'Full ride'});
+ await expect(full).toBeDisabled();
+ await card.getByRole('button', {name: '0:20–9:40, show pair 1 on the timeline'}).click();
+ await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeFocused();
+ await expect(full).toBeEnabled();
+ await card.getByText('How this is worked out').click();
+ await expect(card.getByText('Working estimate: the app’s own values, not a published standard.')).toBeVisible();
+ await expect(card.getByText('Each way needs 800 m of road at 25 km/h or more.')).toBeVisible();
+});
+
+test('wind along the road uses miles when that is the rider’s unit', async ({page}) => {
+ await stub(page, () => ({json: result()}), {json: {tests: [], rule_confirmed: false}}, {distance_unit: 'mi'});
+ await page.goto(baseURL + '/activities/31');
+ await expect(page.getByRole('region', {name: 'Drag test'}).getByText('Wind 3 mph against you on the way out')).toHaveCount(3);
+});
+
+test('a coach does not get the drag test on an athlete’s ride', async ({page}) => {
+ await stub(page, () => ({json: result()}), {json: {tests: [], rule_confirmed: false}}, {role: 'coach'});
+ await page.goto(baseURL + '/coaching/7/rides/31');
+ await expect(page.getByRole('heading', {name: 'Ride timeline'})).toBeVisible();
+ // The ride's own title is also "Drag test"; the form is the level-2 heading and its fields.
+ await expect(page.getByRole('heading', {level: 2, name: 'Drag test'})).toHaveCount(0);
+ await expect(page.getByText('You rode the same road both ways')).toHaveCount(0);
+ await expect(page.getByRole('combobox', {name: 'Position on pair 1'})).toHaveCount(0);
+});
+
 test('Lab shows the latest test, earlier ones, and how to do one, on a phone too @smoke', async ({page}, testInfo) => {
  const long = 'Aero bars with the narrow elbow pads up';
  const tests = [{ride: 31, name: 'Drag test', started_at: '2026-12-13T18:11:22Z',
@@ -341,6 +385,16 @@ test('Lab lists a named test that has no drag area', async ({page}) => {
  await expect(card.getByRole('table')).toHaveCount(0);
 });
 
+test('Lab states a comparison the summary does not already say', async ({page}) => {
+ const tests = [{ride: 31, name: 'Drag test', started_at: '2026-12-13T18:11:22Z', positions,
+  comparisons: [{lower: 'Aero bars', higher: 'Hoods', cda: 0.01, pct: 1, status: 'too_few'}]}];
+ await stub(page, () => ({json: result()}), {json: {tests, rule_confirmed: false}});
+ await page.goto(baseURL + '/lab');
+ const card = page.getByRole('article', {name: 'Aerodynamics'});
+ await expect(card.getByRole('heading', {name: 'Too few pairs to compare your positions yet'})).toBeVisible();
+ await expect(card.getByText('Too few pairs to compare Aero bars with Hoods: each needs 2')).toBeVisible();
+});
+
 test('Lab without a test explains how to do one, and a failed load can be tried again', async ({page}) => {
  await stub(page, () => ({json: result()}));
  await page.goto(baseURL + '/lab');
@@ -348,8 +402,13 @@ test('Lab without a test explains how to do one, and a failed load can be tried 
  await expect(card.getByRole('heading', {name: 'No drag test yet'})).toBeVisible();
  await expect(card.getByRole('listitem')).toHaveCount(4);
  await page.unrouteAll();
- await stub(page, () => ({json: result()}), {status: 500, json: {detail: 'Down.'}});
+ const failed: Reply = {status: 500, json: {detail: 'Down.'}};
+ await stub(page, () => ({json: result()}), failed);
  await page.reload();
  await expect(card.getByRole('status')).toContainText('Couldn’t load your drag tests.');
- await expect(card.getByRole('button', {name: 'Try again'})).toBeVisible();
+ failed.status = 200;
+ failed.json = {tests: [], rule_confirmed: false};
+ await card.getByRole('button', {name: 'Try again'}).click();
+ await expect(card.getByRole('heading', {name: 'No drag test yet'})).toBeVisible();
+ await expect(card.getByRole('listitem')).toHaveCount(4);
 });
