@@ -24,15 +24,16 @@ export default function DeviceConnection({provider, onActivitiesChange, showRide
  const [status, setStatus] = useState<{configured: boolean; connected: boolean; pending_removals?: number} | null>(null);
  const [busy, setBusy] = useState(false);
  const [importing, setImporting] = useState(false);
- const [message, setMessage] = useState('');
+ const [action, setAction] = useState('');     // what the last button did
+ const [outcome, setOutcome] = useState('');   // what the provider's sign-in page came back with
 
  useEffect(() => {
   getProviderStatus(provider).then(setStatus).catch(() => setStatus(null));
   // The OAuth callback returns here with ?<provider>=<outcome>.
   const params = new URLSearchParams(window.location.search);
-  const outcome = params.get(provider);
-  if (outcome) {
-   setMessage(canImportRides && outcome === 'connected' ? 'Wahoo connected. You can now import recent rides.' : outcomeText(meta.name)[outcome] || '');
+  const result = params.get(provider);
+  if (result) {
+   setOutcome(canImportRides && result === 'connected' ? 'Wahoo connected. You can now import recent rides.' : outcomeText(meta.name)[result] || '');
    params.delete(provider);
    const query = params.toString();
    window.history.replaceState({}, document.title, window.location.pathname + (query ? '?' + query : '') + window.location.hash);
@@ -40,6 +41,9 @@ export default function DeviceConnection({provider, onActivitiesChange, showRide
  }, [provider, canImportRides, meta.name]);
 
  const offered = Boolean(status?.configured) && OFFERED[provider];
+ // Connection outcomes tell the rider to send or try again, so they are only for a service that is offered.
+ const message = action || (offered ? outcome : '');
+ const setMessage = (text: string) => { setOutcome(''); setAction(text); };
  if (!status || (!offered && !status.connected && !message)) return null;
  const pending = status.pending_removals || 0;
 

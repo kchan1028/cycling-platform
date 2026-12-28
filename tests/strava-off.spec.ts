@@ -262,6 +262,21 @@ for (const configured of [true, false]) {
  });
 }
 
+for (const connected of [true, false]) {
+ test(`coming back from Garmin or Wahoo sign-in gives no sending advice, rider ${connected ? 'connected' : 'not connected'}`, async ({page}) => {
+  await stubApp(page);
+  await stubDevices(page, connected);
+  for (const outcome of ['connected', 'error']) {
+   const asked = Promise.all([page.waitForResponse(/garmin\/status/), page.waitForResponse(/wahoo\/status/)]);
+   await page.goto(`${baseURL}/today?garmin=${outcome}&wahoo=${outcome}`);
+   await asked;
+   await expect(page).toHaveURL(`${baseURL}/today`);
+   await expect(page.getByRole('button', {name: 'Disconnect Garmin'})).toHaveCount(connected ? 1 : 0);
+   await expect(page.getByText(/(Garmin|Wahoo) (connected\.|connection failed)/)).toHaveCount(0);
+  }
+ });
+}
+
 test('a copy that no longer matches is still flagged, without telling the rider to send it again', async ({page}) => {
  await stubApp(page);
  const now = new Date();
