@@ -28,6 +28,8 @@ NOTE_LABEL = re.compile(r'^(?:HR|Power|RPE|Talk test|Camp):', re.MULTILINE)
 PACING_SENTENCE = re.compile(r'Pacing plan for .*?: about \d+ min at \d+ W average, from CP \d+ W and W′ [\d.]+ kJ, '
                              r'keeping [\d.]+ kJ of W′ for the finish\.')
 PACING_FIGURE = re.compile(r'\s*\b\d+(?:\.\d+)?\s*(?:W|kJ)\b')
+# Words only that sentence has. Notes with none of them were written by someone else and are left alone.
+PACING_WORDS = re.compile(r'Pacing plan for|\d+\s*W average, from CP|from CP \d+\s*W and W′|kJ of W′ for the finish')
 # Where that sentence ends once edited: its last words, else the line of the last figure still recognisable.
 PACING_ENDS = [re.compile(pattern) for pattern in (r'for the finish', r'W′\s+[\d.]+ kJ.*', r'CP\s+\d+ W.*', r'.*')]
 
@@ -112,13 +114,19 @@ def _notes_without_figures(notes, plan):
         else:
             for figure in GUIDANCE_FIGURE.findall(old[key]):
                 bare = BARE_FIGURE.search(figure.split(' (from')[0].strip(' ()'))[0]
-                # Whole numbers only: 293 W isn't in 1293 W.
-                found = next((match for text in (figure, bare)
-                              if (match := re.search(rf'(?<![\d–.,]){re.escape(text)}(?!\w)', part))), None)
+                found = re.search(rf'(?<![\d–.,]){re.escape(figure)}(?!\w)', part) or _retyped(bare).search(part)
                 if found:
                     part = part[:found.start()] + part[found.end():]
         notes = notes[:start] + part + notes[end:]
     return notes
+
+
+def _retyped(figure):
+    """Finds a figure whatever its spacing, dash or unit now is ('147–163 bpm' as '147-163bpm', '293 W' as '293'),
+    but only the whole number: 293 W isn't in 1293 W."""
+    numbers = r'\s*(?:-|–|—|to)\s*'.join(re.findall(r'\d+', figure))
+    less = r'<\s*' if figure.startswith('<') else ''
+    return re.compile(rf'(?<![\d–—.,-]){less}{numbers}(?![\d–—-]|[.,]\d)(?:\s*(?:bpm|watts?|W)\b)?', re.IGNORECASE)
 
 
 def _part(notes, label):
@@ -137,7 +145,10 @@ def _pacing_without_figures(notes):
     whole, count = PACING_SENTENCE.subn('', notes, count=1)
     if count:
         return whole
-    start = max(0, notes.find('Pacing plan for'))
+    words = PACING_WORDS.search(notes)
+    if words is None:
+        return notes
+    start = notes.rfind('\n', 0, words.start()) + 1
     end = next(found.end() for pattern in PACING_ENDS if (found := pattern.search(notes, start)))
     return notes[:start] + PACING_FIGURE.sub('', notes[start:end]) + notes[end:]
 

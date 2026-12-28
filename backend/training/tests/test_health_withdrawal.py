@@ -124,6 +124,13 @@ class HealthWithdrawalTests(TestCase):
             self.assertTrue(cleaned.startswith('CP 244 W last year\n'), cleaned)
             self.assertTrue(cleaned.endswith(typed), cleaned)
 
+    def test_notes_that_replaced_the_pacing_sentence_stay(self):
+        for notes in ('Lap 2: hold 240 W average', 'CP 250 W and W′ 18 kJ last year\nEat early, 900 kJ before lap 3'):
+            self.assertEqual(_notes_without_figures(notes, {'race_pacing_event': 5}), notes)
+        headless = self.PACING.split(': about ')[1]
+        self.assertEqual(_notes_without_figures('Lap 2: hold 240 W\n' + headless, {'race_pacing_event': 5}),
+                         'Lap 2: hold 240 W\n45 min at average, from CP and W′, keeping of W′ for the finish.')
+
     def test_edited_session_notes_lose_only_the_plans_figures(self):
         plan = {'session_type': 'tempo', 'params': {}, 'guidance': {
             'summary': '2 × 20 min · 147–163 bpm', 'hr': '147–163 bpm (from your heart-rate zones)',
@@ -139,6 +146,9 @@ class HealthWithdrawalTests(TestCase):
             'Power: 76–90% FTP (, indoors)\nfrom your Profile FTP of , stay low\n' + typed)
         for line in ('Power: sprint at 1293 W', 'Power: 1223–264 W', 'HR: 1147–163 bpm'):
             self.assertEqual(_notes_without_figures(line, plan), line)
+        for line in ('HR: 147-163 bpm', 'HR: 147–163bpm', 'HR: 147 - 163', 'HR: 147 to 163 BPM', 'Power: FTP 293W', 'Power: of 293 watts',
+                     'Power: 223-264W', 'Power: FTP is 293.'):
+            self.assertNotRegex(_notes_without_figures(line, plan), r'147|163|293|223|264', line)
         # Unedited, with the same numbers typed below.
         whole = ('2 × 20 min · 147–163 bpm\nHR: 147–163 bpm (from your heart-rate zones)\n'
                  'Power: 76–90% FTP (223–264 W) from your Profile FTP of 293 W\n')
