@@ -173,8 +173,10 @@ export function PrivacyPage() {
    {DEVICES_OFF && <>
    <h2>{DEVICES_OFF}</h2>
    <p>
-    Connecting {DEVICES_OFF.replace(' and ', ' or ')} is not available yet. We don’t receive data from {WAHOO_ENABLED || GARMIN_ENABLED ? 'it or send your data to it' : 'either company or send your data to them'}.
-    We’ll update this policy before that changes.
+    Connecting {DEVICES_OFF.replace(' and ', ' or ')} is not available yet. Unless you connected an account while that was on offer, we don’t receive data from{' '}
+    {DEVICES_OFFERED ? 'it or send your data to it' : 'either company or send your data to them'}. If you did, workouts you’ve already sent may still be updated or
+    removed there until you disconnect the account in the app. Disconnecting also deletes the access tokens and IDs we hold for it, and any
+    rides imported from it. We’ll update this policy before connecting becomes available.
    </p>
    </>}
 

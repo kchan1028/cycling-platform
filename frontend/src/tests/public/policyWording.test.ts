@@ -14,7 +14,7 @@ const SAYS_SO = ['/', '/cycling/', '/about/', '/accounts/', '/guides/fit-workout
 test('until Garmin and Wahoo work, every page that covers them says "not available yet" and none offers them', async () => {
  const render = await launch;
  for (const path of SAYS_SO) assert.ok(text(render(path)).includes(NOT_YET), path);
- assert.match(text(render('/privacy/')), /Connecting Garmin or Wahoo is not available yet\. We don\u2019t receive data from either company/);
+ assert.match(text(render('/privacy/')), /Connecting Garmin or Wahoo is not available yet\. Unless you connected an account while that was on offer, we don\u2019t receive data from either company/);
  assert.match(text(render('/guides/garmin-training-calendar/')), /Not available yet: needs Garmin\u2019s approval/);
  for (const {path} of PAGES) {
   const body = text(render(path));
@@ -56,8 +56,8 @@ test('with only one of them on, the policy covers that one and says the other is
  const garmin = (await garminOnly)('/privacy/'), wahoo = (await wahooOnly)('/privacy/');
  for (const fact of GARMIN_FACTS) { assert.match(text(garmin), fact); assert.doesNotMatch(text(wahoo), fact); }
  for (const fact of WAHOO_FACTS) { assert.match(text(wahoo), fact); assert.doesNotMatch(text(garmin), fact); }
- assert.match(text(garmin), /Connecting Wahoo is not available yet\. We don\u2019t receive data from it/);
- assert.match(text(wahoo), /Connecting Garmin is not available yet\. We don\u2019t receive data from it/);
+ assert.match(text(garmin), /Connecting Wahoo is not available yet\. Unless you connected an account while that was on offer, we don\u2019t receive data from it/);
+ assert.match(text(wahoo), /Connecting Garmin is not available yet\. Unless you connected an account while that was on offer, we don\u2019t receive data from it/);
  assert.match(text(garmin), /Garmin tokens are encrypted/);
  assert.match(text((await wahooOnly)('/health-data-privacy/')), /If you connect Wahoo and import rides, we keep completed cycling summaries, including available power, heart rate and cadence averages/);
  assert.doesNotMatch(text((await garminOnly)('/health-data-privacy/')), /Wahoo/);
@@ -68,4 +68,11 @@ test('with only one of them on, the policy covers that one and says the other is
 
 test('with both on, the policy covers both in full', async () => {
  for (const fact of [...GARMIN_FACTS, ...WAHOO_FACTS]) assert.match(text((await full)('/privacy/')), fact);
+});
+
+test('the Garmin calendar guide says each workout is sent by hand and may need sending again', async () => {
+ const guide = text((await garminOnly)('/guides/garmin-training-calendar/'));
+ assert.match(guide, /you choose Send for each workout/);
+ assert.match(guide, /tells you if an update didn\u2019t reach Garmin and the workout needs sending again/);
+ assert.doesNotMatch(guide, /Garmin calendar automatically (With|Available)/);
 });

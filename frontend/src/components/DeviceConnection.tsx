@@ -12,7 +12,8 @@ const outcomeText = (name: string): Record<string, string> => ({
 });
 
 // Connect or disconnect a service workouts can be sent to (Garmin Connect, Wahoo).
-// Hidden when the server has no credentials for it or this build doesn't offer it; a rider still connected can disconnect.
+// Offered when the server has credentials for it and this build has it on. Otherwise hidden, except that a rider who is
+// still connected can disconnect.
 export default function DeviceConnection({provider, onActivitiesChange, showRideImport = false}: {
  provider: Provider;
  onActivitiesChange?: () => void;
@@ -38,8 +39,8 @@ export default function DeviceConnection({provider, onActivitiesChange, showRide
   }
  }, [provider, canImportRides, meta.name]);
 
- const offered = OFFERED[provider];
- if (!status?.configured || (!offered && !status.connected)) return null;
+ const offered = Boolean(status?.configured) && OFFERED[provider];
+ if (!status || (!offered && !status.connected)) return null;
  const pending = status.pending_removals || 0;
 
  const connect = async () => {

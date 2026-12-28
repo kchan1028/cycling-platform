@@ -221,10 +221,16 @@ test('the first guide explains FIT files and the sign-in page does not mention S
  await expect(page.getByRole('main')).not.toContainText('Strava');
 });
 
-// The backend has keys for both; this build offers neither.
-async function stubDevices(page: Page, connected: boolean) {
- await page.route(/localhost:8000\/api\/(garmin|wahoo)\/status\//, route =>
-  route.fulfill({contentType: 'application/json', body: JSON.stringify({configured: true, connected})}));
+// This build offers neither; the backend may still have keys for them, or have had them removed.
+async function stubDevices(page: Page, connected: boolean, configured = true) {
+ const disconnected: string[] = [];
+ await page.route(/localhost:8000\/api\/(garmin|wahoo)\/(status|disconnect)\//, route => {
+  const [, provider, action] = new URL(route.request().url()).pathname.match(/(garmin|wahoo)\/(status|disconnect)/)!;
+  if (action === 'disconnect') disconnected.push(provider);
+  return route.fulfill({contentType: 'application/json', body: JSON.stringify(
+   action === 'disconnect' ? {status: 'disconnected'} : {configured, connected: connected && !disconnected.includes(provider)})});
+ });
+ return disconnected;
 }
 
 test('Garmin and Wahoo are not offered, even when the server has their keys', async ({page}) => {
@@ -237,13 +243,19 @@ test('Garmin and Wahoo are not offered, even when the server has their keys', as
  await expect(page.getByRole('button', {name: /Connect (Garmin|Wahoo)/})).toHaveCount(0);
 });
 
-test('a rider still connected to Garmin can disconnect it and nothing else', async ({page}) => {
- await stubApp(page);
- await stubDevices(page, true);
- await page.goto(`${baseURL}/today`);
- await expect(page.getByText('Garmin isn’t available at the moment. You can still disconnect your account.')).toBeVisible();
- await expect(page.getByRole('button', {name: 'Disconnect Garmin'})).toBeVisible();
- await page.goto(`${baseURL}/activities`);
- await expect(page.getByRole('button', {name: 'Disconnect Wahoo'})).toBeVisible();
- await expect(page.getByRole('button', {name: /Import Wahoo rides|Reconnect Wahoo/})).toHaveCount(0);
-});
+for (const configured of [true, false]) {
+ test(`a rider still connected can disconnect and nothing else, server keys ${configured ? 'set' : 'removed'}`, async ({page}) => {
+  await stubApp(page);
+  const disconnected = await stubDevices(page, true, configured);
+  page.on('dialog', dialog => dialog.accept());
+  await page.goto(`${baseURL}/activities`);
+  await expect(page.getByRole('button', {name: 'Disconnect Wahoo'})).toBeVisible();
+  await expect(page.getByRole('button', {name: /Import Wahoo rides|Reconnect Wahoo/})).toHaveCount(0);
+  await page.goto(`${baseURL}/today`);
+  await expect(page.getByText('Garmin isn’t available at the moment. You can still disconnect your account.')).toBeVisible();
+  await page.getByRole('button', {name: 'Disconnect Garmin'}).click();
+  await expect(page.getByRole('button', {name: 'Disconnect Garmin'})).toHaveCount(0);
+  await expect(page.getByRole('button', {name: 'Connect Garmin'})).toHaveCount(0);
+  expect(disconnected).toEqual(['garmin']);
+ });
+}

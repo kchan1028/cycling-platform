@@ -87,8 +87,8 @@ export default function TrainingCalendar() {
       <tr><td>Build a workout and download a FIT file (free, no account)</td><td>Available now</td></tr>
       <tr><td>Weekly plan with Export to Garmin on each ride, and the whole week as a .zip</td><td>With a free account (invite-only for now)</td></tr>
       <tr><td>Each session linked to the ride that completed it</td><td>With a free account (invite-only for now)</td></tr>
-      <tr><td>Sessions appearing on the Garmin calendar automatically</td><td>{GARMIN_ENABLED ? 'With a free account, once you connect Garmin' : 'Not available yet: needs Garmin’s approval to use its Training API'}</td></tr>
-      <tr><td>Edits in SurgeIQ Lab updating your Garmin calendar</td><td>{GARMIN_ENABLED ? 'With a free account, for workouts you’ve sent' : 'Not available yet, for the same reason'}</td></tr>
+      <tr><td>Sending a session straight to its day on the Garmin calendar</td><td>{GARMIN_ENABLED ? 'With a free account, once you connect Garmin: you choose Send for each workout' : 'Not available yet: needs Garmin’s approval to use its Training API'}</td></tr>
+      <tr><td>Edits in SurgeIQ Lab updating your Garmin calendar</td><td>{GARMIN_ENABLED ? 'For workouts you’ve sent. The app tells you if an update didn’t reach Garmin and the workout needs sending again' : 'Not available yet, for the same reason'}</td></tr>
      </tbody>
     </table>
    </div>
