@@ -29,7 +29,7 @@ const unsaved = (edits: Edits, saved: Fields): Edits => Object.fromEntries(Objec
  .filter(([field, {text, from}]) => !same(field, text, from) && !(field in saved && same(field, text, saved[field]))));
 const inside = (text: string, low: number, high: number) => text.trim() !== '' && Number(text) >= low && Number(text) <= high;
 
-type Recording = {drag_analysis?: string | null};
+type Recording = {drag_analysis?: string | null; drag_waiting?: boolean};
 // The latest reply for a recording, and the `analysis` that recording belongs to (the first reply's, if the timeline doesn't say).
 // A reply from another one, made in another tab for example, may have other passes or judge them differently, so it doesn't fit
 // the recording shown here.
@@ -74,12 +74,16 @@ export default function RideDragTest({rideId, recording, outdated, onFocus, onRe
   <button type="button" className="outline" onClick={() => setAttempt(value => value + 1)}>Try again</button>
  </section>;
  // This analysis wasn't saved, because another file is open or because saving it was refused, so the passes aren't its own.
- if (recording.drag_analysis === null) return result && (result.saved || result.pairs.some(pair => pair.problem === null))
-  ? <section className="ride-analysis-panel" aria-label="Drag test">
-   <p role="note">This ride’s drag test comes from another analysis, so it can’t be shown with this one. Refresh the analysis, or if you
-    opened another file, go back to the ride’s own recording.</p>
+ if (recording.drag_analysis === null) {
+  const other = result && (result.saved || result.pairs.some(pair => pair.problem === null));
+  if (!result || !(other || recording.drag_waiting)) return null;
+  return <section className="ride-analysis-panel" aria-label="Drag test">
+   <p role="note">{!other ? <>You rode the same road both ways, but the drag test isn’t ready: this ride’s analysis hasn’t been saved yet. A new ride
+    usually takes a few minutes. Refresh the analysis to check again.</> : <>This ride’s drag test comes from another analysis, so it can’t be shown with this one. Refresh the analysis, or if you
+    opened another file, go back to the ride’s own recording.</>}</p>
    <button type="button" className="outline" onClick={onRefresh}>Refresh analysis</button>
-  </section> : null;
+  </section>;
+ }
  if (result && loaded && result.analysis !== loaded.analysis) return <section className="ride-analysis-panel" aria-label="Drag test">
   <p role="alert">{status} This ride was analysed again somewhere else, so its drag test may have changed. Refresh the analysis to see it.</p>
   <button type="button" className="outline" onClick={onRefresh}>Refresh analysis</button>

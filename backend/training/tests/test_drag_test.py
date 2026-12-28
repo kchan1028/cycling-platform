@@ -657,10 +657,20 @@ class SavedWithTheRideTests(DatabaseTestCase):
     def test_the_timeline_names_its_analysis_only_when_it_was_saved(self, fetch):
         _, reply = self.open_ride(fetch, ride(passes=1))   # no passes is an answer too
         activity = Activity.objects.get()
+        self.assertFalse(reply['drag_waiting'])
         self.assertEqual(reply['drag_analysis'], self.client.get(f'/api/activities/{activity.pk}/drag-test/').json()['analysis'])
         Activity.objects.filter(pk=activity.pk).update(best_efforts=None)   # not analysed yet, so nothing is saved
         reply = self.client.post(f'/api/activities/{activity.pk}/timeline/', {'source': 'strava'}).json()
         self.assertIsNone(reply['drag_analysis'])
+        self.assertFalse(reply['drag_waiting'])   # nothing to wait for
+
+    def test_passes_found_before_the_ride_is_analysed_are_said_to_be_waiting(self, fetch):
+        _, reply = self.open_ride(fetch, ride())
+        self.assertFalse(reply['drag_waiting'])
+        activity = Activity.objects.get()
+        Activity.objects.filter(pk=activity.pk).update(best_efforts=None)
+        reply = self.client.post(f'/api/activities/{activity.pk}/timeline/', {'source': 'strava'}).json()
+        self.assertEqual((reply['drag_analysis'], reply['drag_waiting']), (None, True))
 
     @patch('training.views.save_timeline_records', return_value=False)
     def test_the_timeline_names_no_analysis_when_saving_it_was_refused(self, _, fetch):

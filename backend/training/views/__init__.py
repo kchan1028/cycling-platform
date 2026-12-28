@@ -147,6 +147,9 @@ def timeline_response(ride, data=None, workout_start=None):
     # saved, as for another uploaded file.
     timeline['drag_analysis'] = analysis_id(zone_records['drag_runs'] or []) if saved else None
     own_recording = data is None or bool(ride.source_file_sha256 and hashlib.sha256(data).hexdigest() == ride.source_file_sha256)
+    # Usable passes in the ride's own recording that couldn't be saved, usually because the ride is still queued for analysis.
+    timeline['drag_waiting'] = own_recording and not saved and any(
+        run['problem'] is None for run in zone_records['drag_runs'] or [])
     if workout is not None and own_recording:
         # The time in target the page shows, kept for the calendars' compliance (only from the ride's own recording).
         interval_results.save(workout, ride, timeline['intervals'], 'strava' if data is None else 'fit',

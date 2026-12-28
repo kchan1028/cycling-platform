@@ -137,6 +137,7 @@ export type RacePacingReviewData =
 export interface RideTimelineData {
  // Matches the drag test's `analysis` when that was worked out from this one; null when this one wasn't saved.
  drag_analysis?: string | null;
+ drag_waiting?: boolean;   // usable passes were found, but the ride is still queued for analysis, so they aren't saved yet
  suggested_intervals?: SuggestedRideInterval[];
  race_pacing_review?: RacePacingReviewData | null;
  distance?: RideDistanceTrace | null;

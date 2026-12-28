@@ -442,6 +442,21 @@ test('an analysis that could not be saved can be refreshed to show the drag test
  expect(analyses).toBe(2);
 });
 
+test('a first drag test on a ride whose analysis is not saved yet says so, and shows after a refresh', async ({page}) => {
+ let analyses = 0;
+ await stub(page, () => ({json: result({pairs: analyses === 1 ? [] : [pair(0, 0.331)]})}));
+ await page.route('http://localhost:8000/api/activities/31/timeline/', async route => {
+  analyses += 1;
+  await route.fulfill({json: {...timeline, ...(analyses === 1 ? {drag_analysis: null, drag_waiting: true} : {drag_analysis: '20-580', drag_waiting: false})}});
+ });
+ await page.goto(baseURL + '/activities/31');
+ const card = page.getByRole('region', {name: 'Drag test'});
+ await expect(card.getByRole('note')).toContainText('the drag test isn’t ready');
+ await card.getByRole('button', {name: 'Refresh analysis'}).click();
+ await expect(card.getByText('CdA 0.331 m²')).toBeVisible();
+ await expect(card.getByText('the drag test isn’t ready')).toHaveCount(0);
+});
+
 test('another recording says nothing about drag on a ride that has no test', async ({page}) => {
  let reads = 0;
  await stub(page, () => { reads += 1; return {json: result({pairs: [pair(0, null, 'slow')]})}; });

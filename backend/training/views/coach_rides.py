@@ -72,4 +72,5 @@ def coached_ride_timeline(request, athlete_id, activity_id):
         response.data.pop('race_pacing_review', None)
     if response.status_code == 200:
         response.data.pop('drag_analysis', None)   # only the rider sees their drag test
+        response.data.pop('drag_waiting', None)
     return response
