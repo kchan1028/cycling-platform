@@ -491,6 +491,7 @@ test('standing still, a bent road, and the shared road are saved from the record
  const rider = await register('Fran');
  await openScenes(rider, [
   {name: 'swing within 100 m', ride: {scene: 'zigzag', args: {advance: 0.96, swing: 100}, efforts: analysed}, problem: null},
+  {name: 'wide swings past the limit', ride: {scene: 'zigzag', args: {advance: 0.78, swing: 1000}, efforts: analysed}, problem: 'bends'},
   {name: 'wheel a little high', ride: {scene: 'high_distance', args: {share: 1.03}, efforts: analysed}, problem: null},
   {name: 'speed and distance disagree', ride: {scene: 'split_scale', args: {share: 0.9}, efforts: analysed}, problem: 'lengths'},
   {name: 'held speed under the limit', ride: {scene: 'held', args: {seconds: 200}, efforts: analysed}, problem: null},

@@ -208,7 +208,7 @@ Used by `services/drag_test.py` and `services/drag_results.py`. The same road ri
 | `DRAG_SLOWEST_SHARE` | 60% | A pass can't be used when its speed fell below this share of its average, as when braking for traffic, or its average is below this share of its top speed. |
 | `DRAG_MAX_GRADE_PCT` | 2% | The steepest average gradient a result is given for. |
 | `DRAG_MAX_WIND_MS` | 4 m/s (14 km/h) | The strongest wind along the road a result is given for. |
-| `DRAG_MIN_STRAIGHT_SHARE` | 80% | How straight each pass must be: the distance between its ends, as a share of its length. A steady bend of about 130° in all is the most this allows. On a bending road the wind along it changes with the heading, which at this limit adds about 1% to the error in a 4 m/s wind. |
+| `DRAG_MIN_STRAIGHT_SHARE` | 80% | How straight each pass must be: the distance between its ends, as a share of its length. A steady bend of about 130° in all is the most this allows. On a bending road the wind along it changes with the heading, so the result is less exact: in a 4 m/s wind, a side wind alone can put a straight road up to 8% out, and at this limit the bends can add 3 points more. In a 1 m/s wind it is under 1% in all. Positions compared were ridden on the same road and day, so they share most of that error. |
 | `DRAG_MIN_PAIRS` | 2 pairs | Usable out-and-back pairs each position needs before two positions are compared. |
 | `DRAG_CHANGE_PCT` | 2% | The smallest difference between positions worth naming. It must also be larger than the spread between pairs would give by chance 1 time in 20 (Student's t), so a position with uneven pairs needs more of them. |
 
