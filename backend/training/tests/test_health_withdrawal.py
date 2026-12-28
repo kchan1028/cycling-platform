@@ -1,8 +1,10 @@
 """Withdrawing training data consent also clears FTP, weight and every saved figure worked out from the rides."""
 import json
 from datetime import timedelta
+from importlib import import_module
 from unittest.mock import patch
 
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.utils import timezone
@@ -10,8 +12,8 @@ from django.utils import timezone
 from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySummary, Workout
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
-from training.services.coaching.sessions import _instruction
-from training.services.health_withdrawal import OWN_NUMBERS_TEXT, _notes_without_figures
+from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build
+from training.services.health_withdrawal import _by_feel, _notes_without_figures
 from training.services.workout_block import copy_fields
 
 HR_ZONES = [[0, 121], [121, 147], [147, 163], [163, 179], [179, None]]
@@ -109,7 +111,68 @@ class HealthWithdrawalTests(TestCase):
         for mode in ('power', 'hr', 'rpe'):
             text = _instruction('tempo', {'mode': mode, 'hr_zones': HR_ZONES, 'ftp': 293}, 'Even pacing.')
             self.assertRegex(text, 'bpm| W ')
-            self.assertEqual(OWN_NUMBERS_TEXT.sub('', text), 'Even pacing. RPE 5–6/10.')
+            self.assertEqual(_by_feel(text), 'Even pacing. RPE 5–6/10.')
+
+    def test_a_plan_by_feel_keeps_every_instruction(self):
+        def steps(items):
+            for step in items:
+                yield from steps(step['steps']) if step['kind'] == 'repeat' else [step]
+        for session_type in SESSION_TYPES:
+            for step in steps((build(session_type, {}, {'mode': 'rpe'})[0] or {'steps': []})['steps']):
+                self.assertEqual(_by_feel(step['instruction']), step['instruction'])
+        for rpe in RPE.values():
+            self.assertEqual(_by_feel(f'RPE {rpe}.'), f'RPE {rpe}.')
+
+    def test_an_edited_instruction_loses_every_sentence_with_a_number_that_isnt_by_feel(self):
+        for text, kept in (('Even pacing. RPE 5–6/10. HR 155 beats/min. Stay seated.', 'Even pacing. RPE 5–6/10. Stay seated.'),
+                           ('Hold 275 on the climb', ''), ('Stay smooth\nPower 223-264', 'Stay smooth'),
+                           ('RPE 5–6/10 at 150', ''), ('270 W on +4.0% for 0.9 km, about 3 min, 281 max', ''),
+                           ('+4.0% for 0.9 km', '+4.0% for 0.9 km'), ('Eat early', 'Eat early')):
+            self.assertEqual(_by_feel(text), kept)
+
+    def test_what_a_coach_published_is_cleaned_on_its_own_and_not_replaced_by_the_riders_edit(self):
+        generate(self.athlete, self.start + timedelta(days=7))
+        changed, same = self.athlete.workouts.filter(notes__contains='bpm (from your heart-rate zones)').exclude(structure=None)[:2]
+        published = lambda w: {'date': w.scheduled_date.isoformat(), 'name': w.name, 'duration_minutes': w.duration_minutes,
+                               'structure': w.structure, 'notes': w.notes + '\nCoach says stay seated'}
+        same.notes += '\nCoach says stay seated'
+        same.assigned_snapshot = {**published(same), 'notes': same.notes}
+        same.save()
+        steps = len(changed.structure['steps'])
+        changed.assigned_snapshot = published(changed)
+        changed.structure = {**changed.structure, 'steps': changed.structure['steps'][:1]}
+        changed.notes = 'Moved indoors'
+        changed.save()
+        self.withdraw()
+        changed.refresh_from_db(); same.refresh_from_db()
+        self.assertEqual(len(changed.assigned_snapshot['structure']['steps']), steps)
+        self.assertIn('Coach says stay seated', changed.assigned_snapshot['notes'])
+        self.assertNotIn('Moved indoors', changed.assigned_snapshot['notes'])
+        self.assertNotRegex(json.dumps(changed.assigned_snapshot), r'bpm|293|\d W')
+        self.assertEqual((same.assigned_snapshot['structure'], same.assigned_snapshot['notes']), (same.structure, same.notes))
+
+    def test_copies_made_before_the_mark_existed_are_found_by_the_apps_wording(self):
+        step = lambda text: {'version': 1, 'steps': [{'kind': 'repeat', 'count': 2, 'steps': [{'kind': 'work', 'instruction': text}]}]}
+        rows = [('Tempo 2 × 12 min', 'HR: 147–163 bpm (from your heart-rate zones)', None, True),
+                ('Tempo', 'Power: 76–85% FTP (223–249 W) from your Profile FTP of 293 W', None, True),
+                ('Endurance ride', '', step('Steady; flat or rolling terrain. RPE 3–4/10. HR 121–135 bpm.'), True),
+                ('Climb', '', step('275 W on +4.0% for 0.9 km, about 3 min'), True),
+                ('Race pacing: Hill', 'Start easy', None, True),
+                ('By heart rate', '', step('Even pacing. RPE 5–6/10.'), True),
+                ('Rated', 'Felt like RPE 5–6/10', step('RPE 9/10'), False),
+                ('Mine', 'Hold 270 W, 150 bpm', step('Hold 270 W'), False)]
+        for name, notes, structure, _ in rows:
+            fields = {'athlete': self.athlete, 'name': name, 'workout_type': 'Tempo', 'notes': notes, 'structure': structure}
+            Workout.objects.create(scheduled_date=self.today, **fields)
+            SavedWorkout.objects.create(**fields)
+        planned = Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Planned', workout_type='Tempo',
+                                         notes=rows[0][1], plan={'session_type': 'tempo'})
+        import_module('training.migrations.0101_workout_from_plan').mark_existing_copies(apps, None)
+        for model in (Workout, SavedWorkout):
+            marked = dict(model.objects.exclude(pk=planned.pk if model is Workout else None).values_list('name', 'from_plan'))
+            self.assertEqual(marked, {name: expected for name, _, _, expected in rows})
+        planned.refresh_from_db()
+        self.assertFalse(planned.from_plan)
 
     PACING = ('Pacing plan for Hill: about 45 min at 266 W average, from CP 281 W and W′ 19.4 kJ, '
               'keeping 2.5 kJ of W′ for the finish.')
