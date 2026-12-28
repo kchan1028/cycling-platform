@@ -506,7 +506,7 @@ test('saves and filters personal workouts and schedules an edited copy @smoke', 
  ]};
  // Even if the library response carries extra calendar fields, load only the reusable fields.
  // from_plan stays with every copy, so withdrawing consent can clear the figures a plan wrote into it.
- const saved = {...original, id: 101, structure, from_plan: true};
+ const saved = {...original, id: 101, structure, from_plan: true, consent_stamp: '2026-01-05T08:00:00+00:00'};
  const library = [
   {...saved, id: 102, name: 'Long Hills', duration_minutes: 105},
   {...saved, id: 103, name: 'Recovery Hills', workout_type: 'Recovery'},
@@ -524,7 +524,7 @@ test('saves and filters personal workouts and schedules an edited copy @smoke', 
  await page.route('http://localhost:8000/api/workout-library/', async route => {
   if (route.request().method() === 'POST') {
    const draft = route.request().postDataJSON();
-   expect(draft).toMatchObject({name: 'Draft hills', notes: original.notes, structure, from_plan: true});
+   expect(draft).toMatchObject({name: 'Draft hills', notes: original.notes, structure, from_plan: true, consent_stamp: saved.consent_stamp});
    expect(draft).not.toHaveProperty('scheduled_date');
    const entry = {...draft, id: 104};
    library.push(entry);
@@ -536,7 +536,7 @@ test('saves and filters personal workouts and schedules an edited copy @smoke', 
  await page.route('http://localhost:8000/api/workouts/', async route => {
   if (route.request().method() === 'POST') {
    const draft = route.request().postDataJSON();
-   expect(draft).toMatchObject({name: 'Hill Repeats copy', notes: 'Stand on the last rep.', structure, scheduled_date: dateKey(FIXED_NOW), from_plan: true});
+   expect(draft).toMatchObject({name: 'Hill Repeats copy', notes: 'Stand on the last rep.', structure, scheduled_date: dateKey(FIXED_NOW), from_plan: true, consent_stamp: saved.consent_stamp});
    expect(draft).not.toHaveProperty('status');
    const entry = {...draft, id: 32, status: 'planned'};
    scheduled.push(entry);

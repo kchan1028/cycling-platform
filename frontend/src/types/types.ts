@@ -61,6 +61,7 @@ export interface Workout {
  is_draft?: boolean;
  content_version?: string;   // send back with an edit of the notes or steps; needed when figures_removed
  figures_removed?: boolean;   // a withdrawal of consent took the plan's figures out of it
+ consent_stamp?: string | null;   // sent back with a plan's copy, so one from before a withdrawal is refused
  from_plan?: boolean;   // copied from a session or pacing plan the app wrote
  completed_activity?: number | null;
  structure?: CanonicalStructure | null;
@@ -244,7 +245,7 @@ export interface Dashboard {
  athlete: Athlete;
  // has_load false: no ride with a training load, so nothing to work the numbers out from, so they aren't shown.
  state: {readiness: number; acute_load: number; chronic_load: number; form: number; has_load?: boolean};
- recommendation: {workout: Pick<Workout, 'name' | 'workout_type' | 'duration_minutes' | 'target_intensity' | 'notes' | 'structure' | 'from_plan'>; reasons: string[]};
+ recommendation: {workout: Pick<Workout, 'name' | 'workout_type' | 'duration_minutes' | 'target_intensity' | 'notes' | 'structure' | 'from_plan' | 'consent_stamp'>; reasons: string[]};
  upcoming: Workout[];
  announcements: CalendarEvent[];
 }

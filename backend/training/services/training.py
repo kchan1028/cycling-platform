@@ -113,4 +113,7 @@ def recommendation(state, athlete, has_load=True):
 
     # Without notes of its own the calendar copy gets the reasons, which name the rider's FTP.
     workout['from_plan'] = athlete.has_health_consent and not workout['notes']
+    if workout['from_plan']:
+        from .health_withdrawal import consent_stamp
+        workout['consent_stamp'] = consent_stamp(athlete)
     return {'workout': workout, 'reasons': reasons}

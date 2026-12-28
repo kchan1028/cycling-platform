@@ -13,7 +13,7 @@ from training.services import garmin
 from training.services.challenges import athlete_today
 from training.services.coaching import planner, sessions as lib
 from training.services.coaching.persist import athlete_state, refresh_targets, to_json
-from training.services.workout_block import written_by_plan_details
+from training.services.workout_block import written_by_plan, written_by_plan_details
 
 CONSENT_NEEDED = 'Turn on consent for training and heart-rate data in Privacy & data before adding your FTP or weight.'
 FIGURES_NEED_CONSENT = ('These notes or steps have heart-rate or FTP figures from your plan. Turn on consent for training and '
@@ -35,14 +35,14 @@ BY_FEEL_SENTENCES = frozenset({*(f'RPE {rpe}.' for rpe in (*lib.RPE.values(), li
                                'Your best even effort for 20 minutes: start a little conservative, finish strong.'})
 ROAD = re.compile(r'[+-][\d.]+% for [\d.]+ km')
 # A session's summary line by heart rate (coaching/sessions.py:build), such as '2 × 12 min @ 147–163 bpm' or 'Easy · <121 bpm'.
-# An endurance ride's is only the range, which a rider may well write, so alone it doesn't count.
-SUMMARY_FIGURE = r'^(?:Easy · |\d+ × [\d.]+ (?:min|s) [@·] (?:\d+–\d+ rpm · )?)(?:<|\d+–)\d+ bpm\b'
+# A rider may write the same, so it counts only in what a plan wrote or beside a step aiming for the same range.
+SUMMARY_FIGURE = re.compile(r'^(?:Easy · |\d+ × [\d.]+ (?:min|s) [@·] (?:\d+–\d+ rpm · )?)(?:<|(\d+)–)(\d+) bpm\b', re.MULTILINE)
 # The rider's figures as the app words them in a session's or pacing plan's notes, and in a step's instruction.
 NOTE_FIGURES = re.compile(r'bpm \(from your heart-rate zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
-                          + PACING_SENTENCE.pattern + '|' + SUMMARY_FIGURE, re.MULTILINE)
+                          + PACING_SENTENCE.pattern)
 # Parts of those sentences that only they have, which an edited one still in a note after cleaning gives away.
 NOTE_FRAGMENT = re.compile(r'from your heart-rate zones|from your (?:Profile|This Week|Strava) FTP|Pacing plan for|\bW average\b.*\bfrom CP \d|'
-                           r'of W′ for the finish|' + SUMMARY_FIGURE, re.IGNORECASE | re.MULTILINE)
+                           r'of W′ for the finish', re.IGNORECASE)
 STEP_FIGURES = re.compile(r'\bRPE [^".]+\. (?:HR (?:<|\d+–)\d+ bpm\.|Power (?:<|\d+–)\d+ W \([^)]*% FTP\))|' + PACING_STEP.pattern)
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
@@ -83,6 +83,13 @@ def holds_performance(athlete):
         return True
     for workout in athlete.workouts.all():
         plan = workout.plan or {}
+        # A session rebuilt by feel can still have them as a coach published it or as it went to Wahoo.
+        for version in (workout.assigned_snapshot, workout.wahoo_sent_snapshot):
+            if version and written_by_plan(workout) and (
+                    _holds_figures(version.get('notes') or '', version.get('structure'))
+                    or SUMMARY_FIGURE.search(version.get('notes') or '')
+                    or _without_own_numbers(version.get('structure')) != version.get('structure')):
+                return True
         if workout.interval_result or workout.race_pacing_snapshot:
             return True
         # A session planned without zones or an FTP holds none, so it needn't have been through a withdrawal.
@@ -175,16 +182,27 @@ def _clean_copy(copy):
     copy.structure = _without_own_numbers(copy.structure)
 
 
-def on_create(athlete, data):
-    """What to save instead of what a new workout or library entry was sent with, `athlete` being locked. One holding
-    the plan's figures is marked as its copy even if the request doesn't say so. While consent is off it can only come
-    from a form or library draft opened before the withdrawal, and saving that as it is would bring them back."""
-    notes, structure = data.get('notes') or '', data.get('structure')
-    if not (data.get('from_plan') or _holds_figures(notes, structure)):
+def consent_stamp(athlete):
+    """Which giving of consent it is now. A plan's copy waiting in a form carries it (views that offer such copies)."""
+    return athlete.health_data_consent_at.isoformat() if athlete.has_health_consent else None
+
+
+def on_create(athlete, data, request_data):
+    """What a new workout or library entry needs besides what it was sent with, `athlete` being locked. A plan's copy
+    from a form opened before a withdrawal would bring the figures back, so it's refused, also once consent is given
+    again. Nothing is taken out of what was sent."""
+    if data.get('from_plan') and (not athlete.has_health_consent or request_data.get('consent_stamp') != consent_stamp(athlete)):
+        raise StaleCopy
+    if not _holds_figures(data.get('notes') or '', data.get('structure')):
         return {}
-    if athlete.has_health_consent:
-        return {'from_plan': True}
-    return {'notes': _lines_without_numbers(notes), 'structure': _without_own_numbers(structure), 'from_plan': False}
+    if not athlete.has_health_consent:
+        raise ValidationError({'detail': FIGURES_NEED_CONSENT})
+    return {'from_plan': True}   # even if the request doesn't say so
+
+
+class StaleCopy(APIException):
+    status_code = 409
+    default_detail = 'This copy of a planned workout is out of date. Reload the page and add it again.'
 
 
 class StaleEdit(APIException):
@@ -201,6 +219,7 @@ def on_edit(athlete, workout, data, request_data):
     changed = any(field in data and data[field] != getattr(workout, field) for field in ('notes', 'structure'))
     if changed and (version is not None or workout.figures_removed) and version != content_version(workout):
         raise StaleEdit
+    holds = holds or (written_by_plan(workout) and bool(SUMMARY_FIGURE.search(data.get('notes') or '')))
     if changed and holds and not athlete.has_health_consent:   # it would put deleted figures back
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
     return {'from_plan': True, 'figures_removed': False} if holds else {}
@@ -215,9 +234,13 @@ def _holds_figures(notes, structure):
     """Whether notes or steps have the rider's figures in the app's own words, or the planner's steps with targets
     in the rider's own numbers."""
     steps = (structure or {}).get('steps') or []
+    # Repeats go one level deep.
+    targets = [step.get('target') or {} for outer in steps for step in (outer.get('steps') or [outer])]
+    ranges = {(target.get('low'), target.get('high')) for target in targets if target.get('type') == 'hr_bpm'}
+    if any((int(low or 0), int(high)) in ranges for low, high in SUMMARY_FIGURE.findall(notes)):
+        return True
     planned = [step.get('instruction') for step in steps[:1] + steps[-1:]] == [lib.WARMUP_TEXT, lib.COOLDOWN_TEXT]
-    every = [child for step in steps for child in (step.get('steps') or [step])]   # repeats go one level deep
-    own = any((step.get('target') or {}).get('type') in OWN_NUMBERS for step in every)
+    own = any(target.get('type') in OWN_NUMBERS for target in targets)
     return bool(NOTE_FIGURES.search(notes) or STEP_FIGURES.search(json.dumps(steps, ensure_ascii=False)) or (planned and own))
 
 
@@ -227,7 +250,8 @@ def _notes_without_figures(notes, plan):
     can't hold a figure. The privacy policies say so. That goes too for a second, edited copy of its text,
     and for its wording put back into a session after an earlier withdrawal took it out."""
     notes = _without_plan_text(notes, plan)
-    return _lines_without_numbers(notes) if written_by_plan_details(plan) and NOTE_FRAGMENT.search(notes) else notes
+    return _lines_without_numbers(notes) if written_by_plan_details(plan) and (
+        NOTE_FRAGMENT.search(notes) or SUMMARY_FIGURE.search(notes)) else notes
 
 
 def _without_plan_text(notes, plan):

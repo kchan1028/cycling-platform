@@ -607,7 +607,7 @@ class WorkoutViewSet(OwnedViewSet):
             # Athlete row first, like every calendar change, so a coach publishing
             # a plan to this athlete sees the calendar either before or after this.
             athlete = Athlete.objects.select_for_update().filter(pk=athlete.pk).first() or athlete
-            serializer.save(athlete=athlete, **on_create(athlete, serializer.validated_data),
+            serializer.save(athlete=athlete, **on_create(athlete, serializer.validated_data, self.request.data),
                             completion_confirmed=serializer.validated_data.get('status') == 'completed')
 
     def perform_update(self, serializer):
