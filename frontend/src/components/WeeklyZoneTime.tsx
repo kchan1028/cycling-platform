@@ -1,4 +1,5 @@
 import React, {useEffect, useId, useState} from 'react';
+import {Link} from 'react-router-dom';
 import {getWeeklyZoneTime, type WeeklyZoneTime as ZoneData, type ZoneMetric, type ZonePeriod, type ZoneSeries} from '../api/trends';
 import {TexturePatterns, textureFill, textureSwatch, type Texture, type Textured} from './chartTextures';
 import RuleNote from './RuleNote';
@@ -151,7 +152,7 @@ function ZoneSection({data, metric, weeks}: {data: ZoneData; metric: ZoneMetric;
  return <section className="zone-section" aria-labelledby={id}>
   <h3 id={id}>{heading}</h3>
   <p className="intensity-detail">{plural(zoneData.rides, 'ride')} counted{leftOut.length ? `. Left out: ${leftOut.join(', ')}.` : '.'}</p>
-  {labels.length === 0 ? <p className="intensity-detail">No heart-rate zones are saved, so heart-rate time can’t be zoned. They come from Strava.</p> : <>
+  {labels.length === 0 ? <p className="intensity-detail">No heart-rate zones are saved, so heart-rate time can’t be zoned. <Link to="/profile">Add your threshold heart rate in Profile</Link>.</p> : <>
    <ul className="intensity-legend" aria-label={`${heading} legend`}>
     {labels.map(zone => <li key={zone.key}><span style={textureSwatch(zone)} aria-hidden="true"/>{zone.label}</li>)}
    </ul>

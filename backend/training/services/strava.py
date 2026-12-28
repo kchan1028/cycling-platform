@@ -9,6 +9,8 @@ from django.utils import timezone as django_timezone
 from ..models import Activity, Athlete
 from .activity_matching import nearby_ride, nearby_rides
 from .coaching.types import NO_LOAD_SPORTS
+from .ride_zones import parse_heart_rate_zones
+from .rider_heart_rate_zones import rider_zones_only
 
 
 def get_strava_auth_url(state):
@@ -553,14 +555,22 @@ def purge_strava_data(athlete):
     athlete.strava_refresh_token = None
     athlete.strava_athlete_id = None
     athlete.strava_token_expires_at = None
-    athlete.training_zones = None
+    athlete.training_zones = rider_zones_only(athlete.training_zones)
     athlete.strava_history = None
     athlete.save(update_fields=['strava_access_token', 'strava_refresh_token', 'strava_athlete_id',
                                 'strava_token_expires_at', 'training_zones', 'strava_history'])
-    # Heart-rate zones came from Strava: earlier copies in the history go too, and so do the zone
-    # records kept on the remaining (uploaded) rides, whose bounds are those Strava thresholds.
-    athlete.heart_rate_zone_history.all().delete()
-    for ride_id, efforts in athlete.activities.filter(best_efforts__has_key='heart_rate_zones').values_list(
-            'pk', 'best_efforts'):
+    # Heart-rate zones from Strava go from the history too, and so do the zone records kept on the remaining
+    # (uploaded) rides whose bounds are those Strava thresholds. Zones the rider entered stay.
+    athlete.heart_rate_zone_history.filter(rider_entered=False).delete()
+    first = athlete.heart_rate_zone_history.order_by('effective_at', 'id').first()
+    if first and first.effective_at and not athlete.heart_rate_zone_history.filter(effective_at__isnull=True).exists():
+        # The rider's first zones now stand for every earlier ride, as they would have without Strava.
+        athlete.heart_rate_zone_history.filter(pk=first.pk).update(effective_at=None)
+    zones_at = athlete.heart_rate_zones_lookup()
+    for ride_id, started_at, efforts in athlete.activities.filter(best_efforts__has_key='heart_rate_zones').values_list(
+            'pk', 'started_at', 'best_efforts'):
+        zones = [[zone['min'], zone['max']] for zone in parse_heart_rate_zones(zones_at(started_at))]
+        if zones and (efforts['heart_rate_zones'] or {}).get('bounds') == zones:
+            continue
         efforts.pop('heart_rate_zones', None)
         athlete.activities.filter(pk=ride_id).update(best_efforts=efforts)

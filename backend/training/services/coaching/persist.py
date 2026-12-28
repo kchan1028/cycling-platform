@@ -16,6 +16,7 @@ from training.services.challenges import athlete_today, athlete_zone
 from training.services.check_in_flags import RETURN_DAYS, illness
 from training.services.fueling import carb_target
 from training.services.power_profile import plan_limiter
+from training.services.rider_heart_rate_zones import rider_zones_only
 from training.services.workout_compliance import compliance
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
 
@@ -104,7 +105,7 @@ def ftp_from_test(athlete, week):
 def zones_for(athlete):
     data = athlete.training_zones or {}
     if rider_ftp(athlete) or not data.get('ftp'):
-        # The rider's own FTP; Strava still supplies any heart-rate zones.
+        # The rider's own FTP; the heart-rate zones may be the rider's or Strava's.
         ftp = rider_ftp(athlete)
         return Zones(ftp=ftp, ftp_source='this_week' if athlete.plan_ftp else 'profile' if ftp else '',
                      hr_zones=data.get('hr_zones'), hr_zone_source=data.get('hr_zone_source', ''))
@@ -722,10 +723,13 @@ def import_strava(athlete, payload):
     """Upserts activities and zones from a Strava MCP export (see the
     weekly-training-plan skill for the shape). Returns counts."""
     zones = payload.get('zones') or {}
+    # Zones the rider entered in Profile come ahead of Strava's. Read from the row: they may be newer than `athlete`.
+    saved = Athlete.objects.filter(pk=athlete.pk).values_list('training_zones', flat=True).first()
     athlete.training_zones = {
         'source': 'strava', 'fetched_on': payload.get('pulled_at'), 'ftp': zones.get('ftp'),
         'ftp_is_estimated': zones.get('ftp_is_estimated'), 'ftp_unchanged_since': zones.get('ftp_unchanged_since'),
         'hr_zone_source': zones.get('hr_zone_source', ''), 'hr_zones': zones.get('hr_zones'),
+        **(rider_zones_only(saved) or {}),
     }
     fields = ['training_zones']
     profile = payload.get('athlete') or {}

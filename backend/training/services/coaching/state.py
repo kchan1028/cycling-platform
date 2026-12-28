@@ -64,7 +64,7 @@ def build_state(activities, zones: Zones, week_start, profile=None) -> AthleteSt
     else:
         target_mode = 'hr' if zones.hr_zones else 'rpe'
     if not zones.hr_zones:
-        data_gaps.append('No heart-rate zones in Strava, so HR targets are not used.')
+        data_gaps.append('No heart-rate zones, so HR targets are not used. Add your threshold heart rate in Profile to get them.')
     no_hr = [r for r in rides8 if not r.avg_hr]
     if rides8 and no_hr:
         data_gaps.append(f'Heart rate missing on {len(no_hr)} of {len(rides8)} rides in the last 8 weeks.')

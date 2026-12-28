@@ -32,6 +32,7 @@ class OneSourceTests(TestCase):
         self.assertIs(planner.LIMITER_OBJECTIVES, rules.LIMITER_OBJECTIVES)
         self.assertEqual((goal_suggestion.MIN_GAIN, goal_suggestion.MAX_GAIN, goal_suggestion.SUGGESTION_WEEKS),
                          (0.03, 0.10, 12))
+        self.assertEqual(rules.RIDER_HR_ZONE_STARTS, (81, 90, 100, 106))
         self.assertIs(weekly_zone_time.BANDS['power'], rules.POLARIZATION_POWER_BANDS)
         self.assertIs(weekly_zone_time.BANDS['heart_rate'], rules.POLARIZATION_HEART_RATE_BANDS)
         self.assertEqual((rules.POLARIZED_INDEX, rules.POLARIZATION_MIDDLE_FLOOR, rules.POLARIZATION_MIN_HOURS), (2.0, 0.01, 3))

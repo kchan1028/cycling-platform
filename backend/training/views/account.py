@@ -93,6 +93,10 @@ def health_consent(request):
         with transaction.atomic():
             athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
             purge_strava_data(athlete)
+            # The threshold heart rate and zones the rider entered are health data as well.
+            athlete.training_zones = None
+            athlete.save(update_fields=['training_zones'])
+            athlete.heart_rate_zone_history.all().delete()
             athlete.share_links.all().delete()   # shared rides and recaps stop at once
             athlete.fit_archive_imports.all().delete()   # files waiting to be imported are ride data too
             athlete.activities.all().delete()

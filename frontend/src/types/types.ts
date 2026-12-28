@@ -14,7 +14,15 @@ export type WeightUnit = 'kg' | 'lb';
 // Guides setup steps worked out on the server.
 export type SetupStepKey = 'goal' | 'notifications' | 'power_profile';
 
+// The heart-rate zones in use and whose they are; 'max' is inclusive, null for the open last zone.
+export interface RiderHeartRateZones {
+ source: 'rider' | 'strava' | null;
+ threshold_hr: number | null;
+ zones: {zone: string; min: number; max: number | null}[];
+ confirmed: boolean;
+}
 export interface Athlete {
+ heart_rate_zones?: RiderHeartRateZones;
  distance_unit?: DistanceUnit;
  id?: number;
  name: string;

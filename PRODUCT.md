@@ -414,6 +414,10 @@ Add a daily training calendar heatmap (training load or hours, the rider's choic
 
 Chart 12 to 24 weeks as stacked bars of time in each power zone (the app's six zones from the FTP in force on each ride's day) and, separately, each heart-rate zone, instead of rating whole rides easy, moderate or hard. Beside it, show the zone distribution for a chosen period and a polarization index, and name the share of time in Zone 3 so tempo drift in a base or polarized block is easy to spot. Power zone time is already saved per ride; heart-rate zone time is worked out only when a ride is opened and needs saving the same way. Rides without power or heart rate are counted and left out with the reason. The polarization formula and its cut-offs live with the other analysis rules for the owner to confirm. Every bar has a text value, and zones differ by texture as well as colour.
 
+### Riders can set their own heart-rate zones
+
+A rider enters their threshold heart rate in Profile and gets five heart-rate zones, so rides uploaded as FIT files have time in heart-rate zones and the weekly plan can set heart-rate targets without Strava. The rider's zones come ahead of Strava's, are dated like FTP, and survive a Strava disconnect. Removing the threshold removes them, and so does withdrawing consent.
+
 ### Riders can see whether a training block worked
 
 On one timeline, show weekly hours, training load and high-intensity share as bars, and above them the rolling best 5 and 20-minute power (or critical power) and Efficiency Factor on steady rides as lines, so a rider can see when fitness responded to a block, for example 5-minute power peaking two or three weeks after a VO2 block and a recovery week. Mark training blocks and recovery weeks from the plan. Say plainly that the chart shows timing, not proof that one block caused a change, and leave a gap where too few rides support a value. High-intensity share comes from the weekly zone time, and Efficiency Factor from the stored per-ride value for aerobic progress.

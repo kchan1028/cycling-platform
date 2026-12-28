@@ -14,6 +14,7 @@ from .best_efforts import MAX_SAMPLE_GAP, pause_check
 from .trends import cycling_rides
 from training.services.coaching.types import NO_LOAD_SPORTS, STRENGTH_SPORTS
 from training.services.race_calendar import goal_race_date
+from training.services.rider_heart_rate_zones import threshold_hr
 
 FIT_DURATIONS = (180, 300, 600, 1200)
 FIT_PERIOD = timedelta(days=90)
@@ -133,6 +134,9 @@ def estimates(athlete, today, now, zone, ride_type='all'):
 def heart_rate_threshold(athlete):
     # The lower bound of the rider's recorded fifth HR zone is the boundary
     # above threshold. Use it only when the provider gave an actual range.
+    entered = threshold_hr(athlete)
+    if entered:
+        return entered   # the rider's own number, not worked back from a zone
     zones = (athlete.training_zones or {}).get('hr_zones')
     try:
         lower = zones[4][0]
