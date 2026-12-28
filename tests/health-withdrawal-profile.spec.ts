@@ -1,0 +1,121 @@
+// Withdrawing training data consent clears FTP and weight in the open Profile form, and saving can't put them back.
+// @covers frontend/src/pages/Profile.tsx
+// @covers frontend/src/components/PrivacyPanel.tsx
+// @covers backend/training/services/health_withdrawal.py
+import {expect, test, type Page} from '@playwright/test';
+import {spawn, type ChildProcess} from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+
+const frontendDir = path.resolve(process.cwd(), 'frontend');
+const dashboard = {
+ athlete: {id: 7, name: 'Demo Athlete', ftp: 262, weekly_hours: 8, primary_goal: 'Criterium', role: 'athlete'},
+ state: {readiness: 76, acute_load: 78, chronic_load: 68, form: -10},
+ recommendation: {workout: {name: 'Aerobic Endurance', workout_type: 'Endurance', duration_minutes: 75, target_intensity: 0.68, notes: ''}, reasons: []},
+ upcoming: [], announcements: [],
+};
+let devServer: ChildProcess | undefined;
+let baseURL = '';
+
+function freePort(): Promise<number> {
+ return new Promise((resolve, reject) => {
+  const server = net.createServer();
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', () => {
+   const {port} = server.address() as net.AddressInfo;
+   server.close(error => error ? reject(error) : resolve(port));
+  });
+ });
+}
+
+test.beforeAll(async () => {
+ const port = await freePort();
+ const url = `http://127.0.0.1:${port}`;
+ let log = '';
+ const child = spawn(process.execPath, [
+  path.join(frontendDir, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(port), '--strictPort',
+ ], {cwd: frontendDir, stdio: ['ignore', 'pipe', 'pipe'],
+  env: {...process.env, BROWSER: 'none', VITE_API_BASE_URL: 'http://localhost:8000/api'}});
+ devServer = child;
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ const deadline = Date.now() + 20_000;
+ while (Date.now() < deadline) {
+  if (child.exitCode != null) throw new Error(`Vite exited early\n${log}`);
+  try {
+   if ((await fetch(url)).ok) { baseURL = url; return; }
+  } catch {
+   // Not accepting connections yet.
+  }
+  await new Promise(resolve => setTimeout(resolve, 200));
+ }
+ throw new Error(`Vite did not start\n${log}`);
+});
+test.afterAll(() => { devServer?.kill('SIGTERM'); });
+
+// A rider with consent; withdrawing resets the profile as the server does.
+async function stubApp(page: Page, ftp = 262) {
+ const saves: Record<string, unknown>[] = [];
+ let consent = true;
+ let athlete: Record<string, unknown> = {...dashboard.athlete, ftp, weight_kg: 64, performance_data_confirmed: true, timezone: 'UTC',
+  heart_rate_zones: {source: null, threshold_hr: null, zones: [], confirmed: false}};
+ await page.route('http://localhost:8000/**', route => {
+  const {pathname} = new URL(route.request().url());
+  const reply = (json: unknown, status = 200) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(json)});
+  if (pathname.endsWith('/account/health-consent/')) {
+   consent = route.request().postDataJSON().consent;
+   if (!consent) athlete = {...athlete, ftp: 250, weight_kg: 75, performance_data_confirmed: false};
+   return reply({health_consent: consent});
+  }
+  if (pathname.endsWith('/athletes/7/') && route.request().method() !== 'GET') {
+   const change = route.request().postDataJSON();
+   saves.push(change);
+   athlete = {...athlete, ...change};
+   return reply(athlete);
+  }
+  if (pathname.endsWith('/auth/session/')) return reply({authenticated: true, csrf_token: 'token',
+   user: {email: 'rider@example.com', username: 'rider', email_verified: true, health_consent: consent}});
+  if (pathname.endsWith('/strava/status/')) return reply({connected: false});
+  if (pathname.endsWith('/dashboard/')) return reply(dashboard);
+  if (pathname.endsWith('/athletes/')) return reply([athlete]);
+  if (pathname.endsWith('/activities/') || pathname.endsWith('/workouts/')) return reply([]);
+  return reply({detail: 'Not stubbed'}, 404);
+ });
+ return saves;
+}
+
+// 250 W is also a new account's placeholder, so the number doesn't change when it's reset.
+for (const ftp of [262, 250]) {
+ test(`withdrawing consent empties FTP (${ftp} W) and weight, and saving the form does not send them again`, async ({page}) => {
+  const saves = await stubApp(page, ftp);
+  let warning = '';
+  page.on('dialog', dialog => { warning = dialog.message(); return dialog.accept(); });
+  await page.goto(`${baseURL}/profile`);
+  const ftpField = page.getByLabel('FTP (watts)'), weight = page.getByLabel('Weight (kg)');
+  const confirmed = page.getByLabel('I confirm my FTP and weight reflect my current performance.');
+  await expect(ftpField).toHaveValue(String(ftp));
+  await expect(weight).toHaveValue('64');
+  await expect(confirmed).toBeChecked();
+
+  await page.getByRole('button', {name: 'Withdraw consent'}).click();
+  await expect(ftpField).toBeDisabled();
+  expect(warning).toContain('permanently deletes your rides, FTP, weight, heart-rate zones, readiness history and check-ins');
+  await expect(ftpField).toHaveValue('');
+  await expect(weight).toBeDisabled();
+  await expect(weight).toHaveValue('');
+  await expect(confirmed).toBeDisabled();
+  await expect(confirmed).not.toBeChecked();
+  await expect(page.getByText('To add your FTP or weight, first give consent under Privacy & data on this page.')).toBeVisible();
+
+  await page.getByLabel('Display name').fill('New Name');
+  await page.getByRole('button', {name: 'Save changes'}).click();
+  await expect(page.getByText('Your profile has been saved.')).toBeVisible();
+  expect(saves[0].name).toBe('New Name');
+  for (const field of ['ftp', 'weight_kg', 'performance_data_confirmed']) expect(saves[0]).not.toHaveProperty(field);
+
+  await page.getByRole('button', {name: 'Give consent'}).click();
+  await expect(ftpField).toBeEnabled();
+  await expect(ftpField).toHaveValue('250');
+  await expect(weight).toHaveValue('75');
+ });
+}

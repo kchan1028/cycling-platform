@@ -38,7 +38,7 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
  const resend = () => run(async () => (await post('/auth/verify-email/resend/')).detail);
 
  const setConsent = (consent: boolean) => run(async () => {
-  if (!consent && !window.confirm(`Withdrawing consent ${STRAVA_ENABLED ? 'disconnects Strava and ' : ''}permanently deletes your imported activities and readiness history. Continue?`)) return;
+  if (!consent && !window.confirm(`Withdrawing consent ${STRAVA_ENABLED ? 'disconnects Strava and ' : ''}permanently deletes your rides, FTP, weight, heart-rate zones, readiness history and check-ins, and the figures your plans took from them. Continue?`)) return;
   await post('/account/health-consent/', {consent});
   if (!consent) setSavedSharing(false);   // withdrawing consent also stops route sharing
   onChanged();

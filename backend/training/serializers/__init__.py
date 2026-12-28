@@ -10,6 +10,7 @@ from training.services.coaching.persist import profile_ftp, refresh_targets
 from training.services.coaching.planner import limiter_how
 from training.services.fueling import carb_target, ride_fueling
 from training.services.gamification import TRACKS
+from training.services.health_withdrawal import CONSENT_NEEDED
 from training.services.ride_zones import heart_rate_zones
 from training.services.rider_heart_rate_zones import MAX_THRESHOLD_HR, MIN_THRESHOLD_HR, threshold_hr, with_threshold
 from training.services.workout_structure import StructureError, summary, validate_structure
@@ -29,12 +30,16 @@ class AthleteSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         # Write only the fields sent, so a save that started before another
         # request changed, say, the time zone doesn't put the old value back.
-        touches_ftp = 'ftp' in validated_data or 'performance_data_confirmed' in validated_data
+        touches_ftp = bool({'ftp', 'weight_kg', 'performance_data_confirmed'} & set(validated_data))
         touches_zones = 'threshold_hr' in validated_data
         with transaction.atomic():
             if touches_ftp or touches_zones:
                 # Compared under the lock, so a save racing another can't act on a stale FTP or zones.
                 instance = Athlete.objects.select_for_update().get(pk=instance.pk)
+            if touches_ftp and not instance.has_health_consent and any(
+                    field in validated_data and validated_data[field] != getattr(instance, field)
+                    for field in ('ftp', 'weight_kg', 'performance_data_confirmed')):
+                raise serializers.ValidationError({'detail': CONSENT_NEEDED})
             new_zones = touches_zones and validated_data['threshold_hr'] != threshold_hr(instance)
             if touches_zones:
                 value = validated_data.pop('threshold_hr')

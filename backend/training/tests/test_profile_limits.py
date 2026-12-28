@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.utils import timezone
 
 from training.models import Athlete
 from training.services.category import estimate_category
@@ -8,7 +9,7 @@ from training.services.category import estimate_category
 class ProfileLimitTests(TestCase):
     def setUp(self):
         user = get_user_model().objects.create_user('rider', password='password')
-        self.athlete = Athlete.objects.create(user=user, name='Rider', weight_kg=70)
+        self.athlete = Athlete.objects.create(user=user, name='Rider', weight_kg=70, health_data_consent_at=timezone.now())
         self.client.force_login(user)
 
     def save_weight(self, weight_kg):

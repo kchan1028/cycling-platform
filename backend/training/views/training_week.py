@@ -15,6 +15,7 @@ from training.services.coaching.planner import FOCUS
 from training.services.race_calendar import goal_race
 from training.services.coaching.season_plan import season_plan
 from training.services.ftp_suggestion import ftp_suggestion
+from training.services.health_withdrawal import CONSENT_NEEDED
 from training.services.season_analysis import rider_zone, week_load
 from training.models import Athlete, Workout
 from training.services.coaching.persist import (
@@ -234,6 +235,8 @@ def set_plan_ftp(request):
         return Response({'detail': 'ftp must be whole watts from 1 to 2000.'}, status=400)
     with transaction.atomic():
         athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        if not athlete.has_health_consent:
+            return Response({'detail': CONSENT_NEEDED}, status=403)
         if athlete.coaches.filter(status='active').exists():
             send_ftp_to_coach(athlete, ftp)   # the coach approves it before the plan uses it
         else:
@@ -351,6 +354,8 @@ def generate_training_week(request):
     # from the profile as it is now (locked, so a concurrent edit can't slip in).
     with transaction.atomic():
         athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+        if asked_ftp and ftp and not athlete.has_health_consent:
+            return Response({'detail': CONSENT_NEEDED}, status=403)
         # With no cycling in the last 8 weeks, the week is built from the rider's
         # starting point (sent now, or saved on the profile), so one is needed.
         starting = prefs['starting_point'] if prefs and 'starting_point' in prefs else athlete.plan_preferences.get('starting_point')

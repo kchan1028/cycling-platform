@@ -252,7 +252,7 @@ Migration `0090_past_goals` adds `training_pastgoal`, the rider's past goals. `g
 - `closing`: `replaced` or `removed`;
 - `outcome`: the goal's status at that moment, `reached`, `missed`, `on_track` or `behind` (both closed before the target date) or `too_little_data` (also used without training data consent, when nothing is judged);
 - `closed_early`: not reached and closed on or before the target date, in the rider's time zone;
-- `last_value`: the rider's value on the day it closed, null when unknown or without consent.
+- `last_value`: the rider's value on the day it closed, null when unknown or without consent, and cleared when the rider withdraws it.
 
 The rider lists their rows (`goal/history/`) and deletes one (`goal/history/<id>/`). An active coach lists them (`coach/athletes/<id>/goal/history/`) only while the rider has given training data consent, and can't delete them. Nothing else reads the table: Today, the weekly summary, the team table and goal notices use only `training_performancegoal`. The account export includes the rows, and they go with the account.
 

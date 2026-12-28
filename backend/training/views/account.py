@@ -18,7 +18,7 @@ from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 from training.auth import current_athlete, normalize_email
 from training.models import Athlete, PersonalAccessToken
-from training.services import account, coach_follow_up
+from training.services import account, coach_follow_up, health_withdrawal
 from training.services.account_export import download_account_data
 from training.services.challenges import athlete_today
 from training.services import garmin, wahoo
@@ -82,7 +82,8 @@ def delete_account(request):
 @api_view(['POST'])
 def health_consent(request):
     """{"consent": true} records explicit consent; false withdraws it, which
-    disconnects Strava and deletes activities, the readiness history and daily check-ins."""
+    disconnects Strava and deletes activities, the readiness history, daily check-ins, FTP and weight with their
+    history, and the figures saved plans and workouts took from them."""
     athlete = current_athlete(request)
     if request.data.get('consent') is True:
         athlete.health_data_consent_at = timezone.now()
@@ -96,13 +97,14 @@ def health_consent(request):
             # The threshold heart rate and zones the rider entered are health data as well.
             athlete.training_zones = None
             athlete.save(update_fields=['training_zones'])
-            athlete.heart_rate_zone_history.all().delete()
             athlete.share_links.all().delete()   # shared rides and recaps stop at once
             athlete.fit_archive_imports.all().delete()   # files waiting to be imported are ride data too
             athlete.activities.all().delete()
             athlete.daily_states.all().delete()
             athlete.check_ins.all().delete()
             coach_follow_up.forget_health_reviews(athlete)
+            health_withdrawal.forget_performance(athlete)
+            athlete.heart_rate_zone_history.all().delete()   # last: saving the athlete records its zones
             athlete.health_data_consent_at = None
             athlete.health_data_consent_version = ''
             athlete.coach_route_sharing_at = None

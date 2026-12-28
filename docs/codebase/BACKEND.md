@@ -69,7 +69,7 @@ push subscriptions) and `models/climbs.py` (`Climb`, `ClimbEffort`) hold the res
 | Variability Index over time | `variability.py` (endurance rides chosen by intensity alone, races apart, latest 10 rides against the earlier ones); its rule values are in `analysis_rules.py`. |
 | Heat and altitude | `ride_environment.py` (outdoor rides split by temperature and by altitude: power at the same heart rate, and Efficiency Factor); its rule values are in `analysis_rules.py`. |
 | Torque and cadence | `pedal_quadrants.py` (pedalling time in four quadrants for a ride or the last weeks, from grids saved by `pedalling.py`); its rule values are in `analysis_rules.py`. |
-| Other | `account.py`, `account_export.py`, `equipment.py` (bike wear), `bike_service.py` (service limits and alerts), `goal_notices.py` (goal progress notices), `scheduler.py` (the background jobs' schedule, run records and owner alerts, run by `run_scheduler`), `fueling.py`, `gamification.py`, `safe_xml.py` |
+| Other | `account.py`, `health_withdrawal.py` (what withdrawing consent clears from the profile, plans and workouts), `account_export.py`, `equipment.py` (bike wear), `bike_service.py` (service limits and alerts), `goal_notices.py` (goal progress notices), `scheduler.py` (the background jobs' schedule, run records and owner alerts, run by `run_scheduler`), `fueling.py`, `gamification.py`, `safe_xml.py` |
 
 `backend/training/guide_catalog.json` lists in-app guides (shared with the
 frontend guide catalog test). `backend/training/templates/training/coach_digest.html`
