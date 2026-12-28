@@ -1,6 +1,6 @@
 import BusyButton from '../components/BusyButton';
 import type {Athlete, WeightUnit} from '../types/types';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {apiFetch, API_BASE, setCsrfToken} from '../api';
 import {browserTimeZone, ensureTimeZone, timeZoneOptions} from '../utils/timeZone';
 import {getStravaStatus} from '../api/strava';
@@ -78,7 +78,9 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
  // After a consent or sharing change, without reloading the page. The consent reply carries the profile as it now
  // stands, applied at once: a withdrawal deletes FTP, weight and zones, and the form mustn't keep or resend them even
  // if a re-read below fails.
+ const accountChanges = useRef(0);   // replies asked for before the latest change are out of date
  const refreshAccount = (consent?: boolean, athlete?: Athlete) => {
+  const change = ++accountChanges.current;
   if (consent !== undefined) setAccount(current => current && {...current, health_consent: consent});
   if (consent === false) setConnection({connected: false, strava_athlete_id: null});
   if (athlete) {
@@ -87,7 +89,11 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    onSaved(athlete);
   }
   Promise.all([apiFetch(API_BASE + '/auth/session/').then(r => r.json()), getStravaStatus()])
-   .then(([session, strava]) => {setAccount(session.user); setConnection(strava);}).catch(() => {});
+   .then(([session, strava]) => {
+    if (change !== accountChanges.current) return;
+    setAccount(session.user);
+    setConnection(strava);
+   }).catch(() => {});
  };
 
  async function changeEmail(event) {
@@ -103,7 +109,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
     body: JSON.stringify({action: 'change_email', email: fields.get('email'), password: fields.get('password')}),
    }).then(r => r.json());
    setCsrfToken(data.csrf_token);
-   setAccount(data.user);
+   setAccount(current => ({...data.user, health_consent: current?.health_consent ?? data.user.health_consent}));
    window.dispatchEvent(new CustomEvent('session-updated', {detail: data.user}));
    form.reset();
    setAccountMessage('Your login email has been updated. Check that inbox for a confirmation link.');
@@ -116,6 +122,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
   setBusy(true);
   setError('');
   setMessage('');
+  const change = accountChanges.current;
   const fields = new FormData(event.currentTarget);
   const thresholdHr = fields.get('threshold_hr') ? Number(fields.get('threshold_hr')) : null;
   const payload = {
@@ -149,10 +156,12 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    if (!zoneTouched && !updated.timezone && fields.has('timezone')) {
     updated.timezone = (await ensureTimeZone(String(fields.get('timezone')))).timezone;
    }
-   setProfile(updated);
    setZoneTouched(false);
-   loadWeight(updated);
-   onSaved(updated);
+   if (change === accountChanges.current) {   // else consent changed meanwhile, and its reply is the newer profile
+    setProfile(updated);
+    loadWeight(updated);
+    onSaved(updated);
+   }
    setMessage('Your profile has been saved.');
   } catch (err) {setError(err.message);}
   finally {setBusy(false);}

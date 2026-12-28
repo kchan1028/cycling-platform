@@ -291,6 +291,12 @@ class HealthWithdrawalTests(TestCase):
                                    content_type='application/json')
         self.assertEqual(edited.status_code, 200)
         self.assertNotRegex(json.dumps([edited.json()['notes'], edited.json()['structure']]), r'bpm|293|\d W')
+        session.refresh_from_db()   # the original too, reworded, while what is saved now stays as it is
+        watts = json.loads(json.dumps(draft['structure']).replace('hr_bpm', 'power_watts'))
+        edited = self.client.patch(f'/api/workouts/{session.pk}/', {'notes': session.notes + '\nHold 293 watts\nWith Sam', 'structure': watts},
+                                   content_type='application/json').json()
+        self.assertEqual(edited['notes'], session.notes + '\nWith Sam')
+        self.assertNotIn('power_watts', json.dumps(edited['structure']))
         own = self.post('/api/workouts/', {**day, 'name': 'Mine', 'workout_type': 'Tempo', 'notes': 'Hold 270 W, 150 bpm'}).json()
         self.assertEqual(own['notes'], 'Hold 270 W, 150 bpm')   # what a rider types stays
         self.post('/api/account/health-consent/', {'consent': True})

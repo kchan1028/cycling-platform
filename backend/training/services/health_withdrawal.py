@@ -11,6 +11,7 @@ from training.services import garmin
 from training.services.challenges import athlete_today
 from training.services.coaching import planner, sessions as lib
 from training.services.coaching.persist import athlete_state, refresh_targets, to_json
+from training.services.workout_block import written_by_plan
 
 CONSENT_NEEDED = 'Turn on consent for training and heart-rate data in Privacy & data before adding your FTP or weight.'
 DELETED = 'The riding data behind this plan was deleted when you withdrew consent.'
@@ -124,17 +125,20 @@ def _clean_copy(copy):
     copy.from_plan = False
 
 
-def clean_submitted(athlete, data, stale_copy=False):
+def clean_submitted(athlete, data, workout=None, opened_as_copy=False):
     """What to save instead of a workout's submitted notes and steps while consent is off. A form or library draft
-    opened before the withdrawal still holds the plan's figures, and saving it would bring them back. `stale_copy` says
-    an edit came from such a form, whatever its text now says."""
+    opened before the withdrawal still holds the plan's figures, and saving it would bring them back. An edit of
+    a `workout` the app wrote, or of what was a copy of one when the form opened, counts as holding them whatever its
+    text says. Lines already saved stay."""
     if athlete.health_data_consent_at:
         return {}
     notes, structure = data.get('notes') or '', data.get('structure')
-    if not (stale_copy or data.get('from_plan') or NOTE_FIGURES.search(notes)
+    from_plan = workout and (written_by_plan(workout) or opened_as_copy)
+    if not (from_plan or data.get('from_plan') or NOTE_FIGURES.search(notes)
             or STEP_FIGURES.search(json.dumps(structure, ensure_ascii=False))):
         return {}
-    cleaned = {'notes': _lines_without_numbers(notes), 'structure': _without_own_numbers(structure), 'from_plan': False}
+    kept = (workout.notes or '').split('\n') if workout else ()
+    cleaned = {'notes': _lines_without_numbers(notes, kept), 'structure': _without_own_numbers(structure), 'from_plan': False}
     return {field: value for field, value in cleaned.items() if field in data}
 
 
@@ -159,8 +163,8 @@ def _notes_without_figures(notes, plan):
     return _lines_without_numbers(notes) if edited else notes
 
 
-def _lines_without_numbers(notes):
-    return '\n'.join(line for line in notes.split('\n') if not re.search(r'\d', line))
+def _lines_without_numbers(notes, kept=()):
+    return '\n'.join(line for line in notes.split('\n') if line in kept or not re.search(r'\d', line))
 
 
 def _guidance(plan):

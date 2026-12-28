@@ -57,6 +57,7 @@ test.afterAll(() => { devServer?.kill('SIGTERM'); });
 async function stubApp(page: Page, ftp = 262, confirmedBefore = true) {
  const saves: Record<string, unknown>[] = [];
  const failRereads = {on: false};
+ const held: {next: boolean; release?: () => void} = {next: false};   // holds back one answer about the session
  let consent = true;
  let athlete: Record<string, unknown> = {...dashboard.athlete, ftp, weight_kg: 64, performance_data_confirmed: confirmedBefore, timezone: 'UTC',
   heart_rate_zones: {source: null, threshold_hr: null, zones: [], confirmed: false}};
@@ -75,15 +76,21 @@ async function stubApp(page: Page, ftp = 262, confirmedBefore = true) {
    return reply(athlete);
   }
   if (failRereads.on) return reply({detail: 'Unavailable'}, 503);
-  if (pathname.endsWith('/auth/session/')) return reply({authenticated: true, csrf_token: 'token',
-   user: {email: 'rider@example.com', username: 'rider', email_verified: true, health_consent: consent}});
+  if (pathname.endsWith('/auth/session/')) {
+   const session = {authenticated: true, csrf_token: 'token',
+    user: {email: 'rider@example.com', username: 'rider', email_verified: true, health_consent: consent}};
+   if (!held.next) return reply(session);
+   held.next = false;
+   held.release = () => reply(session);
+   return;
+  }
   if (pathname.endsWith('/strava/status/')) return reply({connected: false});
   if (pathname.endsWith('/dashboard/')) return reply(dashboard);
   if (pathname.endsWith('/athletes/')) return reply([athlete]);
   if (pathname.endsWith('/activities/') || pathname.endsWith('/workouts/')) return reply([]);
   return reply({detail: 'Not stubbed'}, 404);
  });
- return {saves, failRereads};
+ return {saves, failRereads, held};
 }
 
 // 250 W is also a new account's placeholder, so the number doesn't change when it's reset.
@@ -153,4 +160,25 @@ test('ticks and numbers not saved before a withdrawal are gone when consent is g
  await page.getByRole('button', {name: 'Give consent'}).click();
  await expect(confirmed).toBeEnabled();
  await expect(confirmed).not.toBeChecked();
+});
+
+test('a late answer from giving consent does not undo the withdrawal after it', async ({page}) => {
+ const {held} = await stubApp(page);
+ page.on('dialog', dialog => dialog.accept());
+ await page.goto(`${baseURL}/profile`);
+ const ftpField = page.getByLabel('FTP (watts)');
+ await page.getByRole('button', {name: 'Withdraw consent'}).click();
+ await expect(ftpField).toBeDisabled();
+ held.next = true;
+ await page.getByRole('button', {name: 'Give consent'}).click();
+ await expect(ftpField).toBeEnabled();
+ await expect.poll(() => held.release).toBeTruthy();
+ await page.getByRole('button', {name: 'Withdraw consent'}).click();
+ await expect(ftpField).toBeDisabled();
+ const late = page.waitForResponse(response => response.url().endsWith('/auth/session/'));
+ held.release!();
+ await (await late).finished();
+ await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)));   // let the page act on it
+ await expect(ftpField).toBeDisabled();
+ await expect(page.getByRole('button', {name: 'Give consent'})).toBeVisible();
 });
