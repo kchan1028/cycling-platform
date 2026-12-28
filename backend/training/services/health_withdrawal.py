@@ -131,6 +131,7 @@ def _holds_any(session):
     """Whether a planned session's own notes or steps hold figures, whatever its guidance says."""
     notes = session.notes or ''
     return bool(_holds_figures(notes, session.structure) or SUMMARY_FIGURE.search(notes)
+                or (_guidance_missing(session.plan) and GUIDANCE_FIGURE.search(notes))
                 or any(target.get('type') in OWN_NUMBERS for target in _targets(session.structure)))
 
 
@@ -344,10 +345,24 @@ def _notes_without_figures(notes, plan):
     """The notes without the figures the plan wrote. Where its text stands as written, only that text changes. Once
     someone edited it, its figures can't be told from theirs, so every line with a number goes: a line without one
     can't hold a figure. The privacy policies say so. That goes too for a second, edited copy of its text,
-    and for its wording put back into a session after an earlier withdrawal took it out."""
+    known by its wording or its numbers, for its wording put back into a session after an earlier withdrawal took it
+    out, and for a session whose guidance wasn't kept, so that what the plan wrote isn't known."""
     notes = _without_plan_text(notes, plan)
     return _lines_without_numbers(notes) if written_by_plan_details(plan) and (
-        NOTE_FRAGMENT.search(notes) or SUMMARY_FIGURE.search(notes)) else notes
+        NOTE_FRAGMENT.search(notes) or SUMMARY_FIGURE.search(notes) or _guidance_missing(plan) or _repeats_guidance(notes, plan)) else notes
+
+
+def _guidance_missing(plan):
+    return plan.get('session_type') not in (None, 'rest', 'strength') and not plan.get('guidance')
+
+
+def _repeats_guidance(notes, plan):
+    """Whether a line has both ends of a range in the session's guidance, or its FTP and the word, however it's put."""
+    written = ' '.join(value for value in (plan.get('guidance') or {}).values() if isinstance(value, str))
+    pairs = [(rf'(?<!\d){low}(?!\d)', rf'(?<!\d){high}(?!\d)') for low, high in re.findall(r'(\d+)–(\d+) (?:bpm|W)\b', written)]
+    pairs += [(rf'<\s*{high}(?!\d)',) for high in re.findall(r'<(\d+) (?:bpm|W)\b', written)]
+    pairs += [(r'\bFTP\b', rf'(?<!\d){ftp}(?!\d)') for ftp in re.findall(r'FTP of (\d+) W\b', written)]
+    return any(all(re.search(part, line) for part in pair) for line in notes.split('\n') for pair in pairs)
 
 
 def _without_plan_text(notes, plan):
@@ -374,7 +389,7 @@ def _lines_without_numbers(notes):
 def _guidance(plan):
     """The session's guidance by feel, keeping a camp's note."""
     old, session_type = plan.get('guidance') or {}, plan['session_type']
-    if session_type in ('rest', 'strength') or not old:
+    if session_type in ('rest', 'strength'):
         return old
     by_feel = {'mode': 'rpe'}
     summary = lib.build(session_type, dict(plan.get('params') or {}), by_feel)[3]

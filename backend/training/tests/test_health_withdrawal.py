@@ -260,6 +260,15 @@ class HealthWithdrawalTests(TestCase):
             cleaned = _notes_without_figures('Power: charge meter\n' + edited, plan)
             self.assertNotRegex(cleaned, r'\d', new)
             self.assertTrue(cleaned.startswith('Power: charge meter\n') and cleaned.endswith('Bring a jacket'), cleaned)
+        # A second, reworded copy beside the text as written is known by its numbers.
+        for copy in ('Power: 76–90% FTP (223–264 W) based on FTP of 293 W', 'Between 223 and 264 watts', 'Stay at 147-163', 'My FTP is 293'):
+            cleaned = _notes_without_figures(f'{written}\n{copy}\nBring a jacket', plan)
+            self.assertNotRegex(cleaned, r'\d', copy)
+            self.assertTrue(cleaned.endswith('Bring a jacket'), cleaned)
+        # Without the guidance, what the plan wrote isn't known.
+        for guidance in ({}, None):
+            self.assertEqual(_notes_without_figures('147–163 bpm\nBring a jacket', {'session_type': 'endurance', 'guidance': guidance}), 'Bring a jacket')
+        self.assertEqual(_notes_without_figures('3 × 10 squats', {'session_type': 'strength', 'params': {}}), '3 × 10 squats')
         # The summary can be part of the heart-rate line.
         endurance = {'session_type': 'endurance', 'params': {}, 'guidance': {
             'summary': '147–163 bpm', 'hr': '147–163 bpm (from your heart-rate zones)', 'power': '56–75% FTP'}}
@@ -520,7 +529,7 @@ class HealthWithdrawalTests(TestCase):
                                        closed_at=timezone.now(), closed_on=self.today, closing='removed', outcome='behind')
         for item, change in ((self.athlete, {'ftp_proposal': {'watts': 305}}), (self.athlete, {'power_model_proposal': {'cp_watts': 283}}),
                              (session, {'notes': 'HR: 147–163 bpm (from your heart-rate zones)'}),
-                             (session, {'structure': by_heart_rate}), (goal, {'last_value': 293}), (workout, {'interval_result': {'ride_id': 1}}),
+                             (session, {'notes': '147–163 bpm'}), (session, {'structure': by_heart_rate}), (goal, {'last_value': 293}), (workout, {'interval_result': {'ride_id': 1}}),
                              (workout, {'race_pacing_snapshot': {'sections': [1]}}),
                              (workout, {'assigned_snapshot': {'notes': '2 × 20 min @ 147–163 bpm', 'structure': None}}),
                              (workout, {'wahoo_sent_snapshot': {'notes': '', 'structure': {'version': 1, 'steps': [
@@ -542,6 +551,7 @@ class HealthWithdrawalTests(TestCase):
             self.assertIn('1 riders', run(), change)
             run('--execute')
             self.assertIn('0 riders', run(), change)
+            self.assertFalse(self.athlete.workouts.filter(notes__contains='163').exists(), change)
 
     def test_every_summary_by_heart_rate_is_known_as_the_apps(self):
         ctx = {'mode': 'hr', 'hr_zones': HR_ZONES}
