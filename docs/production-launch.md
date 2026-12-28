@@ -55,11 +55,12 @@ public.
 
 ## Eight decisions are yours
 
-The first three hold up the work. The rest can wait until the step that needs them.
+The first is settled. The second and third hold up the hosting work, and the rest can wait until the step that needs
+them.
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
-| 1 | Launch without Strava first, or wait for its answer? | Launch without it, and send the questions now. |
+| 1 | Launch without Strava first, or wait for its answer? | **Decided 28 December 2026: launch without it.** Send the questions now. |
 | 2 | Where does the backend run? | Render for the web service and the scheduler, Supabase Pro for the database. |
 | 3 | Which address does the API use? | `api.getsurgeiq.com`. The main address serves files from S3, so putting `/api` there needs extra routing. |
 | 4 | Which email provider sends sign-up and reset mail? | Any SMTP provider that supports your domain. Pick one before step 2 below. |
@@ -225,4 +226,4 @@ for this plan. Both are waiting on the roadmap (items 2 and 3).
 
 ## Start here
 
-Send Strava the four questions, and answer decisions 1 to 3. An agent can begin step 1 as soon as those are settled.
+Send Strava the four questions, and answer decisions 2 and 3. An agent can begin turning Strava off (step 1) now.
