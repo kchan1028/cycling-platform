@@ -376,7 +376,8 @@ class DragTestTests(TestCase):
                     self.assertEqual(run['problem'], problem)
 
     def test_a_road_that_bends_too_much_is_refused_as_the_wind_changes_along_it(self):
-        for sweep, problem in ((0, None), (60, None), (120, None), (160, 'bends'), (180, 'bends')):   # degrees turned over 2.5 km, 150 m of it left out at each end
+        # Degrees turned over 2.5 km, of which the pass leaves out 150 m at each end.
+        for sweep, problem in ((0, None), (30, None), (60, None), (120, None), (160, 'bends'), (180, 'bends')):
             samples = []
             for row in along(2500, 0):
                 place = round((row[5][0] - LAT) * 111_320)
@@ -409,8 +410,9 @@ class DragTestTests(TestCase):
                 samples.append((*row[:5], [LAT + advance * place / 111_320, LNG + across / (111_320 * cos(radians(LAT)))], row[6]))
             return samples
         # Tight swings cut across by the GPS hops show up as lengths that disagree; wide ones as a road that bends.
-        for swing_every, advance, problem in ((100, 0.96, None), (100, 0.92, 'lengths'), (200, 0.92, 'lengths'),
-                                              (400, 0.92, None), (1000, 0.82, None), (1000, 0.78, 'bends')):
+        for swing_every, advance, problem in (
+                (100, 0.99, None), (200, 0.99, None), (400, 0.99, None), (100, 0.96, None), (200, 0.96, None), (400, 0.96, None),
+                (100, 0.92, 'lengths'), (200, 0.92, 'lengths'), (400, 0.92, None), (1000, 0.82, None), (1000, 0.78, 'bends')):
             with self.subTest(swing_every=swing_every, advance=advance):
                 self.assertEqual([run['problem'] for run in drag_runs(zigzag(advance, swing_every))], [problem])
 
