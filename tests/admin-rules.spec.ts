@@ -210,8 +210,12 @@ test('the drag test rule shows how straight a pass must be @smoke', async ({page
  await page.goto(baseURL + '/admin/rules');
  const section = page.getByRole('region', {name: 'Out-and-back drag test'});
  await expect(section.getByText('DRAG_MIN_STRAIGHT_SHARE', {exact: true})).toBeVisible();
- await expect(section).toContainText('98%');
+ await expect(section).toContainText('80%');
  await expect(section).toContainText('How straight each pass must be: the distance between its ends, as a share of its length.');
+ await expect(section).toContainText('A steady bend of about 130° in all is the most this allows.');
+ await expect(section).toContainText('in a 4 m/s wind, a side wind alone can put a straight road up to 8% out, and at this limit the bends can add 3 points more.');
+ await expect(section).toContainText('In a 1 m/s wind it is under 1% in all.');
+ await expect(section).toContainText('Positions compared were ridden on the same road and day, so they share most of that error.');
  await expect(section.getByRole('button', {name: 'Confirm these values'})).toBeEnabled();
 });
 
