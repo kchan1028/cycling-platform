@@ -16,6 +16,7 @@ from training.services.challenges import athlete_today, athlete_zone
 from training.services.check_in_flags import RETURN_DAYS, illness
 from training.services.fueling import carb_target
 from training.services.power_profile import plan_limiter
+from training.services.ride_zones import heart_rate_zones
 from training.services.rider_heart_rate_zones import RIDER, is_rider_zones, with_threshold
 from training.services.workout_compliance import compliance
 from training.services.workout_structure import NO_DEVICE_WORKOUT_TYPES, summary as structure_summary
@@ -104,15 +105,18 @@ def ftp_from_test(athlete, week):
 
 def zones_for(athlete):
     data = athlete.training_zones or {}
+    # Planned targets are defined for five zones; Strava can send another number.
+    usable = len(heart_rate_zones(athlete)) == 5
+    hr = {'hr_zones': data.get('hr_zones') if usable else None, 'hr_zone_source': data.get('hr_zone_source', '') if usable else ''}
     if rider_ftp(athlete) or not data.get('ftp'):
         # The rider's own FTP; the heart-rate zones may be the rider's or Strava's.
         ftp = rider_ftp(athlete)
         return Zones(ftp=ftp, ftp_source='this_week' if athlete.plan_ftp else 'profile' if ftp else '',
-                     hr_zones=data.get('hr_zones'), hr_zone_source=data.get('hr_zone_source', ''))
+                     **hr)
     since = data.get('ftp_unchanged_since')
     return Zones(ftp=data.get('ftp'), ftp_is_estimated=data.get('ftp_is_estimated'), ftp_source='strava',
                  ftp_unchanged_since=date.fromisoformat(since) if since else None,
-                 hr_zones=data.get('hr_zones'), hr_zone_source=data.get('hr_zone_source', ''))
+                 **hr)
 
 
 def athlete_state(athlete, week_start):
