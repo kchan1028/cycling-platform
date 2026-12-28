@@ -436,14 +436,20 @@ class StravaImportTests(TestCase):
             call_command('import_strava_activities', email='kc@example.com', file=str(export))
 
     def test_import_loaded_before_a_strava_disconnect_is_refused(self):
-        Athlete.objects.filter(pk=self.athlete.pk).update(strava_athlete_id=77)
-        early = Athlete.objects.get(pk=self.athlete.pk)
-        purge_strava_data(Athlete.objects.get(pk=self.athlete.pk))
-        with self.assertRaisesMessage(ImportRefused, 'disconnected Strava'):
-            import_strava(early, self.payload())
-        self.athlete.refresh_from_db()
-        self.assertIsNone(self.athlete.training_zones)
-        self.assertFalse(self.athlete.activities.exists())
+        rider = Athlete.objects.filter(pk=self.athlete.pk)
+        # Never linked in the app, unlinked by the disconnect, and linked to the same account again after it.
+        for linked, reconnected in ((None, None), (77, None), (77, 77)):
+            with self.subTest(linked=linked, reconnected=reconnected):
+                rider.update(strava_athlete_id=linked)
+                early = rider.get()
+                purge_strava_data(rider.get())
+                rider.update(strava_athlete_id=reconnected)
+                with self.assertRaisesMessage(ImportRefused, 'disconnected Strava'):
+                    import_strava(early, self.payload())
+                self.athlete.refresh_from_db()
+                self.assertIsNone(self.athlete.training_zones)
+                self.assertFalse(self.athlete.activities.exists())
+        self.assertEqual(import_strava(rider.get(), self.payload())['created'], 1)   # one begun afterwards is fine
 
     def test_confirmed_profile_values_are_kept(self):
         self.athlete.ftp, self.athlete.performance_data_confirmed = 240, True

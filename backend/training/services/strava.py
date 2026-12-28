@@ -598,8 +598,9 @@ def purge_strava_data(athlete):
     athlete.strava_token_expires_at = None
     athlete.training_zones = rider_zones_only(locked.training_zones)   # `athlete` may predate a Profile save
     athlete.strava_history = None
+    athlete.strava_purged_at = django_timezone.now()
     athlete.save(update_fields=['strava_access_token', 'strava_refresh_token', 'strava_athlete_id',
-                                'strava_token_expires_at', 'training_zones', 'strava_history'])
+                                'strava_token_expires_at', 'training_zones', 'strava_history', 'strava_purged_at'])
     # Uploaded rides whose heart-rate zone records use Strava's zones lose those records; the rider's own stay.
     for ride_id, efforts in rides_with_zones:
         efforts.pop('heart_rate_zones', None)

@@ -33,6 +33,9 @@ class Athlete(models.Model):
     home_location=models.CharField(max_length=120,blank=True,default='')
     # Where a full Strava history import resumes: {'strava_id', 'before', 'boundary_ids', 'scanned', 'imported'}.
     strava_history = models.JSONField(null=True, blank=True)
+    # When Strava's data was last deleted (a disconnect or withdrawn consent), so an import begun before that
+    # can tell and doesn't bring the data back.
+    strava_purged_at=models.DateTimeField(null=True,blank=True)
     weight_unit = models.CharField(max_length=2, choices=[('kg', 'Kilograms'), ('lb', 'Pounds')], default='kg')
     distance_unit = models.CharField(max_length=2, choices=[('km', 'Kilometers'), ('mi', 'Miles')], default='km')
     # IANA time zone (e.g. America/Los_Angeles), for dates that are "today" for
