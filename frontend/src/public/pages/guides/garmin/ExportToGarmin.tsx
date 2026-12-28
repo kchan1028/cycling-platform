@@ -2,7 +2,7 @@ import React from 'react';
 import {Link} from 'react-router-dom';
 import Article from '../../../Article';
 import {AccountCta, Flow, NextSteps, WorkoutFigure} from '../../../components';
-import {DEVICE_SYNC_ENABLED, STRAVA_ENABLED} from '../../../../features';
+import {GARMIN_ENABLED, STRAVA_ENABLED} from '../../../../features';
 import {DEVICE_SYNC, pageMeta} from '../../../site';
 import {Faq, GARMIN, SeriesNav, THRESHOLD_2X15} from './shared';
 
@@ -89,7 +89,7 @@ export default function ExportToGarmin() {
    </ul>
    <p>
     You can also download every ride in the week as one .zip. {DEVICE_SYNC}
-    {!DEVICE_SYNC_ENABLED && ' It needs Garmin’s approval to use its Training API.'}
+    {!GARMIN_ENABLED && ' Sending to Garmin Connect needs Garmin’s approval to use its Training API.'}
    </p>
    <AccountCta className="btn btn-ghost" event="training_plan_cta" soon>Open your weekly plan</AccountCta>
    <h3>Check it before you export</h3>
@@ -195,7 +195,7 @@ export default function ExportToGarmin() {
       <tr>
        <td>Build a workout, download the FIT file and ride it from the Edge’s workout list.</td>
        <td>A weekly plan with Export to Garmin on each ride or the whole week; {STRAVA_ENABLED ? 'rides imported from Strava' : 'rides you upload as FIT files'}; each planned session matched to the ride that completed it, with time against plan and average heart rate and power.</td>
-       <td>Upcoming sessions that adjust themselves to what you rode.{!DEVICE_SYNC_ENABLED && ' Sending workouts straight to Garmin Connect or Wahoo.'}</td>
+       <td>Upcoming sessions that adjust themselves to what you rode.{!GARMIN_ENABLED && ' Sending workouts straight to Garmin Connect.'}</td>
       </tr>
      </tbody>
     </table>

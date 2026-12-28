@@ -2,14 +2,16 @@
 // breadcrumb trail and sitemap inclusion. Used by the client (head updates),
 // the pre-renderer (static HTML per route) and sitemap/robots generation.
 
-import {DEVICE_SYNC_ENABLED, STRAVA_ENABLED} from '../features';
+import {GARMIN_ENABLED, STRAVA_ENABLED, WAHOO_ENABLED} from '../features';
 
 // How a rider's rides get into an account, for the pages that describe one.
 export const ADD_RIDES = STRAVA_ENABLED ? 'Import rides from Strava' : 'Upload your rides as FIT files';
 
 // Sending workouts to Garmin or Wahoo: the one sentence every page uses.
-export const DEVICE_SYNC = DEVICE_SYNC_ENABLED
+export const DEVICE_SYNC = GARMIN_ENABLED && WAHOO_ENABLED
  ? 'If you connect Garmin or Wahoo, you can send a workout straight to your Garmin Connect calendar or Wahoo account.'
+ : GARMIN_ENABLED ? 'If you connect Garmin, you can send a workout straight to your Garmin Connect calendar. Sending to Wahoo is not available yet.'
+ : WAHOO_ENABLED ? 'If you connect Wahoo, you can send a workout straight to your Wahoo account. Sending to Garmin Connect is not available yet.'
  : 'Sending workouts straight to Garmin Connect or Wahoo is not available yet.';
 
 export const SITE_NAME = 'SurgeIQ Lab';
@@ -133,9 +135,9 @@ const GARMIN_EXPORT_FAQ = [
  {q: 'Can I use Garmin workouts outdoors?',
   a: 'Yes. The Edge steps you through a workout on the road just as it does on a trainer, but the road has to suit the session: long threshold intervals need a climb or a stretch without stops, and no interval is worth riding through a red light.'},
  {q: 'Does SurgeIQ Lab sync workouts directly to Garmin Connect?',
-  a: DEVICE_SYNC_ENABLED
+  a: GARMIN_ENABLED
    ? `Yes, with an account. ${DEVICE_SYNC} Without one, download the workout as a FIT workout file and copy it onto your Edge.`
-   : `Not yet. ${DEVICE_SYNC} It needs Garmin’s approval to use its Training API. For now, download the workout as a FIT workout file and copy it onto your Edge.`},
+   : `Not yet. ${DEVICE_SYNC} Sending to Garmin Connect needs Garmin’s approval to use its Training API. For now, download the workout as a FIT workout file and copy it onto your Edge.`},
 ];
 
 const GARMIN_TROUBLE_FAQ = [

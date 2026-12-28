@@ -1,9 +1,9 @@
 import type {WorkoutDeviceInfo} from '../types/types';
 import {apiFetch, API_BASE} from './index';
-import type {Provider} from '../components/providers';
+import {withOffered, type Provider} from '../components/providers';
 
 export function getWorkoutDevice(workoutId: number): Promise<WorkoutDeviceInfo> {
- return apiFetch(API_BASE + '/workouts/' + workoutId + '/device/').then(r => r.json());
+ return apiFetch(API_BASE + '/workouts/' + workoutId + '/device/').then(r => r.json()).then(info => withOffered(info));
 }
 
 // Downloads a file to this computer. It never sends anything to Garmin/Wahoo.

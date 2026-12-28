@@ -51,7 +51,7 @@ async function startVite(strava: 'true' | 'false'): Promise<{child: ChildProcess
  ], {
   cwd: frontendDir,
   stdio: ['ignore', 'pipe', 'pipe'],
-  env: {...process.env, BROWSER: 'none', VITE_STRAVA_ENABLED: strava},
+  env: {...process.env, BROWSER: 'none', VITE_STRAVA_ENABLED: strava, VITE_GARMIN_ENABLED: 'false', VITE_WAHOO_ENABLED: 'false'},
  });
  child.stdout?.on('data', chunk => { log += chunk; });
  child.stderr?.on('data', chunk => { log += chunk; });

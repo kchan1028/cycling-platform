@@ -1,5 +1,11 @@
+import {GARMIN_ENABLED, WAHOO_ENABLED} from '../features';
+import type {WorkoutDeviceInfo} from '../types/types';
+
 // The services a workout can be sent to directly, and how the UI talks about each.
 export type Provider = 'garmin' | 'wahoo';
+
+// Whether this build offers connecting it (features.ts). The server must have its keys as well.
+export const OFFERED: Record<Provider, boolean> = {garmin: GARMIN_ENABLED, wahoo: WAHOO_ENABLED};
 
 export const PROVIDERS: Record<Provider, {
  name: string;
@@ -42,4 +48,12 @@ export function deviceBadges(status: Partial<Record<Provider, 'sent' | 'out_of_d
   .map(provider => status![provider] === 'out_of_date'
    ? {provider, warning: true, text: `${PROVIDERS[provider].name}: send again`}
    : {provider, warning: false, text: `On ${PROVIDERS[provider].name}`});
+}
+
+// A service this build doesn't offer is listed as not available yet, whatever the server has keys for.
+export function withOffered(info: WorkoutDeviceInfo, offered: Record<Provider, boolean> = OFFERED): WorkoutDeviceInfo {
+ const off = (info.platforms ?? []).filter(platform => isProvider(platform.key) && !offered[platform.key]);
+ if (!off.length) return info;
+ return {...info, platforms: info.platforms.filter(platform => !off.includes(platform)),
+  unavailable: [...info.unavailable, ...off.map(({key, label, help}) => ({key, label, help}))]};
 }

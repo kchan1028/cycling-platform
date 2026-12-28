@@ -2,7 +2,7 @@ import BusyButton from './BusyButton';
 import React, {useEffect, useState} from 'react';
 import {Link2} from 'lucide-react';
 import {DEVICE_CONNECTION_CHANGED, connectProvider, disconnectProvider, getProviderStatus, importWahooRides} from '../api/deviceExport';
-import {PROVIDERS, type Provider} from './providers';
+import {OFFERED, PROVIDERS, type Provider} from './providers';
 
 const outcomeText = (name: string): Record<string, string> => ({
  connected: `${name} connected. Open a workout in your calendar to send it to ${name}.`,
@@ -12,7 +12,7 @@ const outcomeText = (name: string): Record<string, string> => ({
 });
 
 // Connect or disconnect a service workouts can be sent to (Garmin Connect, Wahoo).
-// Hidden when the server has no credentials for it.
+// Hidden when the server has no credentials for it or this build doesn't offer it; a rider still connected can disconnect.
 export default function DeviceConnection({provider, onActivitiesChange, showRideImport = false}: {
  provider: Provider;
  onActivitiesChange?: () => void;
@@ -38,7 +38,8 @@ export default function DeviceConnection({provider, onActivitiesChange, showRide
   }
  }, [provider, canImportRides, meta.name]);
 
- if (!status?.configured) return null;
+ const offered = OFFERED[provider];
+ if (!status?.configured || (!offered && !status.connected)) return null;
  const pending = status.pending_removals || 0;
 
  const connect = async () => {
@@ -79,14 +80,14 @@ export default function DeviceConnection({provider, onActivitiesChange, showRide
 
  return (
   <div style={{marginTop:'16px', paddingTop:'14px', borderTop:'1px solid #252e3e'}}>
-   <p style={{margin:'0 0 10px'}}>{canImportRides ? 'Import recent completed rides from Wahoo.' : status.connected ? meta.connectedNote : meta.pitch}</p>
+   <p style={{margin:'0 0 10px'}}>{!offered ? `${meta.name} isn’t available at the moment. You can still disconnect your account.` : canImportRides ? 'Import recent completed rides from Wahoo.' : status.connected ? meta.connectedNote : meta.pitch}</p>
    {message && <p role="status" style={{color:'#9cff78', fontSize:'13px', margin:'0 0 10px'}}>{message}</p>}
    {status.connected && pending > 0 && (
     <p role="status" style={{color:'#ffb84d', fontSize:'13px', margin:'0 0 10px'}}>
      {pending === 1 ? '1 deleted workout is' : `${pending} deleted workouts are`} still in your {meta.name} account because {meta.name} couldn’t be reached. We’ll keep trying each time you open your dashboard.
     </p>
    )}
-   {status.connected && canImportRides && (
+   {status.connected && offered && canImportRides && (
     <div style={{display:'flex', flexWrap:'wrap', gap:'8px', marginBottom:'8px'}}>
      <BusyButton type="button" onClick={importRides} aria-busy={importing} disabled={busy || importing}>
       Import Wahoo rides

@@ -4,24 +4,27 @@ import {renderer} from '../renderRoutes';
 import {PAGES} from '../../public/site';
 
 const text = (markup: string) => markup.replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, '\u2019').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
-const launch = renderer('getsurgeiq.com', {VITE_STRAVA_ENABLED: 'false'});
-const full = renderer('getsurgeiq.com', {VITE_STRAVA_ENABLED: 'true', VITE_DEVICE_SYNC_ENABLED: 'true', VITE_SENTRY_DSN: 'https://key@example.test/1'});
+const launch = renderer('getsurgeiq.com', {VITE_STRAVA_ENABLED: 'false', VITE_GARMIN_ENABLED: 'false', VITE_WAHOO_ENABLED: 'false'});
+const full = renderer('getsurgeiq.com', {VITE_STRAVA_ENABLED: 'true', VITE_GARMIN_ENABLED: 'true', VITE_WAHOO_ENABLED: 'true', VITE_SENTRY_DSN: 'https://key@example.test/1'});
+const garminOnly = renderer('getsurgeiq.com', {VITE_STRAVA_ENABLED: 'false', VITE_GARMIN_ENABLED: 'true', VITE_WAHOO_ENABLED: 'false'});
+const wahooOnly = renderer('getsurgeiq.com', {VITE_STRAVA_ENABLED: 'false', VITE_GARMIN_ENABLED: 'false', VITE_WAHOO_ENABLED: 'true'});
 const NOT_YET = 'Sending workouts straight to Garmin Connect or Wahoo is not available yet.';
-const SAYS_SO = ['/', '/cycling/', '/about/', '/accounts/', '/privacy/', '/guides/fit-workout-files/', '/guides/export-workout-to-garmin/'];
+const SAYS_SO = ['/', '/cycling/', '/about/', '/accounts/', '/guides/fit-workout-files/', '/guides/export-workout-to-garmin/'];
 
 test('until Garmin and Wahoo work, every page that covers them says "not available yet" and none offers them', async () => {
  const render = await launch;
  for (const path of SAYS_SO) assert.ok(text(render(path)).includes(NOT_YET), path);
+ assert.match(text(render('/privacy/')), /Connecting Garmin or Wahoo is not available yet\. We don\u2019t receive data from either company/);
  assert.match(text(render('/guides/garmin-training-calendar/')), /Not available yet: needs Garmin\u2019s approval/);
  for (const {path} of PAGES) {
   const body = text(render(path));
-  assert.ok(!/if you connect (it|Garmin|Wahoo)|Connecting (Garmin|Wahoo)|(sync|sending)[^.]{0,30} isn\u2019t available|is unavailable/i.test(body), path);
+  assert.ok(!/if you connect (it|Garmin|Wahoo)|Connecting (Garmin|Wahoo) is optional|(sync|sending)[^.]{0,30} isn\u2019t available|is unavailable/i.test(body), path);
  }
 });
 
 test('once they work, the same pages describe them and none says "not available yet" about sending', async () => {
  const render = await full;
- for (const path of SAYS_SO.filter(path => path !== '/privacy/')) assert.match(text(render(path)), /If you connect Garmin or Wahoo, you can send a workout straight/, path);
+ for (const path of SAYS_SO) assert.match(text(render(path)), /If you connect Garmin or Wahoo, you can send a workout straight/, path);
  for (const {path} of PAGES) assert.ok(!text(render(path)).includes(NOT_YET), path);
  assert.match(text(render('/privacy/')), /Connecting Garmin is optional.*Connecting Wahoo is optional/);
  assert.match(text(render('/privacy/')), /Strava, Garmin and Wahoo tokens are encrypted/);
@@ -41,4 +44,28 @@ test('error reports are described only in a build that sends them, and participa
  assert.doesNotMatch(text((await launch)('/privacy/')), /Sentry/);
  assert.match(text((await full)('/privacy/')), /Sentry receives a report when something breaks/);
  assert.doesNotMatch(text((await launch)('/privacy/')), /leaderboard/);
+});
+
+const WAHOO_FACTS = [/Connecting Wahoo is optional/, /we fetch your recent workouts with your consent and keep only completed cycling summaries/,
+ /sport type, start time, duration, distance, ascent, power, heart rate, cadence and training load/, /delete the tokens, IDs, and imported Wahoo rides/,
+ /Wahoo , only if you connect it, for workouts you send and rides you import/];
+const GARMIN_FACTS = [/Connecting Garmin is optional/, /We don\u2019t read activities or health data from Garmin/, /delete the tokens and IDs/,
+ /Garmin , only if you connect it, and only for workouts you send/];
+
+test('with only one of them on, the policy covers that one and says the other is not available yet', async () => {
+ const garmin = (await garminOnly)('/privacy/'), wahoo = (await wahooOnly)('/privacy/');
+ for (const fact of GARMIN_FACTS) { assert.match(text(garmin), fact); assert.doesNotMatch(text(wahoo), fact); }
+ for (const fact of WAHOO_FACTS) { assert.match(text(wahoo), fact); assert.doesNotMatch(text(garmin), fact); }
+ assert.match(text(garmin), /Connecting Wahoo is not available yet\. We don\u2019t receive data from it/);
+ assert.match(text(wahoo), /Connecting Garmin is not available yet\. We don\u2019t receive data from it/);
+ assert.match(text(garmin), /Garmin tokens are encrypted/);
+ assert.match(text((await wahooOnly)('/health-data-privacy/')), /If you connect Wahoo and import rides, we keep completed cycling summaries, including available power, heart rate and cadence averages/);
+ assert.doesNotMatch(text((await garminOnly)('/health-data-privacy/')), /Wahoo/);
+ assert.match(text((await wahooOnly)('/about/')), /Importing rides from Garmin is not available yet\. Import rides from Wahoo or a FIT file/);
+ assert.match(text((await garminOnly)('/')), /Sending to Wahoo is not available yet/);
+ assert.match(text((await wahooOnly)('/')), /Sending to Garmin Connect is not available yet/);
+});
+
+test('with both on, the policy covers both in full', async () => {
+ for (const fact of [...GARMIN_FACTS, ...WAHOO_FACTS]) assert.match(text((await full)('/privacy/')), fact);
 });

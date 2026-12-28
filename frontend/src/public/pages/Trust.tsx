@@ -1,7 +1,7 @@
 import React from 'react';
 import {Link} from 'react-router-dom';
 import {PageHead, PublicLayout} from '../components';
-import {CHALLENGES_ENABLED, DEVICE_SYNC_ENABLED, EVENTS_ENABLED, STRAVA_ENABLED} from '../../features';
+import {CHALLENGES_ENABLED, DEVICES_OFFERED, EVENTS_ENABLED, GARMIN_ENABLED, STRAVA_ENABLED, WAHOO_ENABLED} from '../../features';
 import {DEVICE_SYNC, pageMeta} from '../site';
 
 const env = (import.meta as any).env || {};
@@ -10,7 +10,10 @@ const ADS_ENABLED = Boolean(env.VITE_ADSENSE_CLIENT);
 const GA_ENABLED = Boolean(env.VITE_GA_MEASUREMENT_ID);
 const ERROR_REPORTS_ENABLED = Boolean(env.VITE_SENTRY_DSN);
 // The services whose access tokens we hold, as the policy lists them.
-const TOKENS = [STRAVA_ENABLED && 'Strava', DEVICE_SYNC_ENABLED && 'Garmin and Wahoo'].filter(Boolean).join(', ');
+const TOKENS = [STRAVA_ENABLED && 'Strava', GARMIN_ENABLED && 'Garmin', WAHOO_ENABLED && 'Wahoo'].filter(Boolean).join(', ').replace(/, (?=[^,]*$)/, ' and ');
+// Those a rider can't connect yet, and the ways to bring rides in.
+const DEVICES_OFF = [!GARMIN_ENABLED && 'Garmin', !WAHOO_ENABLED && 'Wahoo'].filter(Boolean).join(' and ');
+const RIDE_SOURCES = [STRAVA_ENABLED && 'Strava', WAHOO_ENABLED && 'Wahoo'].filter(Boolean).join(', ');
 const JOINING_ENABLED = EVENTS_ENABLED || CHALLENGES_ENABLED;
 
 function TrustPage({path, lede, children}: {path: string; lede: string; children: React.ReactNode}) {
@@ -41,15 +44,15 @@ export function AboutPage() {
     <li>Every ride is built from structured steps — durations and targets, with real repeat blocks.</li>
     <li>Plans arrange those workouts over weeks and apply them to a calendar.</li>
     <li>Workouts download as FIT workout files for bike computers, or .ZWO / .ERG for trainer apps.</li>
-    {DEVICE_SYNC_ENABLED && <li>{DEVICE_SYNC}</li>}
+    {DEVICES_OFFERED && <li>{DEVICE_SYNC}</li>}
     <li>Coaches author plans once and assign them to athletes as drafts before publishing.</li>
     <li>Imported rides sit next to the plan, with load, zones and trends.</li>
     <li>The public tools and guides are free with no subscription, and accounts are free too, by invite for now.</li>
    </ul>
    <h2>What it doesn’t do (yet)</h2>
    <ul>
-    {!DEVICE_SYNC_ENABLED && <li>{DEVICE_SYNC}</li>}
-    <li>Importing rides from Garmin{!DEVICE_SYNC_ENABLED && ' or Wahoo'} is not available yet. {STRAVA_ENABLED ? `Import rides from Strava${DEVICE_SYNC_ENABLED ? ', Wahoo' : ''} or a FIT file` : 'Upload rides as FIT files'}.</li>
+    {!DEVICES_OFFERED && <li>{DEVICE_SYNC}</li>}
+    <li>Importing rides from Garmin{!WAHOO_ENABLED && ' or Wahoo'} is not available yet. {RIDE_SOURCES ? `Import rides from ${RIDE_SOURCES} or a FIT file` : 'Upload rides as FIT files'}.</li>
     <li>No running workouts with pace targets.</li>
     <li>It doesn’t diagnose, treat or give medical advice, and it doesn’t promise performance gains.</li>
    </ul>
@@ -167,14 +170,15 @@ export function PrivacyPage() {
    </p>
    </>}
 
-   {!DEVICE_SYNC_ENABLED && <>
-   <h2>Garmin and Wahoo</h2>
+   {DEVICES_OFF && <>
+   <h2>{DEVICES_OFF}</h2>
    <p>
-    {DEVICE_SYNC} We don’t receive data from either company or send your data to them. We’ll update this policy before that changes.
+    Connecting {DEVICES_OFF.replace(' and ', ' or ')} is not available yet. We don’t receive data from {WAHOO_ENABLED || GARMIN_ENABLED ? 'it or send your data to it' : 'either company or send your data to them'}.
+    We’ll update this policy before that changes.
    </p>
    </>}
 
-   {DEVICE_SYNC_ENABLED && <>
+   {GARMIN_ENABLED && <>
    <h2>Garmin Connect</h2>
    <p>
     Connecting Garmin is optional. If you connect it, we can send a workout you choose to your Garmin Connect calendar, and from there it
@@ -187,7 +191,9 @@ export function PrivacyPage() {
     When you disconnect Garmin or delete your account, we end our access on Garmin’s side and delete the tokens and IDs. Workouts already on
     your Garmin calendar stay there until you remove them in Garmin Connect. Garmin’s own privacy policy covers data on Garmin.
    </p>
+   </>}
 
+   {WAHOO_ENABLED && <>
    <h2>Wahoo</h2>
    <p>
     Connecting Wahoo is optional. If you connect it, we can send a workout you choose to your Wahoo account, and from there it shows on
@@ -239,8 +245,8 @@ export function PrivacyPage() {
     <li>Your <strong>browser’s push service</strong>, only if you turn on browser alerts.</li>
     {ERROR_REPORTS_ENABLED && <li><strong>Sentry</strong> receives a report when something breaks in the app: the type of error, where in our code it happened, which page it was on, and your browser and system version. Reports leave out your name, email, messages, check-ins and rides, and the public pages don’t send them from your browser.</li>}
     {STRAVA_ENABLED && <li><strong>Strava</strong>, only if you connect it.</li>}
-    {DEVICE_SYNC_ENABLED && <li><strong>Garmin</strong>, only if you connect it, and only for workouts you send.</li>}
-    {DEVICE_SYNC_ENABLED && <li><strong>Wahoo</strong>, only if you connect it, for workouts you send and rides you import.</li>}
+    {GARMIN_ENABLED && <li><strong>Garmin</strong>, only if you connect it, and only for workouts you send.</li>}
+    {WAHOO_ENABLED && <li><strong>Wahoo</strong>, only if you connect it, for workouts you send and rides you import.</li>}
     {GA_ENABLED && <li><strong>Google Analytics</strong> measures visits to the public pages.</li>}
     {ADS_ENABLED && <li><strong>Google AdSense</strong> serves ads on public pages (see “Advertising”).</li>}
    </ul>
@@ -343,7 +349,7 @@ export function HealthDataPage() {
    </ul>
    <h2>Where it comes from</h2>
    <p>From you (profile, workouts, daily check-ins, and rides you upload as FIT files){STRAVA_ENABLED ? ', from a coach you’ve accepted and, if you connect it, from Strava' : ' and from a coach you’ve accepted'}. From an uploaded ride we keep a summary and the figures worked out from it. We keep the file itself, with its GPS route and second-by-second heart rate and power, only if you choose to keep it. The <Link to="/privacy/">privacy policy</Link> lists what we store.</p>
-   {DEVICE_SYNC_ENABLED && <p>If you connect Wahoo and import rides, we keep completed cycling summaries, including available power, heart rate and cadence averages.</p>}
+   {WAHOO_ENABLED && <p>If you connect Wahoo and import rides, we keep completed cycling summaries, including available power, heart rate and cadence averages.</p>}
    <h2>Why we collect and use it</h2>
    <p>
     Only to provide the training features you use: showing your data back to you, calculating zones, load and readiness, planning sessions and

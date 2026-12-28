@@ -1,4 +1,5 @@
-// The signed-in app built with Strava turned off (VITE_STRAVA_ENABLED), as accounts first launch.
+// The signed-in app built with Strava, Garmin and Wahoo turned off (VITE_STRAVA_ENABLED and so on), as accounts first launch.
+// @covers frontend/src/components/DeviceConnection.tsx
 // @covers frontend/src/features.ts
 // @covers frontend/src/pages/Today.tsx
 // @covers frontend/src/pages/Activities.tsx
@@ -79,7 +80,8 @@ test.beforeAll(async () => {
  const child = spawn(process.execPath, [
   path.join(frontendDir, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(port), '--strictPort',
  ], {cwd: frontendDir, stdio: ['ignore', 'pipe', 'pipe'],
-  env: {...process.env, BROWSER: 'none', VITE_API_BASE_URL: 'http://localhost:8000/api', VITE_STRAVA_ENABLED: 'false'}});
+  env: {...process.env, BROWSER: 'none', VITE_API_BASE_URL: 'http://localhost:8000/api', VITE_STRAVA_ENABLED: 'false',
+   VITE_GARMIN_ENABLED: 'false', VITE_WAHOO_ENABLED: 'false'}});
  devServer = child;
  child.stdout?.on('data', chunk => { log += chunk; });
  child.stderr?.on('data', chunk => { log += chunk; });
@@ -217,4 +219,31 @@ test('the first guide explains FIT files and the sign-in page does not mention S
  await page.goto(`${baseURL}/login`);
  await expect(page.getByRole('button', {name: 'Log in', exact: true})).toBeVisible();
  await expect(page.getByRole('main')).not.toContainText('Strava');
+});
+
+// The backend has keys for both; this build offers neither.
+async function stubDevices(page: Page, connected: boolean) {
+ await page.route(/localhost:8000\/api\/(garmin|wahoo)\/status\//, route =>
+  route.fulfill({contentType: 'application/json', body: JSON.stringify({configured: true, connected})}));
+}
+
+test('Garmin and Wahoo are not offered, even when the server has their keys', async ({page}) => {
+ await stubApp(page);
+ await stubDevices(page, false);
+ const asked = page.waitForResponse(/wahoo\/status/);
+ await page.goto(`${baseURL}/today`);
+ await asked;
+ await expect(page.getByRole('heading', {name: 'Demo Athlete'}).or(page.getByText('Aerobic Endurance')).first()).toBeVisible();
+ await expect(page.getByRole('button', {name: /Connect (Garmin|Wahoo)/})).toHaveCount(0);
+});
+
+test('a rider still connected to Garmin can disconnect it and nothing else', async ({page}) => {
+ await stubApp(page);
+ await stubDevices(page, true);
+ await page.goto(`${baseURL}/today`);
+ await expect(page.getByText('Garmin isn’t available at the moment. You can still disconnect your account.')).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Disconnect Garmin'})).toBeVisible();
+ await page.goto(`${baseURL}/activities`);
+ await expect(page.getByRole('button', {name: 'Disconnect Wahoo'})).toBeVisible();
+ await expect(page.getByRole('button', {name: /Import Wahoo rides|Reconnect Wahoo/})).toHaveCount(0);
 });

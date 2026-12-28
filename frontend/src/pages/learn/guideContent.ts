@@ -2,7 +2,7 @@
 // itself and tick off from real account state; the library links to the
 // public training guides, grouped into reading tracks.
 import type {SetupStepKey} from '../../types/types';
-import {STRAVA_ENABLED} from '../../features';
+import {DEVICES_OFFERED, STRAVA_ENABLED} from '../../features';
 
 export type SetupSlug = 'bring-in-rides' | 'set-ftp' | 'read-today' | 'plan-week' | 'send-to-device' | 'read-a-ride'
  | 'see-power-profile' | 'set-goal' | 'choose-notifications';
@@ -94,19 +94,34 @@ export const SETUP_GUIDES: SetupGuide[] = [
   cta: {label: 'Open This Week', to: '/plan'},
   next: {path: '/guides/structured-training/', label: 'What makes training structured'},
  },
- {
+ DEVICES_OFFERED ? {
   slug: 'send-to-device',
   title: 'Send workouts to your bike computer',
-  payoff: 'Ride the intervals with targets on your Garmin or Wahoo.',
+  payoff: 'Ride the intervals with targets on your bike computer.',
   doneLabel: 'Bike computer connected',
   doneWhen: 'device',
   why: 'Targets on your head unit beat a note on your phone. The app shows whether each workout reached the device and warns you when you changed it after sending.',
   steps: [
-   'On Today, connect Garmin or Wahoo.',
-   'Open a workout on your Calendar and choose Send to Garmin or Wahoo.',
-   'The Calendar badge then reads On Garmin or On Wahoo. If it turns orange and says send again, you edited the workout after sending it: send it once more.',
+   `On Today, connect ${DEVICES_OFFERED}.`,
+   `Open a workout on your Calendar and choose Send to ${DEVICES_OFFERED}.`,
+   'The Calendar badge then shows it was sent. If it turns orange and says send again, you edited the workout after sending it: send it once more.',
   ],
-  tip: 'No Garmin or Wahoo account? Choose Download workout to get a FIT file and copy it to your device.',
+  tip: 'No account there? Choose Download workout to get a FIT file and copy it to your device.',
+  cta: {label: 'Open Calendar', to: '/calendar'},
+  next: {path: '/guides/start-workout-garmin-edge/', label: 'Start a workout on a Garmin Edge'},
+ } : {
+  slug: 'send-to-device',
+  title: 'Get workouts onto your bike computer',
+  payoff: 'Ride the intervals with targets on your bike computer.',
+  doneLabel: 'Read',
+  doneWhen: 'read',
+  why: 'Targets on your head unit beat a note on your phone. Sending workouts straight to Garmin Connect or Wahoo is not available yet, so you copy a file across.',
+  steps: [
+   'Open a workout on your Calendar and choose Download workout to get a FIT file.',
+   'Connect your bike computer with its USB cable. On a Garmin Edge, copy the file into the Garmin/NewFiles folder.',
+   'Disconnect it, then find the workout under Training, Workouts.',
+  ],
+  tip: 'Changed a workout after copying it? Download it again and replace the file.',
   cta: {label: 'Open Calendar', to: '/calendar'},
   next: {path: '/guides/start-workout-garmin-edge/', label: 'Start a workout on a Garmin Edge'},
  },

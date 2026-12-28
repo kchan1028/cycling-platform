@@ -11,10 +11,15 @@ export const stravaEnabled = (env?: {VITE_STRAVA_ENABLED?: string; DEV?: boolean
  env?.VITE_STRAVA_ENABLED ? env.VITE_STRAVA_ENABLED === 'true' : env?.DEV !== false;
 export const STRAVA_ENABLED = stravaEnabled((import.meta as any).env);
 
-// Whether the public pages and policies describe Garmin and Wahoo connections as working. The signed-in app doesn't
-// follow this: it shows each one once the backend has that provider's keys. Build with VITE_DEVICE_SYNC_ENABLED=true
-// only when both do.
-export const DEVICE_SYNC_ENABLED = (import.meta as any).env?.VITE_DEVICE_SYNC_ENABLED === 'true';
+// Connecting Garmin and Wahoo, each on its own, by the same rule as Strava: off in a deployed build unless it is built
+// with VITE_GARMIN_ENABLED=true or VITE_WAHOO_ENABLED=true. The public pages, the policies and the signed-in app all
+// follow these, so the policy never denies a connection the app offers. The app also needs the backend's keys.
+export const deviceEnabled = (value?: string, dev?: boolean) => value ? value === 'true' : dev !== false;
+const env = (import.meta as any).env;
+export const GARMIN_ENABLED = deviceEnabled(env?.VITE_GARMIN_ENABLED, env?.DEV);
+export const WAHOO_ENABLED = deviceEnabled(env?.VITE_WAHOO_ENABLED, env?.DEV);
+// The ones on offer, for copy: "Garmin", "Wahoo", "Garmin or Wahoo", or '' for neither.
+export const DEVICES_OFFERED = [GARMIN_ENABLED && 'Garmin', WAHOO_ENABLED && 'Wahoo'].filter(Boolean).join(' or ');
 
 // Accounts (sign-in, sign-up, the request-an-invite form and the signed-in
 // app) are offered wherever the site has an API to reach: any build with
