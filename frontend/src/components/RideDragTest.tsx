@@ -27,6 +27,7 @@ const same = (field: string, text: string, other: string) => text.trim() === oth
 // cover a value saved later. A name typed on a pair this analysis didn't find is kept, in case the next one does.
 const unsaved = (edits: Edits, saved: Fields): Edits => Object.fromEntries(Object.entries(edits)
  .filter(([field, {text, from}]) => !same(field, text, from) && !(field in saved && same(field, text, saved[field]))));
+const SAVED = 'Saved.', REMOVED = 'Names and bike details removed.';
 const inside = (text: string, low: number, high: number) => text.trim() !== '' && Number(text) >= low && Number(text) <= high;
 
 type Recording = {drag_analysis?: string | null; drag_waiting?: boolean};
@@ -133,7 +134,7 @@ export default function RideDragTest({rideId, recording, outdated, onFocus, onRe
   void act('save', () => saveDragTest(rideId, {
    ...(isChanged('bike') && {bike_kg: Number(draft.bike)}), ...(isChanged('crr') && {crr: Number(draft.crr)}),
    ...(!result.saved && {shown: {bike_kg: inputs.bike_kg, crr: inputs.crr}}),
-   setups: nameable.filter(pair => isChanged(pairKey(pair))).map(pair => ({start_seconds: pair.start_seconds, end_seconds: pair.end_seconds, name: draft[pairKey(pair)].trim()}))}), 'Saved.');
+   setups: nameable.filter(pair => isChanged(pairKey(pair))).map(pair => ({start_seconds: pair.start_seconds, end_seconds: pair.end_seconds, name: draft[pairKey(pair)].trim()}))}), SAVED);
  };
 
  const finding = inputs.rider_kg ? dragFinding(positions, comparisons) : undefined;   // no drag area without a weight
@@ -174,8 +175,9 @@ export default function RideDragTest({rideId, recording, outdated, onFocus, onRe
     <div className="session-feel-actions">
      <BusyButton type="submit" aria-busy={busy === 'save'} disabled={!changed || !bikeValid || !crrValid || !nameable.length}>Save</BusyButton>
      {result.saved && <button type="button" className="session-feel-clear"
-      onClick={() => void act('remove', () => removeDragTest(rideId), 'Names and bike details removed.')}>Remove names and bike details</button>}
-     <p aria-live="polite">{status}</p>
+      onClick={() => void act('remove', () => removeDragTest(rideId), REMOVED)}>Remove names and bike details</button>}
+     {/* A name typed on a pair that was missing during the save can come back unsaved: the message mustn't cover it. */}
+     <p aria-live="polite">{changed && (status === SAVED || status === REMOVED) ? '' : status}</p>
     </div>
    </fieldset>
   </form>

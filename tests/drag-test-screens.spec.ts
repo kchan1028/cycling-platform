@@ -324,6 +324,7 @@ test('a save keeps the name typed on a pair that is missing for now', async ({pa
  await page.getByRole('button', {name: 'Load FIT timeline'}).click();
  await expect(card.getByRole('combobox', {name: 'Position on pair 2'})).toHaveValue('Aero bars');
  await expect(card.getByRole('button', {name: 'Save'})).toBeEnabled();
+ await expect(card.getByText('Saved.')).toHaveCount(0);   // that name isn't
 });
 
 test('a new analysis that arrives during a save does not undo it', async ({page}) => {
