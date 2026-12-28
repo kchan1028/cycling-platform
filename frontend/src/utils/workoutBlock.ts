@@ -1,3 +1,4 @@
+import {OFFERED, resendAdvice} from '../components/providers';
 import type {BlockMode, BlockPlacement, BlockPreview, BlockResult} from '../api/workoutBlocks';
 import {parseDateKey} from './calendarDates';
 
@@ -33,7 +34,7 @@ export function blockPreviewSummary(preview: Pick<BlockPreview, 'mode' | 'placem
 }
 
 // What happened, answer first: the block, then what stayed, then the bike computers.
-export function blockResultMessage(result: BlockResult): string {
+export function blockResultMessage(result: BlockResult, offered = OFFERED): string {
  const count = result.workouts.length;
  const parts = [`${result.mode === 'move' ? 'Moved' : 'Copied'} ${plural(count, 'workout')}.`];
  if (result.skipped.length) parts.push(`Left ${plural(result.skipped.length, 'done or ride-linked workout')} in place.`);
@@ -45,7 +46,7 @@ export function blockResultMessage(result: BlockResult): string {
  if (updated) parts.push(`Updated ${updated} on Garmin Connect.`);
  if (removed) parts.push(`Removed ${removed} from Garmin Connect, because ${removed === 1 ? 'it' : 'they'} can no longer be sent there.`);
  if (removing) parts.push(`${removing} can no longer be sent to Garmin Connect, and ${removing === 1 ? 'its copy' : 'their copies'} there couldn’t be removed yet. We’ll keep trying.`);
- if (notUpdated) parts.push(`Couldn’t update ${notUpdated} on Garmin Connect. Open ${notUpdated === 1 ? 'it' : 'each one'} and send again.`);
- if (result.wahoo_resend) parts.push(`${plural(result.wahoo_resend, 'workout')} on Wahoo still ${result.wahoo_resend === 1 ? 'has' : 'have'} the old date. Send ${result.wahoo_resend === 1 ? 'it' : 'them'} again.`);
+ if (notUpdated) parts.push(`Couldn’t update ${notUpdated} on Garmin Connect. ${resendAdvice('garmin', `Open ${notUpdated === 1 ? 'it' : 'each one'} and send again.`, offered)}`);
+ if (result.wahoo_resend) parts.push(`${plural(result.wahoo_resend, 'workout')} on Wahoo still ${result.wahoo_resend === 1 ? 'has' : 'have'} the old date. ${resendAdvice('wahoo', `Send ${result.wahoo_resend === 1 ? 'it' : 'them'} again.`, offered)}`);
  return parts.join(' ');
 }

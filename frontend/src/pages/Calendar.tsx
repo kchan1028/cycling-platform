@@ -26,6 +26,7 @@ import {dateKey, formatDay, parseDateKey, weekDays} from '../utils/calendarDates
 import {apiFetch, API_BASE} from '../api';
 import {importSavedWorkouts, saveLibraryDraft, saveWorkoutToLibrary, type SavedWorkout, type WorkoutImportResult} from '../api/workouts';
 import {createTrainingPlan, deleteTrainingPlan, getMyTrainingPlans} from '../api/trainingPlans';
+import {resendAdvice} from '../components/providers';
 import {getAvailability, type DateException} from '../api/availability';
 import {createEvent, deleteEvent, getEvents, joinEvent, leaveEvent, updateEvent, type NewEventInput} from '../api/events';
 import './workoutLibrary.css';
@@ -52,8 +53,8 @@ const WORKOUT_CATEGORIES = [
 const GARMIN_NOTE: Record<string, string> = {
  updated: ' Updated on Garmin Connect too.',
  removed: ' Removed from Garmin Connect, because it can no longer be sent there.',
- failed: ' Couldn’t reach Garmin Connect, so the copy there may be out of date. Open the workout and send it again.',
- disconnected: ' Garmin Connect rejected our access, so it was disconnected and not updated. Reconnect Garmin from your dashboard.',
+ failed: ' Couldn’t reach Garmin Connect, so the copy there may be out of date. ' + resendAdvice('garmin', 'Open the workout and send it again.'),
+ disconnected: ' Garmin Connect rejected our access, so it was disconnected and not updated. ' + resendAdvice('garmin', 'Reconnect Garmin from your dashboard.'),
  superseded: ' A newer change to this workout is updating Garmin Connect.',
  removal_pending: ' It can no longer be sent to Garmin, and its copy there couldn’t be removed yet. We’ll keep trying.',
 };

@@ -24,8 +24,14 @@ test('a service this build does not offer moves to "not available yet", and down
  assert.equal(withOffered(info, {garmin: true, wahoo: true}), info);
 });
 
-test('the calendar shows no badge for a service this build does not offer', () => {
+test('an old copy is still reported when its service is off', () => {
+ const stale = {...info, platforms: info.platforms.map(p => p.key === 'garmin' ? {...p, out_of_date: true} : p)};
+ assert.deepEqual(withOffered(stale, {garmin: false, wahoo: false}).unavailable.map(p => [p.key, p.out_of_date]), [['garmin', true], ['wahoo', undefined]]);
+});
+
+test('for a service this build does not offer, the calendar only flags an old copy', () => {
  const status = {garmin: 'sent', wahoo: 'out_of_date'} as const;
- assert.deepEqual(deviceBadges(status, {garmin: true, wahoo: false}).map(badge => badge.text), ['On Garmin']);
+ assert.deepEqual(deviceBadges(status, {garmin: true, wahoo: false}).map(badge => badge.text), ['On Garmin', 'Wahoo: old copy']);
+ assert.deepEqual(deviceBadges(status, {garmin: false, wahoo: false}), [{provider: 'wahoo', warning: true, text: 'Wahoo: old copy'}]);
  assert.deepEqual(deviceBadges(status, {garmin: true, wahoo: true}).map(badge => badge.text), ['On Garmin', 'Wahoo: send again']);
 });

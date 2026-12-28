@@ -3,7 +3,7 @@ import type {CanonicalStructure, DevicePlatform, ExportIssue, WorkoutDeviceInfo}
 import React, {useEffect, useState} from 'react';
 import {AlertTriangle, CheckCircle2, Download, Info, Link2, Pencil, Send} from 'lucide-react';
 import {connectProvider, disconnectProvider, downloadWorkoutFile, getWorkoutDevice, sendWorkoutToProvider} from '../api/deviceExport';
-import {isProvider, PROVIDERS, type Provider} from './providers';
+import {isProvider, PROVIDERS, resendAdvice, type Provider} from './providers';
 import WorkoutStepChart from './workout/WorkoutStepChart';
 
 function Issues({issues, severity}: {issues: ExportIssue[]; severity: ExportIssue['severity']}) {
@@ -167,6 +167,13 @@ export default function BikeComputerPanel({workoutId, onEdit}: {workoutId: numbe
    )}
 
    {message && <p role="status" style={{color:'#c7cedb', fontSize:'12px', margin:'10px 0 0'}}>{message}</p>}
+
+   {info.unavailable.map(({key, out_of_date}) => out_of_date && isProvider(key) && (
+    <p key={key} role="status" style={{color:'#ffb84d', fontSize:'12px', margin:'10px 0 0', display:'flex', gap:'6px', lineHeight:1.5}}>
+     <AlertTriangle size={14} style={{flexShrink:0, marginTop:'2px'}}/>
+     The copy in your {PROVIDERS[key].name} account may not match this workout. {resendAdvice(key, '')}
+    </p>
+   ))}
 
    {info.unavailable.length > 0 && (
     <p style={{color:'#8f9bad', fontSize:'11px', margin:'10px 0 0', display:'flex', gap:'6px', lineHeight:1.5}}>

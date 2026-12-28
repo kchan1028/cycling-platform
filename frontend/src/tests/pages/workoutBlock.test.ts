@@ -26,9 +26,12 @@ test('the result covers skipped workouts and each bike computer', () => {
  assert.equal(blockResultMessage(result({workouts})), 'Moved 2 workouts.');
  assert.equal(blockResultMessage(result({mode: 'copy', workouts, skipped: [{...placement, reason: 'completed'}]})),
   'Copied 2 workouts. Left 1 done or ride-linked workout in place.');
- assert.equal(blockResultMessage(result({workouts, garmin_sync: {1: 'updated', 2: 'failed'}, wahoo_resend: 1})),
+ assert.equal(blockResultMessage(result({workouts, garmin_sync: {1: 'updated', 2: 'failed'}, wahoo_resend: 1}), {garmin: true, wahoo: true}),
   'Moved 2 workouts. Updated 1 on Garmin Connect. Couldn’t update 1 on Garmin Connect. Open it and send again. ' +
   '1 workout on Wahoo still has the old date. Send it again.');
+ assert.equal(blockResultMessage(result({workouts, garmin_sync: {1: 'updated', 2: 'failed'}, wahoo_resend: 1}), {garmin: false, wahoo: false}),
+  'Moved 2 workouts. Updated 1 on Garmin Connect. Couldn’t update 1 on Garmin Connect. Sending to Garmin isn’t available at the moment, so make the change in your Garmin account. ' +
+  '1 workout on Wahoo still has the old date. Sending to Wahoo isn’t available at the moment, so make the change in your Wahoo account.');
 });
 
 test('a Garmin copy still being removed is not reported as removed', () => {

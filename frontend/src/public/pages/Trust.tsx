@@ -132,8 +132,9 @@ export function PrivacyPage() {
    </p>
    <p>
     You can withdraw consent in My profile at any time. That {STRAVA_ENABLED && 'disconnects Strava and '}deletes your rides, heart-rate zones, readiness history, daily
-    check-ins and share links. Your FTP and weight, with their history, and your goals, workouts, plans, messages and coaches’ notes stay
-    until you delete your account. Weekly plans already made, power test results and how closely you hit a workout’s targets also stay, and they include zones and figures worked out from your rides.
+    check-ins and share links. Your FTP and weight, with their history, and your goals, workouts and plans stay until you
+    delete your account. Withdrawing doesn’t end your coaching: messages and a coach’s private notes stay until the coaching ends, and a coach’s
+    other notes and feedback stay until you delete your account. Weekly plans already made, power test results and how closely you hit a workout’s targets also stay, and they include zones and figures worked out from your rides.
     Weekly summaries already made are deleted after eight weeks. To have any of them removed sooner, contact <ContactLink/>. Washington, Nevada and Connecticut residents: see our{' '}
     <Link to="/health-data-privacy/">consumer health data policy</Link>.
    </p>
@@ -378,7 +379,8 @@ export function HealthDataPage() {
    <p>
     We collect and share health data only with your consent, given at sign-up. You can withdraw it in My profile. That {STRAVA_ENABLED && 'disconnects Strava and '}deletes
     your rides, heart-rate zones, readiness history, daily check-ins and share links. Your FTP and weight, with their history, your goals and
-    coaches’ notes stay until you delete your account or ask us to remove them. Weekly plans already made, power test results and how closely you hit a workout’s targets also stay, and they include zones and figures worked out from your rides.
+    coaches’ notes stay until you delete your account or ask us to remove them, except a coach’s private notes, which are also deleted when the
+    coaching ends. Weekly plans already made, power test results and how closely you hit a workout’s targets also stay, and they include zones and figures worked out from your rides.
     Weekly summaries already made are deleted after eight weeks.
    </p>
    <h2>Your rights</h2>

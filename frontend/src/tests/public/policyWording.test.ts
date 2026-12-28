@@ -99,3 +99,10 @@ test('a service that is off is still named as a recipient for riders who connect
  }
  for (const path of ['/privacy/', '/health-data-privacy/']) assert.doesNotMatch(text((await full)(path)), /only if you connected an account while/);
 });
+
+test('the policies agree that messages and private notes go when coaching ends', async () => {
+ const privacy = text((await launch)('/privacy/'));
+ assert.match(privacy, /messages and a coach\u2019s private notes stay until the coaching ends/);
+ assert.doesNotMatch(privacy, /messages and coaches\u2019 notes stay\s+until you delete your account/);
+ assert.match(text((await launch)('/health-data-privacy/')), /except a coach\u2019s private notes, which are also deleted when the\s+coaching ends/);
+});

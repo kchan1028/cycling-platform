@@ -261,3 +261,25 @@ for (const configured of [true, false]) {
   expect(disconnected).toEqual(['garmin']);
  });
 }
+
+test('a copy that no longer matches is still flagged, without telling the rider to send it again', async ({page}) => {
+ await stubApp(page);
+ const now = new Date();
+ const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+ await page.route(/localhost:8000\/api\/workouts\/(\?.*)?$/, route => route.fulfill({contentType: 'application/json', body: JSON.stringify([
+  {id: 7, name: 'Tempo Edits', workout_type: 'Tempo', scheduled_date: today, duration_minutes: 60, target_intensity: 0.8, status: 'planned',
+   notes: '', device_status: {garmin: 'sent', wahoo: 'out_of_date'}}])}));
+ const sync = (key: string, label: string, out_of_date: boolean) => ({key, label, kind: 'sync', help: '', ready: true, issues: [],
+  connected: true, sent: true, out_of_date, scheduled_date: today});
+ await page.route(/localhost:8000\/api\/workouts\/7\/device\//, route => route.fulfill({contentType: 'application/json', body: JSON.stringify({
+  status: 'ready', source: 'structure', issues: [], workout: null, trainer_files: [], unavailable: [], ftp: 250,
+  platforms: [sync('garmin', 'Send to Garmin Connect', false), sync('wahoo', 'Send to Wahoo', true)]})}));
+ await page.goto(`${baseURL}/calendar`);
+ const card = page.locator('button.calendar-workout-open', {hasText: 'Tempo Edits'});
+ await expect(card.locator('em.calendar-device')).toHaveText(['Wahoo: old copy']);
+ await card.click();
+ const panel = page.getByRole('region', {name: 'Export to bike computer'});
+ await expect(panel.getByText('The copy in your Wahoo account may not match this workout. Sending to Wahoo isn’t available at the moment, so make the change in your Wahoo account.')).toBeVisible();
+ await expect(panel.getByText(/The copy in your Garmin account/)).toHaveCount(0);
+ await expect(panel.getByRole('button', {name: /Send to|Connect/})).toHaveCount(0);
+});

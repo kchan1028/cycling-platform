@@ -41,20 +41,27 @@ export const PROVIDERS: Record<Provider, {
 
 export const isProvider = (key: string): key is Provider => key === 'garmin' || key === 'wahoo';
 
-// Calendar badges: where each workout's copy is, and which ones need sending again. None for a service this build
-// doesn't offer, as there is no way to send again.
+// What to do about a copy that no longer matches: send it again, or change it there when this build has no sending.
+export function resendAdvice(provider: Provider, sendAgain: string, offered: Record<Provider, boolean> = OFFERED): string {
+ return offered[provider] ? sendAgain
+  : `Sending to ${PROVIDERS[provider].name} isn’t available at the moment, so make the change in your ${PROVIDERS[provider].name} account.`;
+}
+
+// Calendar badges: where each workout's copy is, and which ones need sending again. For a service this build doesn't
+// offer, only a copy that no longer matches is worth a badge.
 export function deviceBadges(status: Partial<Record<Provider, 'sent' | 'out_of_date' | null>> | undefined, offered: Record<Provider, boolean> = OFFERED) {
  return (Object.keys(PROVIDERS) as Provider[])
-  .filter(provider => offered[provider] && status?.[provider])
+  .filter(provider => status?.[provider] && (offered[provider] || status[provider] === 'out_of_date'))
   .map(provider => status![provider] === 'out_of_date'
-   ? {provider, warning: true, text: `${PROVIDERS[provider].name}: send again`}
+   ? {provider, warning: true, text: `${PROVIDERS[provider].name}: ${offered[provider] ? 'send again' : 'old copy'}`}
    : {provider, warning: false, text: `On ${PROVIDERS[provider].name}`});
 }
 
-// A service this build doesn't offer is listed as not available yet, whatever the server has keys for.
+// A service this build doesn't offer is listed as not available yet, whatever the server has keys for. A copy already
+// there that no longer matches is still reported.
 export function withOffered(info: WorkoutDeviceInfo, offered: Record<Provider, boolean> = OFFERED): WorkoutDeviceInfo {
  const off = (info.platforms ?? []).filter(platform => isProvider(platform.key) && !offered[platform.key]);
  if (!off.length) return info;
  return {...info, platforms: info.platforms.filter(platform => !off.includes(platform)),
-  unavailable: [...info.unavailable, ...off.map(({key, label, help}) => ({key, label, help}))]};
+  unavailable: [...info.unavailable, ...off.map(({key, label, help, out_of_date}) => ({key, label, help, ...(out_of_date ? {out_of_date} : {})}))]};
 }
