@@ -1,15 +1,19 @@
 """Weekly planner: metrics -> state -> plan -> structured workouts -> export,
 plus editing, planned vs completed, Strava import and access control."""
+import json
 from datetime import date, datetime, time, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from django.contrib.auth import get_user_model
+from django.core.management import CommandError, call_command
 from django.test import Client, TestCase
 from django.utils import timezone
 from garmin_fit_sdk import Decoder, Stream
 
 from training.models import Activity, Athlete, TrainingWeek, Workout
 from training.services.coaching import planner, sessions as lib
-from training.services.coaching.persist import import_strava, match_completed
+from training.services.coaching.persist import ImportRefused, import_strava, match_completed
 from training.services.coaching.state import build_state
 from training.services.coaching.types import ActivityRecord, Zones
 from training.services.exporters import fit
@@ -385,7 +389,7 @@ class WeekApiTests(TestCase):
 class StravaImportTests(TestCase):
     def setUp(self):
         user = get_user_model().objects.create_user('kc@example.com', email='kc@example.com')
-        self.athlete = Athlete.objects.create(user=user, name='KC')
+        self.athlete = Athlete.objects.create(user=user, name='KC', health_data_consent_at=timezone.now())
         other = get_user_model().objects.create_user('o@example.com', email='o@example.com')
         self.other = Athlete.objects.create(user=other, name='O')
         Activity.objects.create(athlete=self.other, strava_id=2, name='Theirs', started_at=timezone.now(), duration_seconds=60)
@@ -412,6 +416,23 @@ class StravaImportTests(TestCase):
         self.athlete.refresh_from_db()
         self.assertEqual((self.athlete.ftp, self.athlete.weight_kg, self.athlete.training_zones['ftp']), (275, 81.0, 275))
         self.assertEqual(import_strava(self.athlete, self.payload())['updated'], 1)
+
+    def test_import_needs_the_consent_the_rider_was_loaded_with(self):
+        early = Athlete.objects.get(pk=self.athlete.pk)
+        renewed = timezone.now() + timedelta(minutes=1)
+        for consent_at in (None, renewed):   # withdrawn meanwhile; withdrawn and given again
+            with self.subTest(consent_at):
+                Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=consent_at)
+                with self.assertRaises(ImportRefused):
+                    import_strava(early, self.payload())
+                self.athlete.refresh_from_db()
+                self.assertIsNone(self.athlete.training_zones)
+                self.assertFalse(self.athlete.activities.exists())
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
+        export = Path(self.enterContext(TemporaryDirectory())) / 'export.json'
+        export.write_text(json.dumps(self.payload()))
+        with self.assertRaisesMessage(CommandError, 'has not consented'):
+            call_command('import_strava_activities', email='kc@example.com', file=str(export))
 
     def test_confirmed_profile_values_are_kept(self):
         self.athlete.ftp, self.athlete.performance_data_confirmed = 240, True

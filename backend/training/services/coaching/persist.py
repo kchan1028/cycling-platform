@@ -719,9 +719,22 @@ def week_payload(week, today=None):
 
 # --------------------------------------------------------- Strava import
 
+class ImportRefused(ValueError):
+    """The export can't be saved to this rider's account; the message says why."""
+
+
+@transaction.atomic
 def import_strava(athlete, payload):
     """Upserts activities and zones from a Strava MCP export (see the
-    weekly-training-plan skill for the shape). Returns counts."""
+    weekly-training-plan skill for the shape). Returns counts. Refuses with ImportRefused unless the rider's
+    consent is the one `athlete` was loaded with."""
+    # The rider's row stays locked to the end: a withdrawal of consent, a disconnect or a Profile save made
+    # meanwhile happens wholly before or wholly after the import, and what came before is read here.
+    consent_at = athlete.health_data_consent_at
+    athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+    if not athlete.has_health_consent or athlete.health_data_consent_at != consent_at:
+        raise ImportRefused('The rider has not consented to training and heart-rate data, or changed that consent '
+                            'during the import. Nothing was imported.')
     zones = payload.get('zones') or {}
     zone_source = zones.get('hr_zone_source', '')
     strava_zones = {
@@ -740,12 +753,10 @@ def import_strava(athlete, payload):
         if profile.get('weight_kg'):
             athlete.weight_kg = round(float(profile['weight_kg']), 1)
             fields.append('weight_kg')
-    with transaction.atomic():
-        # Zones the rider entered in Profile come ahead of Strava's. Read under the lock, so a Profile save made
-        # during the import is neither missed nor undone.
-        saved = Athlete.objects.select_for_update().values_list('training_zones', flat=True).get(pk=athlete.pk)
-        athlete.training_zones = with_threshold(strava_zones, saved['threshold_hr']) if is_rider_zones(saved) else strava_zones
-        athlete.save(update_fields=fields)
+    # Zones the rider entered in Profile come ahead of Strava's.
+    saved = athlete.training_zones
+    athlete.training_zones = with_threshold(strava_zones, saved['threshold_hr']) if is_rider_zones(saved) else strava_zones
+    athlete.save(update_fields=fields)
 
     created = updated = 0
     skipped = []
