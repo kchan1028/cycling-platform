@@ -230,6 +230,28 @@ test('sharing route maps while a save is on its way does not lose what was saved
  await expect(summary.getByText('5.00 W/kg · 320 W FTP')).toBeVisible();
 });
 
+test('changing the steps of a planned workout names the version they were read from', async ({page}) => {
+ await stubApp(page);
+ const today = new Date();
+ const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+ const structure = {version: 1, steps: [{kind: 'work', label: 'Climb', instruction: '', duration: {type: 'time', seconds: 600}, target: {type: 'none'}, cadence: null, ramp: false}]};
+ const workout = {id: 31, name: 'Hill ride', workout_type: 'Tempo', scheduled_date: date, duration_minutes: 10, target_intensity: 0.8, status: 'planned', notes: '', structure, content_version: 'v-31'};
+ const edits: Record<string, unknown>[] = [];
+ const json = (body: unknown) => ({status: 200, contentType: 'application/json', body: JSON.stringify(body)});
+ await page.route('http://localhost:8000/api/workouts/', route => route.fulfill(json([workout])));
+ await page.route('http://localhost:8000/api/workouts/31/**', route => {
+  if (route.request().method() !== 'PATCH') return route.fulfill(json({status: 'ready', workout: structure, ftp: null, issues: [], platforms: [], trainer_files: [], unavailable: []}));
+  edits.push(route.request().postDataJSON());
+  return route.fulfill(json({...workout, ...edits[0], content_version: 'v-32'}));
+ });
+ await page.goto(`${baseURL}/calendar`);
+ await page.getByText('Hill ride').first().click();
+ await page.getByRole('button', {name: 'Edit steps'}).click();
+ await page.getByRole('button', {name: 'Save steps'}).click();
+ await expect.poll(() => edits.length).toBe(1);
+ expect(edits[0]).toEqual({structure, content_version: 'v-31'});
+});
+
 test('a new workout names the consent its form was opened under', async ({page}) => {
  const {created} = await stubApp(page);
  await page.goto(`${baseURL}/calendar`);

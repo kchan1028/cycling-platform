@@ -478,7 +478,8 @@ export default function CalendarPage({
    const updated = await apiFetch(`${API_BASE}/workouts/${editingStructure.workout.id}/`, {
     method: 'PATCH',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({structure: editingStructure.structure}),
+    body: JSON.stringify({structure: editingStructure.structure,
+     ...(editingStructure.workout.content_version ? {content_version: editingStructure.workout.content_version} : {})}),
    }).then(r => r.json());
    setWorkouts(previous => previous.map(w => w.id === updated.id ? updated : w));
    setExportModalWorkout(updated);
