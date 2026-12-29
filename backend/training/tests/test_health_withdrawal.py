@@ -358,6 +358,17 @@ class HealthWithdrawalTests(TestCase):
                       '1.5 h easy', '90 rpm', '95% effort', '+4.0% for 0.9 km', 'Highway 101 climb', '30 s hard'):
             self.assertEqual(name(label), label, label)
 
+    def test_an_old_steps_target_stays_only_when_it_is_a_known_share_or_zone(self):
+        clean = lambda **step: _without_own_numbers({'version': 1, 'steps': [step]})['steps'][0]
+        for target in ({'type': 'watts', 'low': 270, 'high': 280}, {'type': 'HR', 'zone': 155}, {'type': 'hr_zone', 'zone': 155}, {'type': 'hr_max_pct', 'low': 147, 'high': 163},
+                       {'type': 'power_ftp'}, {'type': ['watts'], 'high': 280}, {'low': 270, 'high': 280}, {'type': None, 'high': 280}, 293):
+            self.assertEqual(clean(kind='work', target=target)['target'], {'type': 'none'}, target)
+        for target in ({'type': 'power_ftp', 'low': 88, 'high': 94}, {'type': 'hr_max_pct', 'low': 0, 'high': 70}, {'type': 'power_zone', 'zone': 3}, {'type': 'hr_zone', 'zone': 2}):
+            self.assertEqual(clean(kind='work', target=target)['target'], target)
+        self.assertEqual(clean(kind='work', target={'type': 'power_ftp', 'low': 88, 'high': 94, 'zone': 293})['target'], {'type': 'power_ftp', 'low': 88, 'high': 94})
+        self.assertEqual(clean(kind='293 W', ramp=293, duration={'type': '293 W', 'seconds': 60}),
+                         {'kind': 'work', 'ramp': True, 'duration': {'seconds': 60}, 'instruction': '', 'target': {'type': 'none'}})
+
     def test_a_step_keeps_the_lines_without_a_number_whatever_the_line_endings(self):
         for end in ('\n', '\r\n', '\r'):
             steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Climb', 'instruction': f'Bring a jacket{end}Hold 293', 'target': {'type': 'none'}}]}

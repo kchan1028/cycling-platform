@@ -14,6 +14,7 @@ from training.services.challenges import athlete_today
 from training.services.coaching import planner, sessions as lib
 from training.services.coaching.persist import athlete_state, refresh_targets, to_json
 from training.services.workout_block import written_by_plan, written_by_plan_details
+from training.services.workout_structure import STEP_KINDS, TARGET_RANGES, ZONE_RANGES
 
 CONSENT_NEEDED = 'Turn on consent for training and heart-rate data in Privacy & data before adding your FTP or weight.'
 FIGURES_NEED_CONSENT = ('These notes or steps have heart-rate or FTP figures like those in your plan. Turn on consent for training and '
@@ -509,17 +510,35 @@ def _without_own_numbers(structure):
     def clean(step):
         if step.get('kind') == 'repeat':
             return {**_only(step, 'kind', 'count'), 'steps': [clean(child) for child in _objects(step.get('steps'))]}
-        target, instruction = _only(_object(step.get('target')), 'type', 'low', 'high', 'zone'), step.get('instruction')
+        instruction = step.get('instruction')
         nested = {key: _only(step[key], *fields) for key, fields in (('duration', ('type', 'seconds', 'meters')), ('cadence', ('low', 'high')))
                   if isinstance(step.get(key), dict)}
-        step = {**({'cadence': None} if 'cadence' in step else {}), **_only(step, 'kind', 'label', 'ramp'), **nested}
+        if nested.get('duration', {}).get('type') not in ('time', 'distance', 'open', None):
+            del nested['duration']['type']
+        target = _shared_target(_object(step.get('target')))
+        step = {**({'cadence': None} if 'cadence' in step else {}), **({'ramp': bool(step['ramp'])} if 'ramp' in step else {}),
+                **({'kind': step['kind'] if step['kind'] in STEP_KINDS else 'work'} if 'kind' in step else {}), **_only(step, 'label'), **nested}
         if step.get('label'):
             label = PACING_STEP.sub(r'\1', _without_load_reasons(step['label']))
             by_letter = LABEL_WATTS.sub(lambda found: found[0] if found[1] else '', LABEL_FIGURE.sub('', label))
             step['label'] = ' '.join(LABEL_NUMBER.sub(lambda found: found['kept'] or '', by_letter).split())
         return {**step, 'instruction': _by_feel(instruction) if isinstance(instruction, str) else '',
-                'target': {'type': 'none'} if target.get('type', 'none') in (*OWN_NUMBERS, 'none') else target}
+                'target': target}
     return {**_only(structure, 'version'), 'steps': [clean(step) for step in _objects(structure.get('steps'))]}
+
+
+def _shared_target(target):
+    """A target that isn't the rider's own: a share of their FTP or highest heart rate, or a zone's number. Anything
+    else goes, with whatever old steps have beside it."""
+    kind, zone, low, high = (target.get(key) for key in ('type', 'zone', 'low', 'high'))
+    if not isinstance(kind, str):
+        return {'type': 'none'}
+    number = lambda value: isinstance(value, (int, float)) and not isinstance(value, bool)
+    if kind in ZONE_RANGES and number(zone) and ZONE_RANGES[kind][0] <= zone <= ZONE_RANGES[kind][1]:
+        return {'type': kind, 'zone': zone}
+    if kind in TARGET_RANGES and kind not in OWN_NUMBERS and number(high) and 0 < high <= TARGET_RANGES[kind][1]:
+        return {'type': kind, 'low': low if number(low) and 0 <= low <= high else 0, 'high': high}
+    return {'type': 'none'}
 
 
 def _by_feel(instruction):
