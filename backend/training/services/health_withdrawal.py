@@ -81,11 +81,23 @@ RIDELESS_WHY = re.compile('|'.join((
     r'[^.]* of steady aerobic riding keeps your weekday routine going \(0 weekday riding days in the last 4 weeks\) without adding a hard day\.',
     r"Intensity exposure: unknown — No rides in the last 14 days\. This is the week's structured session\.",
     r'Strava shows no strength sessions in the last 8 weeks, so this starts light\.\D*')))
-# In a step's name, where only a person puts one. A bare W after a road's number means west, as in "Route 101 W".
+# In a step's name. A bare W after a road's number means west, as in "Route 101 W".
 RANGE_TO = r'\s*(?i:bpm|watts?|w)?\s*(?:[-‐-―−~/]|(?i:to|and|or)\b)\s*'   # between a range's two numbers: any dash, or a word
 LABEL_FIGURE = re.compile(rf'(?<!\d)(?<!\d[.,])(?:\d[\d.,]*{RANGE_TO})?\d[\d.,]*\s*(?i:bpm|watts?)\b')
 LABEL_WATTS = re.compile(r'(\b(?i:route|rte?|road|rd|highway|hwy|interstate|freeway|exit|street|st|avenue|ave|us|sr|cr|i)\b\.?[\s#-]*)?'
                          r'(?<!\d)(?<!\d[.,])(?:\d{1,4}(?:[.,]\d+)?' + RANGE_TO + r')?\d{1,4}(?:[.,]\d+)?\s*[Ww]\b')
+# What's left of a name's numbers goes too, except those that can't be a person's figure: a road, a count of repeats, a
+# length, a place on the course ("km 1.2–3.4"), a share, a cadence, an effort out of 10 and a single digit.
+_UP_TO = r'\d+(?:[.,]\d+)?'
+LABEL_NUMBER = re.compile(
+    r'(?P<kept>\b(?i:route|rte?|road|rd|highway|hwy|interstate|freeway|exit|street|avenue|ave|us|sr|cr)\b\.?[\s#-]*\d+'
+    r'|\b(?i:km|miles?|mi)\s+' + _UP_TO + r'(?:\s*[–-]\s*' + _UP_TO + r')?'
+    r'|\b(?i:lap|set|rep|round|zone|stage|day|week|interval|part|block)s?\s+\d{1,2}(?![\d.,]*\d)'
+    r'|(?<!\d)(?<!\d[.,])\d{1,2}\s*[x×]\s*\d{1,2}(?![\d.,]*\d)'
+    r'|(?<!\d)(?<!\d[.,])(?:\d{1,2}(?:[.,]\d)?[–/-])?' + _UP_TO + r'(?:[\s-]*(?i:minutes?|mins?|seconds?|secs?|s|hours?|hrs?|h|km|m|met(?:er|re)s?|miles?|mi|ft|rpm|k)\b|\s*%)'
+    r'|(?<!\d)(?<!\d[.,])\d(?:\s*[–-]\s*\d{1,2})?/10(?!\d)'
+    r'|(?<!\d)(?<!\d[.,])\d(?![.,]?\d))'
+    r'|\d+(?:[.,]\d+)*')
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
@@ -504,7 +516,7 @@ def _without_own_numbers(structure):
         if step.get('label'):
             label = PACING_STEP.sub(r'\1', _without_load_reasons(step['label']))
             by_letter = LABEL_WATTS.sub(lambda found: found[0] if found[1] else '', LABEL_FIGURE.sub('', label))
-            step['label'] = ' '.join(by_letter.split())
+            step['label'] = ' '.join(LABEL_NUMBER.sub(lambda found: found['kept'] or '', by_letter).split())
         return {**step, 'instruction': _by_feel(instruction) if isinstance(instruction, str) else '',
                 'target': {'type': 'none'} if target.get('type', 'none') in (*OWN_NUMBERS, 'none') else target}
     return {**_only(structure, 'version'), 'steps': [clean(step) for step in _objects(structure.get('steps'))]}

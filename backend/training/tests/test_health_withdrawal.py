@@ -348,6 +348,16 @@ class HealthWithdrawalTests(TestCase):
         for kept in (workout.structure, workout.assigned_snapshot['structure'], self.athlete.saved_workouts.get().structure):
             self.assertEqual(kept['steps'][0]['instruction'], '')
 
+    def test_a_steps_name_keeps_only_numbers_that_cannot_be_a_persons(self):
+        name = lambda label: _without_own_numbers({'version': 1, 'steps': [{'kind': 'work', 'label': label, 'target': {'type': 'none'}}]})['steps'][0]['label']
+        for label, left in (('FTP (W): 293', 'FTP (W):'), ('HR (bpm): 163', 'HR (bpm):'), ('HR 147–163', 'HR –'), ('HR155', 'HR'), ('Tempo 155', 'Tempo'), ('Hold @293', 'Hold @'),
+                            ('64.5 kg', 'kg'), ('4.1 W/kg', '/kg'), ('Watts: 285-300', 'Watts: -'), ('W 1,293', 'W'), ('Zone 155', 'Zone'), ('3 x 293', '3 x'), ('Hold 293 / 20 min', 'Hold / 20 min')):
+            self.assertEqual(name(label), left, label)
+            self.assertEqual(name(left), left, label)   # nothing more to delete the next time
+        for label in ('km 1.2–3.4', 'km 10.0–12.5', '20 min', '20-min test', '3 × 12 min', '3x12', '40/20s', 'Easy 5', 'VO2 max', 'Zone 2', 'Lap 12', 'RPE 5–6/10',
+                      '1.5 h easy', '90 rpm', '95% effort', '+4.0% for 0.9 km', 'Highway 101 climb', '30 s hard'):
+            self.assertEqual(name(label), label, label)
+
     def test_a_step_keeps_the_lines_without_a_number_whatever_the_line_endings(self):
         for end in ('\n', '\r\n', '\r'):
             steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Climb', 'instruction': f'Bring a jacket{end}Hold 293', 'target': {'type': 'none'}}]}
@@ -696,7 +706,7 @@ class HealthWithdrawalTests(TestCase):
             {'kind': 'recovery', 'label': 'Easy 5', 'instruction': '', 'target': {'type': 'none'}}]}])
 
     def test_a_steps_name_loses_only_the_figure(self):
-        for label, kept in (('Climb 275 W on +4.0% for 0.9 km, about 3 min', 'Climb +4.0% for 0.9 km'), ('Route 101 W', 'Route 101 W'), ('Hwy 9 W climb', 'Hwy 9 W climb'), ('US-50 W', 'US-50 W'), ('Climb 293 w', 'Climb'), ('Climb 281.5 W', 'Climb'), ('Climb 281,5–290,5 w', 'Climb'), ('Tempo 147.5 bpm', 'Tempo'), ('Climb 293 W', 'Climb'), ('Climb 285-300 W', 'Climb'), (f"{'9' * 5000} W", f"{'9' * 5000} W"), ('Tempo 147–163 bpm hard', 'Tempo hard'), ('Hold 95 watts', 'Hold'), ('20 min', '20 min'), *((f'Tempo {low}{to}{high}', 'Tempo') for to in (' to ', ' TO ', ' and ', ' or ', '—', ' — ', '−', '‑', '‒', '/', '~', ' - ')
+        for label, kept in (('Climb 275 W on +4.0% for 0.9 km, about 3 min', 'Climb +4.0% for 0.9 km'), ('Route 101 W', 'Route 101 W'), ('Hwy 9 W climb', 'Hwy 9 W climb'), ('US-50 W', 'US-50 W'), ('Climb 293 w', 'Climb'), ('Climb 281.5 W', 'Climb'), ('Climb 281,5–290,5 w', 'Climb'), ('Tempo 147.5 bpm', 'Tempo'), ('Climb 293 W', 'Climb'), ('Climb 285-300 W', 'Climb'), (f"{'9' * 5000} W", 'W'), ('Tempo 147–163 bpm hard', 'Tempo hard'), ('Hold 95 watts', 'Hold'), ('20 min', '20 min'), *((f'Tempo {low}{to}{high}', 'Tempo') for to in (' to ', ' TO ', ' and ', ' or ', '—', ' — ', '−', '‑', '‒', '/', '~', ' - ')
                               for low, high in (('147', '163 bpm'), ('147 bpm', '163 bpm'), ('285', '300 W'), ('285 W', '300 W'), ('285 watts', '300 watts')))):
             steps = {'version': 1, 'steps': [{'kind': 'work', 'label': label, 'target': {'type': 'power_watts', 'low': 285, 'high': 300}}]}
             self.assertEqual(_without_own_numbers(steps)['steps'][0]['label'], kept)
