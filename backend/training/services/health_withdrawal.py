@@ -50,6 +50,7 @@ PLAN_SUMMARY = re.compile(f'{SUMMARY_FIGURE.pattern}|{RANGE_ALONE.pattern}', re.
 LOAD_REASONS = ('Readiness and fatigue suggest reducing intensity today.',
                 'Readiness is high and fatigue is controlled, making today suitable for quality intensity.',
                 'Current load supports productive endurance without adding excessive fatigue.')
+LOAD_REASON = re.compile('|'.join(r'[^\S\r\n]+'.join(map(re.escape, reason.split())) for reason in LOAD_REASONS))   # however it's spaced
 # The rider's figures as the app words them in a session's or pacing plan's notes, and in a step's instruction.
 NOTE_FIGURES = re.compile(r'bpm \(from your (?:heart-rate|Strava HR) zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
                           r'Current FTP is \d+ W and weekly availability is about|'
@@ -313,7 +314,7 @@ def on_create(athlete, data, request_data):
     notes, structure = data.get('notes') or '', data.get('structure')
     stamp = request_data.get('consent_stamp')
     plans = bool(data.get('from_plan') or stamp is not None)   # as on_edit knows by the workout
-    written = _holds_figures(notes, structure) or bool(plans and PLAN_SUMMARY.search(_plain(notes)))
+    written = _holds_figures(notes, structure) or bool(plans and _holds_summary(notes, structure))
     beside = _summary_beside_its_target(notes, structure)
     holds = written or bool(beside and beside - _in_own_library(athlete))
     # Without the mark, what is sent may be typed, but not when it comes with the stamp of an earlier consent, however
@@ -362,7 +363,7 @@ def on_edit(athlete, workout, data, request_data):
     changed = any(field in data and data[field] != getattr(workout, field) for field in ('notes', 'structure'))
     if changed and (version is not None or athlete.figure_deletions) and version != content_version(workout, athlete):
         raise StaleEdit
-    written = changed and (_holds_figures(notes, structure) or bool(written_by_plan(workout) and PLAN_SUMMARY.search(_plain(notes))))
+    written = changed and (_holds_figures(notes, structure) or bool(written_by_plan(workout) and _holds_summary(notes, structure)))
     # It would put deleted figures back.
     # A rider's own summary that already stood beside its target was left there, so it doesn't stop another edit.
     added = changed and _summary_beside_its_target(notes, structure) - _summary_beside_its_target(workout.notes or '', workout.structure)
@@ -411,6 +412,12 @@ def _holds_figures(notes, structure):
     return bool(NOTE_FIGURES.search(text) or STEP_FIGURES.search(text) or (planned and own))
 
 
+def _holds_summary(notes, structure):
+    """Whether notes, or a step's name or instruction, have a line like a session's summary by heart rate."""
+    words = [step.get(key) for step in _steps(structure) for key in ('label', 'instruction')]
+    return any(PLAN_SUMMARY.search(_plain(text)) for text in (notes, *words) if isinstance(text, str))
+
+
 def _summary_beside_its_target(notes, structure):
     """The ranges that a summary by heart rate shares with a step beside it. Likely the plan's, but a rider may write
     both."""
@@ -420,13 +427,17 @@ def _summary_beside_its_target(notes, structure):
     return ranges & {(int(low or 0), int(high)) for low, high in SUMMARY_FIGURE.findall(notes) + RANGE_ALONE.findall(notes)}
 
 
+def _steps(structure):
+    """Every step, also those in a repeat. Before steps were checked, any of them could hold others."""
+    steps, left = [], _objects(_object(structure).get('steps'))
+    while left:
+        steps.append(left.pop())
+        left += _objects(steps[-1].get('steps'))
+    return steps
+
+
 def _targets(structure):
-    targets, left = [], _objects(_object(structure).get('steps'))
-    while left:   # a repeat has steps, and before they were checked any step could
-        step = left.pop()
-        targets.append(_object(step.get('target')))
-        left += _objects(step.get('steps'))
-    return targets
+    return [_object(step.get('target')) for step in _steps(structure)]
 
 
 def _clean_notes(notes, workout):
@@ -488,9 +499,9 @@ def _lines_without_numbers(notes):
 def _without_load_reasons(notes):
     """The notes without the app's words about the load of recent rides, which have no number but come from them.
     What someone added on the same line stays."""
-    if not any(reason in notes for reason in LOAD_REASONS):
+    if not LOAD_REASON.search(notes):
         return notes
-    reason = f"(?:{'|'.join(map(re.escape, LOAD_REASONS))})"
+    reason = f'(?:{LOAD_REASON.pattern})'
     alone = re.sub(rf'^[ \t]*{reason}[ \t]*(?:\r\n?|\n|\Z)', '', notes, flags=re.MULTILINE)
     return re.sub(rf'[ \t]*{reason}[ \t]*', ' ', alone).strip(' ')
 

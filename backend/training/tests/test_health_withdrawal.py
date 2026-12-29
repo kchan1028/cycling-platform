@@ -18,7 +18,7 @@ from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySum
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build, strength_session
-from training.services.health_withdrawal import LOAD_REASONS, STEP_FIGURES, SUMMARY_FIGURE, _workout_holds_figures, _by_feel, _guidance, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, _without_own_numbers, consent_stamp, content_version, holds_performance
+from training.services.health_withdrawal import LOAD_REASONS, STEP_FIGURES, SUMMARY_FIGURE, _workout_holds_figures, _by_feel, _guidance, _lines_without_numbers, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, _without_own_numbers, consent_stamp, content_version, holds_performance
 from training.services.training import recommendation
 from training.services.workout_block import copy_fields
 
@@ -338,8 +338,10 @@ class HealthWithdrawalTests(TestCase):
     def test_the_load_of_recent_rides_goes_from_steps_too(self):
         steps = lambda text, label: {'version': 1, 'steps': [{'kind': 'work', 'label': label, 'instruction': text, 'target': {'type': 'none'}}]}
         for reason in LOAD_REASONS:
-            cleaned = _without_own_numbers(steps(f'{reason} Bring a jacket.', f'Easy {reason}'))
-            self.assertEqual((cleaned['steps'][0]['instruction'], cleaned['steps'][0]['label']), ('Bring a jacket.', 'Easy'))
+            for spaced in (reason, reason.replace(' ', '  '), reason.replace(' ', '\u00a0', 2)):
+                cleaned = _without_own_numbers(steps(f'{spaced} Bring a jacket.', f'Easy {spaced}'))
+                self.assertEqual((cleaned['steps'][0]['instruction'], cleaned['steps'][0]['label']), ('Bring a jacket.', 'Easy'))
+                self.assertEqual(_lines_without_numbers(f'{spaced}\nWith Sam'), 'With Sam')
         Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Copy', workout_type='Tempo', from_plan=True,
                                structure=steps(LOAD_REASONS[0], 'Easy'), assigned_snapshot={'notes': '', 'structure': steps(LOAD_REASONS[1], 'Easy')})
         SavedWorkout.objects.create(athlete=self.athlete, name='Copy', workout_type='Tempo', from_plan=True, structure=steps(LOAD_REASONS[2], 'Easy'))
@@ -398,6 +400,16 @@ class HealthWithdrawalTests(TestCase):
         for notes, status in (('Jacket\n  2 × 20 min @ 147–163 bpm', 400), ('Jacket\r\n* 147–163 bpm', 400), ('Jacket\n  Eat early', 200)):
             edit = self.client.patch(f'/api/workouts/{plan.pk}/', {'notes': notes, 'content_version': _version(plan)}, content_type='application/json')
             self.assertEqual(edit.status_code, status, notes)
+        step = lambda **words: {'kind': 'work', 'label': 'Climb', 'instruction': '', 'duration': {'type': 'time', 'seconds': 600}, 'target': {'type': 'none'}, 'cadence': None, 'ramp': False, **words}
+        for words, status in (({'instruction': '147–163 bpm'}, 400), ({'label': ' 147–163 bpm'}, 400), ({'instruction': 'Smooth\n2 × 20 min @ 147–163 bpm'}, 400), ({'instruction': 'Smooth'}, 200)):
+            for steps in ([step(**words)], [{'kind': 'repeat', 'count': 2, 'steps': [step(**words)]}]):
+                plan.refresh_from_db()
+                structure = {'version': 1, 'steps': steps}
+                edit = self.client.patch(f'/api/workouts/{plan.pk}/', {'structure': structure, 'content_version': _version(plan)}, content_type='application/json')
+                self.assertEqual(edit.status_code, status, words)
+                copy = {'name': 'Copy', 'workout_type': 'Tempo', 'from_plan': True, 'consent_stamp': consent_stamp(Athlete.objects.get(pk=self.athlete.pk)), 'structure': structure}
+                for path in ('/api/workouts/', '/api/workout-library/'):
+                    self.assertEqual(self.post(path, {**copy, 'scheduled_date': self.today.isoformat()}).status_code, 201 if status == 200 else status, (path, words))
 
     def test_giving_consent_twice_keeps_open_pages_current(self):
         stamp = consent_stamp(self.athlete)
