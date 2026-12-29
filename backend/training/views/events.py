@@ -449,10 +449,9 @@ def race_pacing_workout(request, event_id):
         ):
             fields['race_pacing_snapshot'] = {'sections': plan['sections'], 'route': course.route}
         if created:
-            workout = Workout.objects.create(athlete=event.athlete, plan={'race_pacing_event': event.id, 'written': fields['notes']}, **fields)
+            workout = Workout.objects.create(athlete=event.athlete, plan={'race_pacing_event': event.id}, **fields)
         else:
             fields['figures_removed'] = False   # by a withdrawal of consent; it has them again
-            fields['plan'] = {**workout.plan, 'written': fields['notes']}   # as written, whatever the notes are edited to
             for name, value in fields.items():
                 setattr(workout, name, value)
             # Only these fields: a full save could write stale Garmin ids over a concurrent send's.

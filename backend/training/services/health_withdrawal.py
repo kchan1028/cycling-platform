@@ -53,9 +53,6 @@ LOAD_REASONS = ('Readiness and fatigue suggest reducing intensity today.',
 NOTE_FIGURES = re.compile(r'bpm \(from your (?:heart-rate|Strava HR) zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
                           r'Current FTP is \d+ W and weekly availability is about|'
                           + '|'.join(map(re.escape, LOAD_REASONS)) + '|' + PACING_SENTENCE.pattern)
-# Parts of those sentences that only they have, which an edited one still in a note after cleaning gives away.
-NOTE_FRAGMENT = re.compile(r'from your (?:heart-rate|Strava HR) zones|from your (?:Profile|This Week|Strava) FTP|Pacing plan for[^\n]*\d\s*(?:W\b|watts?\b|min at\b)|\bW average\b.*\bfrom CP \d|'
-                           r'of W′ for the finish|Current FTP is \d', re.IGNORECASE)
 # How the planner says to ride a step, which comes before the effort and the figure (coaching/sessions.py:build). A rider
 # may write those two alone.
 STEP_CUES = ('Even pacing.', 'Steady; flat or rolling terrain.', 'Hard but controlled; opens the legs.', 'Spin 85–95 rpm, no efforts.',
@@ -84,9 +81,6 @@ RIDELESS_WHY = re.compile('|'.join((
     r'[^.]* of steady aerobic riding keeps your weekday routine going \(0 weekday riding days in the last 4 weeks\) without adding a hard day\.',
     r"Intensity exposure: unknown — No rides in the last 14 days\. This is the week's structured session\.",
     r'Strava shows no strength sessions in the last 8 weeks, so this starts light\.\D*')))
-# After a number, says that it's no power or energy.
-OTHER_UNIT = (r'(?!\s*(?:%|°|(?:l|litres?|liters?|ml|cl|oz|g|mg|kg|lbs?|km|m|metres?|meters?|miles?|mi|ft|h|hrs?|hours?|min|mins|minutes?|s|secs?|'
-              r'seconds?|bar|psi|rpm|bpm|kmh|mph|kcal|cal|am|pm|x)\b))')
 # In a step's name, where only a person puts one. A bare W after a road's number means west, as in "Route 101 W".
 LABEL_FIGURE = re.compile(r'(?<![\d.,])(?:\d[\d.,]*\s*[–-]\s*)?\d[\d.,]*\s*(?i:bpm|watts?)\b')
 LABEL_WATTS = re.compile(r'(\b(?i:route|rte?|road|rd|highway|hwy|interstate|freeway|exit|street|st|avenue|ave|us|sr|cr|i)\b\.?[\s#-]*)?'
@@ -94,8 +88,9 @@ LABEL_WATTS = re.compile(r'(\b(?i:route|rte?|road|rd|highway|hwy|interstate|free
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
-def forget_performance(athlete):
-    """Clears all of it. Call in the withdrawal's transaction, with the athlete row locked and the rides, check-ins
+def forget_performance(athlete, withdrawn=False):
+    """Clears all of it. `withdrawn` says that the rider is withdrawing consent now. Someone without it may never have
+    given any, so numbers typed into a plan that has none of their figures are left to them. Call in the withdrawal's transaction, with the athlete row locked and the rides, check-ins
     and heart-rate zones already deleted, so what is worked out again here comes from nothing."""
     for field in ('ftp', 'weight_kg', 'performance_data_confirmed'):   # back to a new account's placeholders
         setattr(athlete, field, Athlete._meta.get_field(field).default)
@@ -108,7 +103,7 @@ def forget_performance(athlete):
     athlete.past_goals.update(last_value=None)
     athlete.workouts.update(interval_result=None, race_pacing_snapshot=None)
     # Read before the targets are rebuilt, which writes a session's notes and steps afresh.
-    held = {w.pk: (w, _notes_without_figures(w.notes or '', w.plan or {}), _workout_holds_any(w)) for w in athlete.workouts.all()}
+    held = {w.pk: (w, _notes_without_figures(w.notes or '', w.plan or {}), _workout_holds_any(w) or (withdrawn and _numbers_left(w))) for w in athlete.workouts.all()}
     weeks = [week.pk for week in athlete.training_weeks.all() if _week_holds_any(athlete, week)]
     refresh_targets(athlete)   # sessions still to ride go by feel, and their Garmin copies follow
     for week in athlete.training_weeks.filter(pk__in=weeks):
@@ -170,20 +165,20 @@ def marks_copy(workout, athlete):
 
 def _held_by_version(workout, version):
     """Whether the notes and the steps of a plan workout, as published or as sent to Wahoo, hold figures, as a pair.
-    Notes may be edited, so any number in them counts (see _notes_without_figures).
     What is the same as in the workout now is judged there. A workout cleaned before was cleaned with its versions, and
     any later one is taken from what was typed since: putting figures back clears figures_removed."""
     if not version or workout.figures_removed or not written_by_plan(workout):
         return False, False
     notes, structure = version.get('notes') or '', version.get('structure')
-    return (notes != (workout.notes or '') and bool(re.search(r'\d', notes) or _without_load_reasons(notes) != notes),
+    return (notes != (workout.notes or '') and _clean_notes(notes, workout) != notes,
             structure != workout.structure and _without_own_numbers(structure) != structure)
 
 
 def _holds_any(session):
     """Whether a planned session's own notes or steps hold figures, whatever its guidance says."""
     notes = session.notes or ''
-    return bool(_holds_figures(notes, session.structure) or _notes_without_figures(notes, session.plan) != notes
+    return bool(_holds_figures(notes, session.structure) or PLAN_SUMMARY.search(notes)
+                or not session.plan.get('guidance') and _notes_without_figures(notes, session.plan) != notes   # what it wrote isn't known
                 or _without_own_numbers(session.structure) != session.structure)
 
 
@@ -218,16 +213,15 @@ def _forget_week(athlete, week):
 
 def _forget_sessions(athlete, held):
     """Generated sessions lose the reasons, guidance and targets taken from the rider's rides, zones and FTP; so do
-    race pacing workouts, whose watts come from critical power, and copies of either. Notes a rider or coach added
-    stay, and workouts they built are left alone."""
+    race pacing workouts, whose watts come from critical power, and copies of either. Workouts a rider or
+    coach built are left alone."""
     today, changed = athlete_today(athlete), []
     for workout in athlete.workouts.select_for_update():
         plan = dict(workout.plan or {})
         before = (workout.structure, workout.notes)
         old, cleaned_notes, holds = held[workout.pk]
         renamed, workout.name = workout.name != old.name, old.name   # the rebuild gave it the planner's name again
-        # Without any figures, and with those typed since they were removed (putting them back clears that: on_edit, _rebuild),
-        # it stays as it was.
+        # Without anything to delete, it stays as it was.
         if not holds:
             if renamed or workout.figures_removed != old.figures_removed or before != (old.structure, old.notes) or workout.plan != old.plan:   # rebuilt above
                 for field in (*STEP_FIELDS, 'notes', 'plan'):
@@ -247,7 +241,6 @@ def _forget_sessions(athlete, held):
             workout.figures_removed = True
         elif plan.get('race_pacing_event'):
             workout.notes, workout.structure = cleaned_notes, _without_own_numbers(workout.structure)
-            plan.pop('written', None)
             workout.figures_removed = True
         elif workout.from_plan:
             _clean_copy(workout)
@@ -278,17 +271,15 @@ def _steps_as_planned(workout):
 
 def _clean_snapshot(workout, structure, notes):
     """What the coach published, kept apart from what the workout says now, so the coach still sees what the rider
-    changed. Where the two were the same they stay the same. Otherwise what the plan had written isn't known, so
-    the published notes count as edited."""
+    changed. Where the two were the same they stay the same."""
     old = workout.assigned_snapshot
     return {**old,
             'structure': workout.structure if old.get('structure') == structure else _without_own_numbers(old.get('structure')),
-            'notes': workout.notes if old.get('notes') == notes else _lines_without_numbers(old.get('notes') or '')}
+            'notes': workout.notes if old.get('notes') == notes else _clean_notes(old.get('notes') or '', workout)}
 
 
 def _clean_copy(copy):
-    """A calendar or library copy without a plan's own details. What the plan first wrote isn't kept with it, so its
-    notes count as edited."""
+    """A calendar or library copy without a plan's own details."""
     copy.notes = _lines_without_numbers(copy.notes or '')
     copy.structure = _without_own_numbers(copy.structure)
 
@@ -422,79 +413,57 @@ def _targets(structure):
     return targets
 
 
+def _clean_notes(notes, workout):
+    """The notes of a workout the app wrote, or of a copy of one, without the lines that have a number in them."""
+    plan = workout.plan or {}
+    if written_by_plan_details(plan):
+        return _notes_without_figures(notes, plan)
+    return _lines_without_numbers(notes) if workout.from_plan else notes
+
+
+def _numbers_left(workout):
+    """Whether a workout the app wrote, or a version of it, has anything in its notes or steps that a withdrawal
+    deletes, whoever typed it and whenever."""
+    if not written_by_plan(workout):
+        return False
+    versions = (vars(workout), workout.assigned_snapshot or {}, workout.wahoo_sent_snapshot or {})
+    return any(_clean_notes(version.get('notes') or '', workout) != (version.get('notes') or '')
+               or _without_own_numbers(version.get('structure')) != version.get('structure') for version in versions)
+
+
 def _notes_without_figures(notes, plan):
-    """The notes without the figures the plan wrote. Where its text stands as written, only that text changes. Once
-    someone edited it, its figures can't be told from theirs, so every line with a number goes: a line without one
-    can't hold a figure. The privacy policies say so. That goes too for a second, edited copy of its text,
-    known by its wording or its numbers, for its wording put back into a session after an earlier withdrawal took it
-    out, and for a session whose guidance wasn't kept, so that what the plan wrote isn't known."""
-    notes = _without_plan_text(_without_load_reasons(notes) if written_by_plan_details(plan) else notes, plan)
-    return _lines_without_numbers(notes) if written_by_plan_details(plan) and (
-        NOTE_FRAGMENT.search(notes) or PLAN_SUMMARY.search(notes) or _guidance_missing(plan) or _repeats_guidance(notes, plan)) else notes
-
-
-def _plain_numbers(text):
-    """The text with each number written one way, to compare: 281.0 and 281,0 as 281, 19.40 and 19,4 as 19.4."""
-    text = re.sub(r'(?<=\d),(?=\d{1,2}(?!\d))', '.', text)
-    return re.sub(r'(?<=\d)(?:\.0+|(\.\d*[1-9])0+)(?![\d.]*\d)', lambda number: number[1] or '', text)
-
-
-def _guidance_missing(plan):
-    return plan.get('session_type') not in (None, 'rest', 'strength') and not plan.get('guidance')
-
-
-def _repeats_guidance(notes, plan):
-    """Whether the notes have both ends of a range in the session's guidance, or one end or its FTP beside a name for it, however
-    it's put and wherever it breaks."""
-    notes = _plain_numbers(notes)
-    written = ' '.join(value for value in (plan.get('guidance') or {}).values() if isinstance(value, str))
-    if plan.get('session_type'):
-        for by_feel in _guidance(plan).values():   # just put in by the cleaning, which says "No FTP set" itself
-            if isinstance(by_feel, str) and by_feel:
-                notes = notes.replace(_plain_numbers(by_feel), ' 0 ')   # a number, so that what stands around it isn't read as one
-    pairs = [(rf'(?<!\d){low}(?!\d)', rf'(?<!\d){high}(?!\d)') for low, high in re.findall(r'(\d+)–(\d+) (?:bpm|W)\b', written)]
-    # One end is enough beside a word for what it measures: 'below 121 bpm'.
-    named = {'bpm': r'(?:bpm|\bhr\b|heart|pulse|beats|<)', 'W': r'(?:\d\s*W\b|watt|power|<)'}
-    pairs += [(named[unit], rf'(?<!\d){end}(?!\d)') for ends, unit in re.findall(r'(<\d+|\d+–\d+) (bpm|W)\b', written)
-              for end in re.findall(r'\d+', ends)]
-    pairs += [(r'(?:\bf\.?t\.?p(?![a-z])|\bthreshold)', rf'(?<!\d){ftp}(?!\d)') for ftp in re.findall(r'FTP of (\d+) W\b', written)]
-    if any(all(re.search(part, line, re.IGNORECASE) for part in pair) for line in notes.split('\n') for pair in pairs):
-        return True
-    # Or split over lines: close together, with no other number between.
-    return any(re.search(rf'{first}\D{{0,40}}{second}', notes, re.IGNORECASE)
-               for pair in pairs if len(pair) == 2 for first, second in (pair, pair[::-1]))
-
-
-def _without_plan_text(notes, plan):
-    if plan.get('race_pacing_event'):
-        written = plan.get('written')   # not kept with plans from before withdrawals deleted figures
-        if not written or written not in notes:   # then nothing tells which numbers were its own
-            return _lines_without_numbers(PACING_SENTENCE.sub('', notes)).strip()
-        cleaned = notes.replace(written, '')
-        # A shortened copy beside it is known by the numbers.
-        watts, energy = (re.findall(rf'([\d.]+) {unit}\b', _plain_numbers(written)) for unit in ('W', 'kJ'))
-        typed = _plain_numbers(cleaned)
-        repeated = any(re.search(rf'(?<![\d.]){re.escape(value)}(?![\d.]*\d){OTHER_UNIT}', typed, re.IGNORECASE) for value in watts) or any(
-            re.search(rf'(?<![\d.]){re.escape(value)}' + (rf'(?!\d){OTHER_UNIT}' if '.' in value else r'\s*(?:kj|kilojoule)'), typed, re.IGNORECASE)
-            for value in energy) or any(   # a whole number may be anything without its unit or name
-            re.search(rf"\bW\s*(?:[′'’`]|prime\b)\D{{0,40}}(?<![\d.]){re.escape(value)}(?![\d.]*\d)", typed, re.IGNORECASE) for value in energy)
-        return (_lines_without_numbers(cleaned) if repeated else cleaned).strip()
-    if not plan.get('session_type'):
+    """The notes without any line that has a number in it, since the plan's figures can't be told from what someone
+    typed. The privacy policies and the withdrawal's confirmation say so. The plan's own text by feel stays, and takes
+    the place of its text with figures. It writes no figures for strength and rest days."""
+    if not written_by_plan_details(plan):
         return notes
-    old, by_feel = plan.get('guidance') or {}, _guidance(plan)
-    edited = False
-    # The longest first: a summary can be part of the heart-rate line, which would then look edited.
-    for key in sorted(('summary', 'hr', 'power'), key=lambda key: len(old.get(key) or ''), reverse=True):
-        written = old.get(key)
-        if written and written != by_feel.get(key):
-            edited = edited or (bool(GUIDANCE_FIGURE.search(written)) and written not in notes)
-            notes = notes.replace(written, by_feel.get(key, ''))
-    return _lines_without_numbers(notes) if edited else notes
+    session_type, texts = plan.get('session_type'), {}
+    if session_type in ('rest', 'strength'):
+        if not (NOTE_FIGURES.search(notes) or PLAN_SUMMARY.search(notes)):   # put there from another session
+            return notes
+        texts = {line: line for line in ((plan.get('params') or {}).get('notes') or '').splitlines() if line}
+    elif session_type:
+        by_feel = {key: text for key, text in _guidance(plan).items() if isinstance(text, str) and text}
+        texts = {text: text for text in by_feel.values()}
+        texts.update({text: by_feel.get(key, '') for key, text in (plan.get('guidance') or {}).items()
+                      if key in ('summary', 'hr', 'power') and text})
+    kept = []
+    for text in sorted(texts, key=len, reverse=True):   # the longest first: a summary can be part of the heart-rate line
+        notes = notes.replace(text, chr(0xE000 + len(kept)))   # a private-use character, which is no number
+        kept.append(texts[text])
+    notes = _lines_without_numbers(notes)
+    for place, text in enumerate(kept):
+        notes = notes.replace(chr(0xE000 + place), text)
+    return notes
 
 
 def _lines_without_numbers(notes):
-    """The lines a person's figures can't be in, whatever the line endings."""
-    return '\n'.join(line for line in re.split(r'\r\n?|\n', _without_load_reasons(notes)) if not re.search(r'\d', line))
+    """The lines a person's figures can't be in, whatever the line endings. What someone added on the line of a pacing
+    plan's sentence stays, if it has none either."""
+    cleaned = PACING_SENTENCE.sub('', _without_load_reasons(notes))
+    lines = re.split(r'\r\n?|\n', cleaned)
+    left = [line for line in lines if not re.search(r'\d', line)]
+    return notes if cleaned == notes and left == lines else '\n'.join(left).strip()
 
 
 def _without_load_reasons(notes):

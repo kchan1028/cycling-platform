@@ -17,7 +17,7 @@ from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySum
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build
-from training.services.health_withdrawal import LOAD_REASONS, STEP_FIGURES, SUMMARY_FIGURE, _by_feel, _holds_any, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, _without_own_numbers, content_version, holds_performance
+from training.services.health_withdrawal import LOAD_REASONS, STEP_FIGURES, SUMMARY_FIGURE, _by_feel, _guidance, _holds_any, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, _without_own_numbers, content_version, holds_performance
 from training.services.training import recommendation
 from training.services.workout_block import copy_fields
 
@@ -234,75 +234,55 @@ class HealthWithdrawalTests(TestCase):
     PACING = ('Pacing plan for Hill: about 45 min at 266 W average, from CP 281 W and W′ 19.4 kJ, '
               'keeping 2.5 kJ of W′ for the finish.')
 
-    def test_pacing_notes_lose_the_sentence_or_once_edited_every_line_with_a_number(self):
-        clean = lambda notes, written=self.PACING: _notes_without_figures(notes, {'race_pacing_event': 5, 'written': written})
-        typed = 'Previous test: CP 250 W and W′ 18 kJ\nRide home from CP with Sam'
-        self.assertEqual(clean(f'Warm up at 140 W. {self.PACING}\n{typed}'), 'Warm up at 140 W. \n' + typed)
-        for old, new in (('average, from', 'average, calm, from'), (' at 266 W', '\nat 266 W'), ('W average', 'watts average'),
-                         ('266 W', '266'), ('Pacing plan for Hill: ', ''), (', from CP', ',\nfrom CP'), ('CP 281', 'threshold 281')):
-            self.assertNotRegex(clean(f'{self.PACING.replace(old, new)}\n{typed}'), r'\d', new)
-            self.assertIn('Ride home from CP with Sam', clean(f'{self.PACING.replace(old, new)}\n{typed}'))
-        self.assertEqual(clean('Ride home from CP with Sam'), 'Ride home from CP with Sam')
-        self.assertEqual(clean(self.PACING + '\nAim for 200 W average\nMeet at 9'), 'Aim for 200 W average\nMeet at 9')
-        whole = self.PACING.replace('19.4 kJ', '19.0 kJ')
-        for copy in ('My W prime: 19.0', "W' 19", 'W′ is about 19'):
-            self.assertEqual(clean(f'{whole}\n{copy}\nEat early', whole), 'Eat early', copy)
-        self.assertEqual(clean(f'{whole}\nMeet at 19', whole), 'Meet at 19')
-        decimal = self.PACING.replace('CP 281 W', 'CP 281.0 W')   # as the app writes a CP that isn't rounded
-        for copy in ('CP 281', 'CP 281.0 W'):
-            self.assertEqual(clean(f'{decimal}\n{copy}\nEat early', decimal), 'Eat early', copy)
-        self.assertEqual(clean(f'{decimal}\nMeet at 9', decimal), 'Meet at 9')
-        # The sentence edited to another number, with the old one below it, and a plan from before the sentence was kept.
-        edited = self.PACING.replace('CP 281', 'CP 280')
-        self.assertEqual(clean(f'{edited}\nCP 281 W\nEat early'), 'Eat early')
-        self.assertEqual(clean(f'{self.PACING}\nMeet at 9\nEat early', None), 'Eat early')
-        for typed in ('Bring 2.5 L of water\nMeet at 9', 'Add 19.4 km', 'Lap of 281 m', 'Ride 281.5 km', 'Lap 2810', 'Meet at 9.30, 2 bottles'):   # other numbers
-            self.assertEqual(clean(f'{self.PACING}\n{typed}'), typed)
-        for copy in ('CP 281 W, W′ 19.4 kJ', 'CP 281.', 'W′ of 19.4kJ', 'W′ was 19.4 kilojoules', 'My W prime: 19.4', 'Hold 266 watts',
-                     'CP 281.0 W', 'CP 281,0', 'CP is 281.00.', 'W prime 19.40', 'W prime 19,4', 'Keep 2.50 kJ'):   # a shortened copy beside it
-            self.assertEqual(clean(f'{self.PACING}\n{copy}\nEat early'), 'Eat early', copy)
-        # An edited copy of the sentence beside the one as written.
-        for old, new in ((' at 266 W', ' at 266'), ('Pacing plan for Hill: ', 'Plan: '), ('from CP', 'with CP')):
-            self.assertEqual(clean(f'{self.PACING}\n{self.PACING.replace(old, new)}\nEat early'), 'Eat early')
+    def test_pacing_notes_lose_every_line_with_a_number(self):
+        clean = lambda notes: _notes_without_figures(notes, {'race_pacing_event': 5})
+        self.assertEqual(clean(f'Eat early. {self.PACING}\r\nMeet at 9\r\nCP 281 W\nRide home from CP with Sam'), 'Eat early. \nRide home from CP with Sam')
+        self.assertEqual(clean(self.PACING.replace('average, from', 'average,\nfrom') + '\nEat early'), 'Eat early')
+        for untouched in ('Ride home from CP with Sam', 'Bring a jacket\r\nEat early '):
+            self.assertEqual(clean(untouched), untouched)
 
-    def test_session_notes_lose_the_plans_text_or_once_edited_every_line_with_a_number(self):
+    def test_session_notes_lose_every_line_with_a_number_but_the_plans_text_by_feel(self):
         plan = {'session_type': 'tempo', 'params': {}, 'guidance': {
             'summary': '2 × 20 min · 147–163 bpm', 'hr': '147–163 bpm (from your heart-rate zones)',
-            'power': '76–90% FTP (223–264 W) from your Profile FTP of 293 W'}}
-        written = '\n'.join([plan['guidance']['summary'], f"HR: {plan['guidance']['hr']}", f"Power: {plan['guidance']['power']}"])
-        typed = '\nCoach · hold 150–180 W seated\nHold 293 W on the climb\nBring a jacket'
-        # As written, with words around it and the same label or number typed elsewhere.
-        cleaned = _notes_without_figures('Power: charge meter\n' + written + ', stay low' + typed, plan)
-        self.assertTrue(cleaned.startswith('Power: charge meter\n') and cleaned.endswith(', stay low' + typed), cleaned)
-        self.assertNotRegex(cleaned.removesuffix(typed), r'bpm|\d W')
-        for old, new in (('293 W', '293W'), ('· 147–163', '· 147-163'), ('HR: 147–163 bpm', 'HR: 147+'),
-                         ('(223–264 W)', '\n(223–264 W, indoors)'), ('293 W', 'two')):
-            edited = written.replace(old, new) + typed
-            cleaned = _notes_without_figures('Power: charge meter\n' + edited, plan)
-            self.assertNotRegex(cleaned, r'\d', new)
-            self.assertTrue(cleaned.startswith('Power: charge meter\n') and cleaned.endswith('Bring a jacket'), cleaned)
-        # A second, reworded copy beside the text as written is known by its numbers.
-        for copy in ('Power: 76–90% FTP (223–264 W) based on FTP of 293 W', 'Between 223 and 264 watts', 'Stay at 147-163', 'My FTP is 293', 'my ftp is 293',
-                     'My FTP is\n293 W', '293 W\nis my FTP', 'Between 147\nand 163 bpm', 'From 223 W\n\nup to 264',
-                     '147.0 to 163.0 bpm', 'My FTP is 293.0', 'Keep HR below 163 bpm', 'Heart rate over 147', 'Up to 264 watts', 'FTP293W', 'FTP=293', 'ftp293', 'FTP 293,0'):
-            cleaned = _notes_without_figures(f'{written}\n{copy}\nBring a jacket', plan)
-            self.assertNotRegex(cleaned, r'\d', copy)
-            self.assertTrue(cleaned.endswith('Bring a jacket'), cleaned)
-        # Without the guidance, what the plan wrote isn't known.
-        for guidance in ({}, None):
-            self.assertEqual(_notes_without_figures('147–163 bpm\nBring a jacket', {'session_type': 'endurance', 'guidance': guidance}), 'Bring a jacket')
-        self.assertEqual(_notes_without_figures('3 × 10 squats', {'session_type': 'strength', 'params': {}}), '3 × 10 squats')
+            'power': '76–90% FTP (223–264 W) from your Profile FTP of 293 W', 'rpe': '5–6/10'}}
+        by_feel = _guidance(plan)
+        self.assertRegex(by_feel['summary'] + by_feel['rpe'], r'\d')
+        written = f"{plan['guidance']['summary']}\nHR: {plan['guidance']['hr']}\nPower: {plan['guidance']['power']}, stay low\nRPE: {by_feel['rpe']}"
+        left = f"{by_feel['summary']}\nHR: {by_feel['hr']}\nPower: {by_feel['power']}, stay low\nRPE: {by_feel['rpe']}"
+        for typed in ('Hold 293 W', 'Meet at 9', 'My FTP is\n293 W', '147-163', written.replace('293 W', '293W').replace('163 bpm', '163')
+                      .replace(by_feel['rpe'], '5').replace(', stay low', '')):
+            cleaned = _notes_without_figures(f'Power: charge meter\n{written}\n{typed}\nBring a jacket', plan)
+            self.assertEqual(cleaned.replace('\nMy FTP is', ''), f'Power: charge meter\n{left}\nBring a jacket', typed)
+            self.assertEqual(_notes_without_figures(cleaned, {**plan, 'guidance': by_feel}), cleaned)
+        # A number typed on a line of the plan's takes the line with it.
+        self.assertEqual(_notes_without_figures(f"RPE: {by_feel['rpe']}, 293 W\nEat early", plan), 'Eat early')
         # The summary can be part of the heart-rate line.
         endurance = {'session_type': 'endurance', 'params': {}, 'guidance': {
-            'summary': '147–163 bpm', 'hr': '147–163 bpm (from your heart-rate zones)', 'power': '56–75% FTP'}}
-        intact = '147–163 bpm\nHR: 147–163 bpm (from your heart-rate zones)\nMeet at 9'
-        cleaned = _notes_without_figures(intact, endurance)
-        self.assertTrue(cleaned.endswith('\nMeet at 9'), cleaned)
-        self.assertNotIn('bpm', cleaned)
-        self.assertNotRegex(_notes_without_figures(intact.replace('147–163 bpm\n', '147-163 bpm\n', 1), endurance), r'\d')
-        # A plan by feel or share of FTP held none of the rider's numbers, so an edit costs nothing.
-        by_feel = {**plan, 'guidance': {'summary': '2 × 20 min · 76–90% FTP', 'hr': 'No heart-rate zones'}}
-        self.assertEqual(_notes_without_figures('20 min easy' + typed, by_feel), '20 min easy' + typed)
+            'summary': '147–163 bpm', 'hr': '147–163 bpm (from your heart-rate zones)'}}
+        self.assertEqual(_notes_without_figures('147–163 bpm\nHR: 147–163 bpm (from your heart-rate zones)', endurance),
+                         f"{_guidance(endurance)['summary']}\nHR: {_guidance(endurance)['hr']}")
+        for guidance in ({}, None):
+            self.assertEqual(_notes_without_figures('147–163 bpm\nBring a jacket', {**endurance, 'guidance': guidance}), 'Bring a jacket')
+        # The plan writes no figures for strength, so its sets and reps stay, changed or not, unless figures were put there.
+        strength = {'session_type': 'strength', 'params': {'notes': 'Dead bug — 3 × 8'}}
+        for notes in ('Dead bug — 3 × 8\nMeet at 9', '3 × 10 squats'):
+            self.assertEqual(_notes_without_figures(notes, strength), notes)
+        self.assertEqual(_notes_without_figures(f"Dead bug — 3 × 8\nHR: {endurance['guidance']['hr']}\nMeet at 9", strength), 'Dead bug — 3 × 8')
+
+    def test_a_withdrawal_deletes_numbers_typed_into_a_plan_by_feel(self):
+        Athlete.objects.filter(pk=self.athlete.pk).update(training_zones=None, performance_data_confirmed=False)
+        self.athlete.activities.all().delete()
+        self.athlete.refresh_from_db()
+        generate(self.athlete, self.start + timedelta(days=7))
+        session = self.athlete.workouts.filter(plan__session_type='endurance').first()
+        planned = session.notes
+        self.assertRegex(planned, r'\d')
+        for _ in range(2):   # the second time it has been cleaned before
+            Workout.objects.filter(pk=session.pk).update(notes=f'{planned}\nHold 293 W\nMeet at 9\nWith Sam')
+            self.withdraw()
+            session.refresh_from_db()
+            self.assertEqual((session.notes, session.figures_removed), (f'{planned}\nWith Sam', True))
+            self.post('/api/account/health-consent/', {'consent': True})
 
     def test_race_pacing_loses_its_watts_and_a_riders_own_workout_is_left_alone(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Climb', 'instruction': '275 W on +4.0% for 0.9 km, about 3 min', 'cadence': None, 'ramp': False,
@@ -311,24 +291,24 @@ class HealthWithdrawalTests(TestCase):
         built = {**steps, 'steps': [{**steps['steps'][0], 'instruction': 'Hold 275 W'}]}
         day = self.today + timedelta(days=3)
         pacing = Workout.objects.create(athlete=self.athlete, scheduled_date=day, name='Race pacing: Hill', workout_type='Race',
-                                        structure=steps, notes=self.PACING + ' Eat early.\nSam starts at 9.', plan={'race_pacing_event': 5, 'written': self.PACING},
+                                        structure=steps, notes=self.PACING + ' Eat early.\nSam starts at 9.', plan={'race_pacing_event': 5},
                                         race_pacing_snapshot={'sections': [1]}, wahoo_workout_id='9', wahoo_sent_snapshot={'notes': 'CP 281 W'})
         own = Workout.objects.create(athlete=self.athlete, scheduled_date=day, name='Mine', workout_type='Tempo', structure=built, notes='Hold 270 W')
         self.withdraw()
         pacing.refresh_from_db(); own.refresh_from_db()
         self.assertEqual((pacing.structure['steps'][0]['target'], pacing.notes, pacing.race_pacing_snapshot, pacing.wahoo_sent_snapshot),
-                         ({'type': 'none'}, 'Eat early.\nSam starts at 9.', None, {}))
+                         ({'type': 'none'}, 'Eat early.', None, {}))
         self.assertEqual(pacing.structure['steps'][0]['instruction'], '+4.0% for 0.9 km')
         self.assertEqual((own.structure, own.notes), (built, 'Hold 270 W'))
-        # Withdrawing again takes nothing more, nor what the rider has added since.
+        # Withdrawing again takes what has been typed into it since.
         typed = {**steps, 'steps': [{**steps['steps'][0], 'instruction': 'Hold 240 W', 'target': {'type': 'power_watts', 'low': 235, 'high': 245}}]}
         added = self.client.patch(f'/api/workouts/{pacing.pk}/', {'structure': typed, 'content_version': _version(pacing)}, content_type='application/json')
         self.assertEqual(added.status_code, 200)
         self.post('/api/account/health-consent/', {'consent': True})
         self.withdraw()
         pacing.refresh_from_db()
-        self.assertEqual((pacing.notes, pacing.structure['steps'][0]['instruction'], pacing.structure['steps'][0]['target']['low']),
-                         ('Eat early.\nSam starts at 9.', 'Hold 240 W', 235))
+        self.assertEqual((pacing.notes, pacing.structure['steps'][0]['instruction'], pacing.structure['steps'][0]['target']),
+                         ('Eat early.', '', {'type': 'none'}))
         # Put back while consent was on, it goes again.
         self.post('/api/account/health-consent/', {'consent': True})
         put_back = self.client.patch(f'/api/workouts/{pacing.pk}/', {
@@ -744,22 +724,6 @@ class HealthWithdrawalTests(TestCase):
         self.assertEqual(Athlete.objects.get(pk=self.athlete.pk).weight_kg, 75)
         self.assertEqual(read(), before)
 
-    def test_a_heart_rate_limit_is_known_however_its_put(self):
-        plan = {'session_type': 'recovery', 'params': {}, 'guidance': {'summary': 'Easy · <121 bpm', 'hr': '<121 bpm (from your heart-rate zones)'}}
-        written = 'Easy · <121 bpm\nHR: <121 bpm (from your heart-rate zones)'
-        for typed in ('Keep HR below 121 bpm', 'Max heart rate 121', 'Under 121bpm', 'Pulse: 121'):
-            self.assertNotIn('121', _notes_without_figures(f'{written}\n{typed}', plan), typed)
-        for typed in ('Room 121', 'Meet at 9'):
-            self.assertIn(typed, _notes_without_figures(f'{written}\n{typed}', plan), typed)
-
-    def test_the_guidances_ftp_is_known_by_its_full_name_too(self):
-        plan = {'session_type': 'tempo', 'params': {}, 'guidance': {'summary': '2 × 12 min @ 76–90% FTP', 'power': 'Power: 223–264 W (from your Profile FTP of 293 W)'}}
-        written = '\n'.join(plan['guidance'].values())
-        for typed in ('My functional threshold power is 293 W', 'Threshold 293', 'My threshold is\n293 watts'):
-            self.assertNotIn('293', _notes_without_figures(f'{written}\n{typed}', plan), typed)
-        for typed in ('Carry 293 g of rice', 'My threshold run was 40 min\nMeet at 9'):
-            self.assertIn(typed, _notes_without_figures(f'{written}\n{typed}', plan), typed)
-
     def test_a_note_with_an_endless_number_is_no_figure(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'instruction': '', 'target': {'type': 'hr_bpm', 'low': 0, 'high': 121}}]}
         for notes in (f"Easy · <{'9' * 5000} bpm", f"2 × 20 min @ {'9' * 5000}–163 bpm"):
@@ -863,14 +827,14 @@ class HealthWithdrawalTests(TestCase):
             self.assertEqual((kept['notes'], kept['structure']), ('Meet at 9', steps))
             self.post('/api/account/health-consent/', {'consent': True})
 
-    def test_a_cleaned_workouts_versions_and_notes_are_left_alone_until_the_figures_are_back(self):
+    def test_what_is_typed_into_a_cleaned_workout_stays_until_the_next_withdrawal(self):
         generate(self.athlete, self.start + timedelta(days=7))
         session = self.athlete.workouts.filter(notes__contains='bpm (from your heart-rate zones)').first()
         published = {'date': session.scheduled_date.isoformat(), 'notes': 'Sam starts at 9', 'structure': session.structure}
         Workout.objects.filter(pk=session.pk).update(assigned_snapshot=published)
         self.withdraw()
         session.refresh_from_db()
-        self.assertEqual(session.assigned_snapshot['notes'], '')   # not the notes as they were, so what the plan wrote isn't known
+        self.assertEqual(session.assigned_snapshot['notes'], '')
         # Published and sent since, then changed by the rider.
         published = {**session.assigned_snapshot, 'notes': 'Sam starts at 9'}
         Workout.objects.filter(pk=session.pk).update(notes='Sam starts at 10', assigned_snapshot=published, wahoo_sent_snapshot=published)
@@ -878,7 +842,7 @@ class HealthWithdrawalTests(TestCase):
         self.post('/api/account/health-consent/', {'consent': True})
         self.withdraw()
         session.refresh_from_db()
-        self.assertEqual((session.notes, session.assigned_snapshot, session.wahoo_sent_snapshot), ('Sam starts at 10', published, published))
+        self.assertEqual((session.notes, session.assigned_snapshot, session.wahoo_sent_snapshot), ('', {**published, 'notes': ''}, {}))
         # The planner writes figures into it again: all of it is cleaned again.
         self.post('/api/account/health-consent/', {'consent': True})
         stamp = self.client.get(f'/api/athletes/{self.athlete.pk}/').json()['consent_stamp']
@@ -893,11 +857,6 @@ class HealthWithdrawalTests(TestCase):
         for text in (session.notes, json.dumps(session.structure), json.dumps(session.assigned_snapshot)):
             self.assertNotRegex(text, r'\d bpm|hr_bpm')
         self.assertFalse(holds_performance(self.athlete))
-
-    def test_words_about_a_pacing_plan_without_figures_cost_nothing(self):
-        plan = {'session_type': 'tempo', 'params': {}, 'guidance': {'summary': '2 × 12 min @ 76–90% FTP', 'hr': 'No heart-rate zones'}}
-        for typed in ('Pacing plan for Saturday\nMeet at 9', 'Pacing plan for Saturday 9 am\nMeet at 9'):
-            self.assertEqual(_notes_without_figures(typed, plan), typed)
 
     def test_a_rider_who_never_withdrew_edits_a_plan_without_a_version(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None, performance_data_confirmed=False, training_zones=None)

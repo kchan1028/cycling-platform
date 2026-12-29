@@ -108,7 +108,7 @@ def health_consent(request):
             athlete.check_ins.all().delete()
             athlete.weekly_summaries.all().delete()
             coach_follow_up.forget_health_reviews(athlete)
-            health_withdrawal.forget_performance(athlete)
+            health_withdrawal.forget_performance(athlete, withdrawn=True)
             athlete.heart_rate_zone_history.all().delete()   # last: saving the athlete records its zones
             athlete.health_data_consent_at = None
             athlete.health_data_consent_version = ''
