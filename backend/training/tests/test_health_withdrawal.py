@@ -795,7 +795,8 @@ class HealthWithdrawalTests(TestCase):
                 self.assertEqual(self.post(path, {**sent, 'notes': notes, 'page_stamp': stale}).status_code, 409)
             fresh = self.post(path, {**sent, 'notes': notes, 'page_stamp': stamp})
             self.assertEqual((fresh.status_code, fresh.json()['from_plan']), (201, False))
-            for text in ('HR: 147–163 bpm (from your heart-rate zones)', 'Even pacing. RPE 5–6/10. HR 147–163 bpm.'):
+            for text in ('HR: 147–163 bpm (from your heart-rate zones)', 'Even pacing. RPE 5–6/10. HR 147–163 bpm.',
+                         'Pacing plan for Hill: about 45 min at 266 W average'):
                 pasted = self.post(path, {**sent, 'notes': text, 'page_stamp': stamp})
                 self.assertEqual((pasted.status_code, pasted.json()['from_plan']), (201, True))
         self.athlete.workouts.all().delete()

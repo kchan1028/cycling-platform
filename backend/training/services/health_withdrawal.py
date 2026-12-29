@@ -52,7 +52,7 @@ LOAD_REASONS = ('Readiness and fatigue suggest reducing intensity today.',
 # The rider's figures as the app words them in a session's or pacing plan's notes, and in a step's instruction.
 NOTE_FIGURES = re.compile(r'bpm \(from your (?:heart-rate|Strava HR) zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
                           r'Current FTP is \d+ W and weekly availability is about|'
-                          + '|'.join(map(re.escape, LOAD_REASONS)) + '|' + PACING_SENTENCE.pattern)
+                          + '|'.join(map(re.escape, LOAD_REASONS)) + r'|Pacing plan for .*?: about \d+ min at [\d.]+ W average')   # its opening is enough
 # How the planner says to ride a step, which comes before the effort and the figure (coaching/sessions.py:build). A rider
 # may write those two alone.
 STEP_CUES = ('Even pacing.', 'Steady; flat or rolling terrain.', 'Hard but controlled; opens the legs.', 'Spin 85–95 rpm, no efforts.',

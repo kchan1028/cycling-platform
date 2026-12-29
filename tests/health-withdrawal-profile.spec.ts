@@ -220,3 +220,27 @@ test('a new workout names the consent its form was opened under', async ({page})
  await expect.poll(() => created.length).toBe(1);
  expect(created[0]).toMatchObject({name: 'Tempo', page_stamp: 'given-1'});
 });
+
+for (const [change, stamp] of [[true, 'given-1'], [false, 'given-2']] as const) {
+test(`a form ${change ? 'whose steps were changed keeps the consent it was opened under' : 'left untouched takes the consent in force when it is opened again'}`, async ({page}) => {
+ const {created} = await stubApp(page);
+ page.on('dialog', dialog => dialog.accept());
+ await page.goto(`${baseURL}/calendar`);
+ const open = page.getByRole('button', {name: 'Schedule Workout'});
+ await open.click();
+ const form = page.locator('form:has(#sched-title)');
+ if (change) await form.getByLabel('Name', {exact: true}).first().fill('Climb');
+ await page.keyboard.press('Escape');
+ // Withdrawn and given again in this same tab, so the draft is still there.
+ await page.evaluate(() => { history.pushState({}, '', '/profile'); dispatchEvent(new PopStateEvent('popstate')); });
+ await page.getByRole('button', {name: 'Withdraw consent'}).click();
+ await page.getByRole('button', {name: 'Give consent'}).click();
+ await expect(page.getByRole('button', {name: 'Withdraw consent'})).toBeVisible();
+ await page.evaluate(() => { history.pushState({}, '', '/calendar'); dispatchEvent(new PopStateEvent('popstate')); });
+ await open.click();
+ await page.locator('#sched-title').fill('Climb');
+ await form.locator('button[type=submit]:not([value=library])').click();
+ await expect.poll(() => created.length).toBe(1);
+ expect(created[0].page_stamp).toBe(stamp);
+});
+}
