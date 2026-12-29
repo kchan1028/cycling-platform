@@ -88,3 +88,12 @@ To enable browser alerts, set `MESSAGE_PUSH_PUBLIC_KEY` to the base64url VAPID p
 
 ## Accounts without consent from before
 Riders who withdrew consent before withdrawals also deleted FTP, weight, their history, weekly summaries and saved figures still have them. `python manage.py clean_accounts_without_consent` counts those riders, and `--execute` deletes the data. It can't tell them from riders who never gave consent and typed in an FTP or weight, so it isn't scheduled and the owner decides when to run it.
+
+## What a withdrawal deletes from plans: decisions and accepted limits
+
+The owner chose one simple rule over guessing which numbers are whose. In the notes of a workout the app wrote, or of a copy of one, every line with a number goes, unless it's the plan's own text by feel. Both policies say so.
+
+- **Pasted plan text:** a workout someone built counts as a copy once the plan's own text is in it. Which of its numbers are the plan's can't be told.
+- **Library entries from before copies were marked:** one named `Race pacing: …` with watt targets counts as a copy, even if a rider chose that name. One with a new name and none of the plan's text left counts as the rider's own, and its targets stay. Nothing stored links it to a plan, and marking every old entry with watts would delete targets that riders set themselves.
+- **Giving consent again after a withdrawal from before figures were deleted:** the FTP, weight and plan figures it left stay under the new consent, and go at the next withdrawal. The policies in force then didn't list them as deleted. Nothing stored tells such a rider from one giving consent for the first time, whose FTP must not be deleted.
+- **Riders with no consent now:** `clean_accounts_without_consent` counts them, and deletes with `--execute`. The owner decides when to run it. It cleans each account once.
