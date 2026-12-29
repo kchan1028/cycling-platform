@@ -83,9 +83,10 @@ RIDELESS_WHY = re.compile('|'.join((
     r'[^.]* of steady aerobic riding keeps your weekday routine going \(0 weekday riding days in the last 4 weeks\) without adding a hard day\.',
     r"Intensity exposure: unknown — No rides in the last 14 days\. This is the week's structured session\.",
     r'Strava shows no strength sessions in the last 8 weeks, so this starts light\.\D*')))
-# In a step's name, where only a person puts one. A bare W can also mean west, as in "Route 101 W".
+# In a step's name, where only a person puts one. A bare W after a road's number means west, as in "Route 101 W".
 LABEL_FIGURE = re.compile(r'(?:\d+\s*[–-]\s*)?\d+\s*(?i:bpm|watts?)\b')
-LABEL_WATTS = re.compile(r'(?:(?<!\d)\d{1,4}\s*[–-]\s*)?(?<!\d)(\d{1,4})\s*W\b')
+LABEL_WATTS = re.compile(r'(\b(?i:route|rte?|road|rd|highway|hwy|interstate|freeway|exit|street|st|avenue|ave|us|sr|cr|i)\b\.?[\s#-]*)?'
+                         r'(?<!\d)(?:\d{1,4}\s*[–-]\s*)?\d{1,4}\s*W\b')
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
@@ -289,6 +290,16 @@ def consent_stamp(athlete):
     return athlete.health_data_consent_at.isoformat() if athlete.has_health_consent else None
 
 
+def library_stamp(saved):
+    """What a library entry's copy is sent with: for a plan's, the consent stamp. The rider's own aren't marked as a
+    plan's, so theirs only says that no withdrawal came after the entry was read."""
+    return consent_stamp(saved.athlete) if saved.from_plan else _own_stamp(saved.athlete)
+
+
+def _own_stamp(athlete):
+    return f'own:{athlete.figure_deletions}'
+
+
 def check_consent(athlete, request_data):
     """Refuses a new FTP, weight or threshold heart rate from a page opened before a withdrawal, which would put the
     deleted one back, also once consent is given again. `athlete` is locked. A rider who never withdrew needs no
@@ -309,6 +320,12 @@ def on_create(athlete, data, request_data):
     again. Nothing is taken out of what was sent."""
     notes, structure = data.get('notes') or '', data.get('structure')
     stamp, written = request_data.get('consent_stamp'), _holds_figures(notes, structure)
+    if str(stamp).startswith('own:') and not data.get('from_plan'):   # from an entry of the rider's own (library_stamp)
+        if stamp != _own_stamp(athlete):
+            raise StaleCopy
+        if written and not athlete.has_health_consent:
+            raise ValidationError({'detail': FIGURES_NEED_CONSENT})
+        return {'from_plan': True} if written else {}
     holds = written or _summary_beside_its_target(notes, structure)
     # Without the mark, what is sent may be typed, but not when it comes with the stamp of an earlier consent, however
     # it reads now, nor in the app's own words with no stamp once a withdrawal deleted them (an older page sends neither).
@@ -326,7 +343,7 @@ def on_create(athlete, data, request_data):
 
 class StaleCopy(APIException):
     status_code = 409
-    default_detail = 'This copy of a planned workout is out of date. Reload the page and add it again.'
+    default_detail = 'This copy of a workout is out of date. Reload the page and add it again.'
 
 
 class StaleEdit(APIException):
@@ -514,10 +531,8 @@ def _without_own_numbers(structure):
                   if isinstance(step.get(key), dict)}
         step = {**({'cadence': None} if 'cadence' in step else {}), **_only(step, 'kind', 'label', 'ramp'), **nested}
         if step.get('label'):
-            # With the bare letter it's power if the step aims there.
-            low, high = target.get('low') or 0, target.get('high') or 0
-            aimed = lambda found: '' if target.get('type') == 'power_watts' and low <= int(found[1]) <= high else found[0]
-            step['label'] = ' '.join(LABEL_WATTS.sub(aimed, LABEL_FIGURE.sub('', step['label'])).split())
+            by_letter = LABEL_WATTS.sub(lambda found: found[0] if found[1] else '', LABEL_FIGURE.sub('', step['label']))
+            step['label'] = ' '.join(by_letter.split())
         return {**step, 'instruction': _by_feel(instruction) if isinstance(instruction, str) else '',
                 'target': {'type': 'none'} if target.get('type', 'none') in (*OWN_NUMBERS, 'none') else target}
     return {**_only(structure, 'version'), 'steps': [clean(step) for step in _objects(structure.get('steps'))]}

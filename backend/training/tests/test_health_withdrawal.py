@@ -577,8 +577,10 @@ class HealthWithdrawalTests(TestCase):
             {'kind': 'recovery', 'label': 'Easy 5', 'instruction': '', 'target': {'type': 'none'}}]}])
 
     def test_a_steps_name_loses_only_the_figure(self):
-        for label, kept in (('Route 101 W', 'Route 101 W'), ('Climb 293 W', 'Climb'), ('Climb 285-300 W', 'Climb'), (f"{'9' * 5000} W", f"{'9' * 5000} W"), ('Tempo 147–163 bpm hard', 'Tempo hard'), ('Hold 95 watts', 'Hold'), ('20 min', '20 min')):
+        for label, kept in (('Route 101 W', 'Route 101 W'), ('Hwy 9 W climb', 'Hwy 9 W climb'), ('US-50 W', 'US-50 W'), ('Climb 293 W', 'Climb'), ('Climb 285-300 W', 'Climb'), (f"{'9' * 5000} W", f"{'9' * 5000} W"), ('Tempo 147–163 bpm hard', 'Tempo hard'), ('Hold 95 watts', 'Hold'), ('20 min', '20 min')):
             steps = {'version': 1, 'steps': [{'kind': 'work', 'label': label, 'target': {'type': 'power_watts', 'low': 285, 'high': 300}}]}
+            self.assertEqual(_without_own_numbers(steps)['steps'][0]['label'], kept)
+            steps['steps'][0]['target'] = {'type': 'none'}   # as someone may have changed it since
             self.assertEqual(_without_own_numbers(steps)['steps'][0]['label'], kept)
 
     def test_a_workout_added_from_todays_recommendation_loses_its_reasons(self):
@@ -683,6 +685,25 @@ class HealthWithdrawalTests(TestCase):
         self.withdraw()
         item = self.athlete.workouts.get()
         self.assertEqual((item.notes, item.structure['steps'][0]['target']['low'], item.from_plan), ('Eat early', 147, False))
+
+    def test_a_riders_own_library_entry_can_be_added_as_it_is(self):
+        steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': '', 'cadence': None, 'ramp': False,
+                                          'duration': {'type': 'time', 'seconds': 1200}, 'target': {'type': 'hr_bpm', 'low': 147, 'high': 163}}]}
+        SavedWorkout.objects.create(athlete=self.athlete, name='Mine', workout_type='Tempo', notes='2 × 20 min @ 147–163 bpm\nMeet at 9', structure=steps)
+        entry = lambda: self.client.get('/api/workout-library/').json()[0]
+        day = {'scheduled_date': self.today.isoformat()}
+        old = entry()
+        for consent in (None, True):   # while it's off, and once it's given again
+            if consent is None:
+                self.withdraw()
+            else:
+                self.post('/api/account/health-consent/', {'consent': True})
+            added = self.post('/api/workouts/', {**entry(), **day})
+            self.assertEqual(added.status_code, 201, added.content)
+            self.assertEqual((added.status_code, added.json()['notes'], added.json()['from_plan']), (201, old['notes'], False))
+            self.assertEqual(self.post('/api/workouts/', {**old, **day}).status_code, 409)   # read before the withdrawal
+        self.withdraw()
+        self.assertEqual({w.notes for w in self.athlete.workouts.all()}, {old['notes']})
 
     def test_the_guidances_ftp_is_known_by_its_full_name_too(self):
         plan = {'session_type': 'tempo', 'params': {}, 'guidance': {'summary': '2 × 12 min @ 76–90% FTP', 'power': 'Power: 223–264 W (from your Profile FTP of 293 W)'}}
