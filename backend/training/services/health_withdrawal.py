@@ -158,9 +158,11 @@ def _reasons_from_rides(plan):
 
 
 def marks_copy(workout, athlete):
-    """Whether a copy of `workout` is marked as a plan's (from_plan). While consent is off, one that still holds
-    figures, from a withdrawal before they were deleted, is marked too, so that the next clean-up finds the copy."""
-    return written_by_plan(workout) and not workout.figures_removed if athlete.has_health_consent else _workout_holds_figures(workout)
+    """Whether a copy of `workout` is marked as a plan's (from_plan). So is one of a
+    workout cleaned before, or planned without consent, if it holds figures or numbers someone typed: a later
+    withdrawal deletes them from the original, and has to find the copy."""
+    return written_by_plan(workout) and (
+        athlete.has_health_consent and not workout.figures_removed or _workout_holds_figures(workout) or _numbers_left(workout))
 
 
 def _held_by_version(workout, version):
@@ -315,7 +317,8 @@ def on_create(athlete, data, request_data):
     # it reads now, nor in the app's own words with no stamp once a withdrawal deleted them (an older page sends neither).
     copied = data.get('from_plan') or stamp is not None or (
         written and athlete.figure_deletions and athlete.has_health_consent)
-    if copied and (not athlete.has_health_consent or stamp != consent_stamp(athlete)):
+    # While consent is off the stamp offered is null, which has to be sent too.
+    if copied and ('consent_stamp' not in request_data or stamp != consent_stamp(athlete)):
         raise StaleCopy
     if holds and stamp is None and athlete.figure_deletions and athlete.has_health_consent:
         raise StaleCopy(SUMMARY_MAY_BE_OLD)   # typed or not can't be told, and the steps say the same without it
