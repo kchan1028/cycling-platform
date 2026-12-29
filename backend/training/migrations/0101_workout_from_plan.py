@@ -64,6 +64,9 @@ def mark_existing_copies(apps, schema_editor):
             versions = [{'notes': row.notes, 'structure': row.structure}, *(getattr(row, field) or {} for field in kept)]
             # Copying a pacing plan to another day left an empty plan; a workout someone built has none at all.
             pacing_copy = getattr(row, 'plan', None) == {}   # whatever its name and notes are now
+            # A library entry has no plan field, but keeps the name race pacing gave it unless the rider changed it.
+            if model == 'SavedWorkout' and row.name.startswith('Race pacing: '):
+                pacing_copy = 'power_watts' in json.dumps(row.structure)
             if pacing_copy or any(_written_by_app(version) for version in versions):
                 found.append(row.pk)
         for start in range(0, len(found), 500):

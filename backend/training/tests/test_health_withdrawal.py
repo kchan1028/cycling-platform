@@ -232,6 +232,12 @@ class HealthWithdrawalTests(TestCase):
             self.assertGreaterEqual(len(marked), 7)
         planned.refresh_from_db()
         self.assertFalse(planned.from_plan)
+        # A saved pacing plan whose words were all changed still has its name and its watts.
+        watts = {'version': 1, 'steps': [{'kind': 'work', 'instruction': 'Easy', 'target': {'type': 'power_watts', 'low': 270, 'high': 280}}]}
+        saved = [SavedWorkout.objects.create(athlete=self.athlete, name=name, workout_type='Race', notes='Eat early', structure=watts)
+                 for name in ('Race pacing: Hill', 'My intervals')]
+        import_module('training.migrations.0101_workout_from_plan').mark_existing_copies(apps, None)
+        self.assertEqual([SavedWorkout.objects.get(pk=item.pk).from_plan for item in saved], [True, False])
 
     PACING = ('Pacing plan for Hill: about 45 min at 266 W average, from CP 281 W and W′ 19.4 kJ, '
               'keeping 2.5 kJ of W′ for the finish.')
