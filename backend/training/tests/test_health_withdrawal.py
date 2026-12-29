@@ -16,7 +16,7 @@ from django.utils import timezone
 from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySummary, Workout
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
-from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build
+from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build, strength_session
 from training.services.health_withdrawal import LOAD_REASONS, STEP_FIGURES, SUMMARY_FIGURE, _workout_holds_figures, _by_feel, _guidance, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, _without_own_numbers, consent_stamp, content_version, holds_performance
 from training.services.training import recommendation
 from training.services.workout_block import copy_fields
@@ -265,12 +265,13 @@ class HealthWithdrawalTests(TestCase):
                          f"{_guidance(endurance)['summary']}\nHR: {_guidance(endurance)['hr']}")
         for guidance in ({}, None):
             self.assertEqual(_notes_without_figures('147–163 bpm\nBring a jacket', {**endurance, 'guidance': guidance}), 'Bring a jacket')
-        # The plan writes no figures for strength, so its sets and reps stay, changed or not, unless figures were put there.
-        strength = {'session_type': 'strength', 'params': {'notes': 'Dead bug — 3 × 8'}}
-        for notes in ('Dead bug — 3 × 8\nMeet at 9', '3 × 10 squats'):
-            self.assertEqual(_notes_without_figures(notes, strength), notes)
-        self.assertEqual(_notes_without_figures('Dead bug — 3 × 8\nSteady; flat or rolling terrain. RPE 3–4/10. HR 147–163 bpm.', strength), 'Dead bug — 3 × 8')
-        self.assertEqual(_notes_without_figures(f"Dead bug — 3 × 8\nHR: {endurance['guidance']['hr']}\nMeet at 9", strength), 'Dead bug — 3 × 8')
+        # The plan's own strength exercises stay as well, but not what someone typed or changed.
+        params = {'variant': 'A', 'level': 'restart'}
+        exercises = strength_session(params)['notes']
+        for typed in ('Weight 73 kg', 'HR 147–163 bpm', 'Meet at 9', '3 × 10 squats'):
+            for kept in (params, {**params, 'notes': exercises}):
+                self.assertEqual(_notes_without_figures(f'{exercises}\n{typed}\nSlowly', {'session_type': 'strength', 'params': kept}), f'{exercises}\nSlowly')
+            self.assertEqual(_notes_without_figures(f'{typed}\nSlowly', {'session_type': 'rest'}), 'Slowly')
 
     def test_numbers_typed_into_a_cleaned_workout_go_from_its_copies_too(self):
         plan = Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Race pacing: Hill', workout_type='Race',

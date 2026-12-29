@@ -25,9 +25,6 @@ NOTES_DELETED = {'objective': DELETED, 'hardest': [], 'recovery': '', 'watch': [
 # Targets that hold a rider's own numbers. A share of FTP or a zone number says nothing about the rider.
 OWN_NUMBERS = ('hr_bpm', 'power_watts')
 
-# What figures in the notes of a strength or rest day would come with.
-HEALTH_WORDS = re.compile(r'bpm|ftp|watt|heart|\bhr\b|pulse|threshold|\d\s*(?:w|kj)\b|pacing plan|readiness|fatigue', re.IGNORECASE)
-
 # A session's guidance holding the rider's own numbers (coaching/sessions.py:guidance).
 GUIDANCE_FIGURE = re.compile(r'\d (?:bpm|W)\b')
 # What race pacing writes (views/events.py:race_pacing_workout).
@@ -426,15 +423,14 @@ def _numbers_in(notes, structure, workout):
 def _notes_without_figures(notes, plan):
     """The notes without any line that has a number in it, since the plan's figures can't be told from what someone
     typed. The privacy policies and the withdrawal's confirmation say so. The plan's own text by feel stays, and takes
-    the place of its text with figures. It writes no figures for strength and rest days."""
+    the place of its text with figures. So do its strength exercises."""
     if not written_by_plan_details(plan):
         return notes
     session_type, texts = plan.get('session_type'), {}
-    if session_type in ('rest', 'strength'):
-        if not HEALTH_WORDS.search(notes):   # put there from another session
-            return notes
-        texts = {line: line for line in ((plan.get('params') or {}).get('notes') or '').splitlines() if line}
-    elif session_type:
+    if session_type == 'strength':
+        params = plan.get('params') or {}
+        texts = {line: line for notes_of in (params.get('notes') or '', lib.strength_session(params)['notes']) for line in notes_of.splitlines() if line}
+    elif session_type and session_type != 'rest':
         by_feel = {key: text for key, text in _guidance(plan).items() if isinstance(text, str) and text}
         texts = {text: text for text in by_feel.values()}
         texts.update({text: by_feel.get(key, '') for key, text in (plan.get('guidance') or {}).items()
