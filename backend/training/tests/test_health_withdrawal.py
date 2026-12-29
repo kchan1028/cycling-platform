@@ -17,7 +17,7 @@ from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySum
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build
-from training.services.health_withdrawal import LOAD_REASONS, STEP_FIGURES, SUMMARY_FIGURE, _workout_holds_figures, _by_feel, _guidance, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, _without_own_numbers, content_version, holds_performance
+from training.services.health_withdrawal import LOAD_REASONS, STEP_FIGURES, SUMMARY_FIGURE, _workout_holds_figures, _by_feel, _guidance, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, _without_own_numbers, consent_stamp, content_version, holds_performance
 from training.services.training import recommendation
 from training.services.workout_block import copy_fields
 
@@ -47,11 +47,13 @@ class HealthWithdrawalTests(TestCase):
 
     def withdraw(self):
         with patch('training.views.account.deauthorize'), self.captureOnCommitCallbacks(execute=True):
-            response = self.client.post('/api/account/health-consent/', {'consent': False}, content_type='application/json')
+            response = self.post('/api/account/health-consent/', {'consent': False})
         self.assertEqual(response.status_code, 200)
         self.athlete.refresh_from_db()
 
     def post(self, path, body):
+        if path.endswith('/health-consent/'):   # as the page does
+            body = {'consent_stamp': consent_stamp(Athlete.objects.get(pk=self.athlete.pk)), **body}
         return self.client.post(path, body, content_type='application/json')
 
     def test_ftp_weight_history_and_power_tests_go(self):
@@ -316,7 +318,7 @@ class HealthWithdrawalTests(TestCase):
         call_command('clean_accounts_without_consent', '--execute', stdout=StringIO())   # nor does the one-off clean-up take it
         self.assertEqual(self.athlete.saved_workouts.get().notes, 'Meet at 9')
 
-    def test_a_late_withdrawal_does_not_undo_a_consent_given_since(self):
+    def test_a_late_change_of_consent_does_not_undo_a_newer_one(self):
         stamp = lambda: self.client.get(f'/api/athletes/{self.athlete.pk}/').json()['consent_stamp']
         first = stamp()
         with patch('training.views.account.deauthorize') as deauthorize:
@@ -326,13 +328,17 @@ class HealthWithdrawalTests(TestCase):
             self.post('/api/account/health-consent/', {'consent': True})
             Athlete.objects.filter(pk=self.athlete.pk).update(ftp=301)
             deauthorize.reset_mock()
-            self.assertEqual(withdraw(first), 409)
+            self.assertEqual((withdraw(first), withdraw(None)), (409, 409))
             deauthorize.assert_not_called()
             self.athlete.refresh_from_db()
             self.assertEqual((self.athlete.ftp, self.athlete.has_health_consent, self.athlete.figure_deletions), (301, True, 1))
             self.assertEqual(withdraw(stamp()), 200)
         self.athlete.refresh_from_db()
         self.assertEqual((self.athlete.ftp, self.athlete.has_health_consent), (250, False))
+        for late in ('withdrawn-1', first, None):   # nor does giving consent undo a withdrawal
+            self.assertEqual(self.post('/api/account/health-consent/', {'consent': True, 'consent_stamp': late}).status_code, 409)
+        self.athlete.refresh_from_db()
+        self.assertFalse(self.athlete.has_health_consent)
 
     def test_a_withdrawal_deletes_numbers_typed_into_a_plan_by_feel(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(training_zones=None, performance_data_confirmed=False)

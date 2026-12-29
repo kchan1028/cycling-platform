@@ -281,17 +281,10 @@ def consent_stamp(athlete):
 
 def check_consent(athlete, request_data):
     """Refuses a new FTP, weight or threshold heart rate from a page opened before a withdrawal, which would put the
-    deleted one back, also once consent is given again. `athlete` is locked. A rider who never withdrew needs no
+    deleted one back, also once consent is given again; and a late change of the consent itself. `athlete` is locked. A rider who never withdrew needs no
     stamp, but one that is sent has to match."""
     stamp = request_data.get('consent_stamp')
     if (stamp is not None or athlete.figure_deletions) and stamp != consent_stamp(athlete):
-        raise StalePage
-
-
-def check_withdrawal(athlete, request_data):
-    """Refuses a withdrawal of an earlier consent than the one in force. `athlete` is locked. With consent off there is
-    nothing newer to protect."""
-    if athlete.has_health_consent and request_data.get('consent_stamp') not in (None, consent_stamp(athlete)):
         raise StalePage
 
 

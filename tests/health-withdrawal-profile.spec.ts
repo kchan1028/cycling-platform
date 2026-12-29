@@ -66,9 +66,9 @@ async function stubApp(page: Page, ftp = 262, confirmedBefore = true) {
   const reply = (json: unknown, status = 200) => route.fulfill({status, contentType: 'application/json', body: JSON.stringify(json)});
   if (pathname.endsWith('/account/health-consent/')) {
    const sent = route.request().postDataJSON();
-   if (!sent.consent && sent.consent_stamp !== athlete.consent_stamp) return reply({detail: 'Out of date.'}, 409);   // each names the consent it withdraws
+   if (sent.consent_stamp !== athlete.consent_stamp) return reply({detail: 'Out of date.'}, 409);   // each names what it changes
    consent = sent.consent;
-   if (!consent) athlete = {...athlete, ftp: 250, weight_kg: 75, performance_data_confirmed: false, consent_stamp: null};
+   if (!consent) athlete = {...athlete, ftp: 250, weight_kg: 75, performance_data_confirmed: false, consent_stamp: `withdrawn-${given}`};
    else athlete = {...athlete, consent_stamp: `given-${++given}`};
    return reply({health_consent: consent, athlete});
   }
