@@ -44,7 +44,7 @@ SUMMARY_FIGURE = re.compile(r'^(?:Easy · |\d+ × [\d.]+ (?:min|s) [@·] (?:\d+�
 PLAN_SUMMARY = re.compile(SUMMARY_FIGURE.pattern + r'|^\s*(?:<|\d{1,3}–)\d{1,3} bpm\s*$', re.MULTILINE)
 # The rider's figures as the app words them in a session's or pacing plan's notes, and in a step's instruction.
 NOTE_FIGURES = re.compile(r'bpm \(from your (?:heart-rate|Strava HR) zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
-                          + PACING_SENTENCE.pattern)
+                          r'Current FTP is \d+ W and weekly availability is about|' + PACING_SENTENCE.pattern)
 # Parts of those sentences that only they have, which an edited one still in a note after cleaning gives away.
 NOTE_FRAGMENT = re.compile(r'from your (?:heart-rate|Strava HR) zones|from your (?:Profile|This Week|Strava) FTP|Pacing plan for[^\n]*\d\s*(?:W\b|watts?\b|min at\b)|\bW average\b.*\bfrom CP \d|'
                            r'of W′ for the finish', re.IGNORECASE)
@@ -76,8 +76,14 @@ RIDELESS_WHY = re.compile('|'.join((
     r'[^.]* of steady aerobic riding keeps your weekday routine going \(0 weekday riding days in the last 4 weeks\) without adding a hard day\.',
     r"Intensity exposure: unknown — No rides in the last 14 days\. This is the week's structured session\.",
     r'Strava shows no strength sessions in the last 8 weeks, so this starts light\.\D*')))
-# In a step's name, where only a person puts one. Watts by the letter alone need three digits: "Route 66 W" is no power.
-LABEL_FIGURE = re.compile(r'(?:\d+\s*[–-]\s*)?(?:\d+\s*(?i:bpm|watts?)|\d{3,4}\s*[Ww])\b')
+# In a step's name, where only a person puts one. A bare W can also mean west, as in "Route 101 W".
+LABEL_FIGURE = re.compile(r'(?:\d+\s*[–-]\s*)?\d+\s*(?i:bpm|watts?)\b')
+LABEL_WATTS = re.compile(r'(?:\d+\s*[–-]\s*)?(\d+)\s*W\b')
+# Why Today recommends a workout, which its calendar copy has as notes (services/training.py:recommendation). It comes
+# from the load of recent rides.
+LOAD_REASONS = ('Readiness and fatigue suggest reducing intensity today.',
+                'Readiness is high and fatigue is controlled, making today suitable for quality intensity.',
+                'Current load supports productive endurance without adding excessive fatigue.')
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
@@ -273,7 +279,7 @@ def _clean_snapshot(workout, structure, notes):
 def _clean_copy(copy):
     """A calendar or library copy without a plan's own details. What the plan first wrote isn't kept with it, so its
     notes count as edited."""
-    copy.notes = _lines_without_numbers(copy.notes or '')
+    copy.notes = '\n'.join(line for line in _lines_without_numbers(copy.notes or '').split('\n') if line not in LOAD_REASONS)
     copy.structure = _without_own_numbers(copy.structure)
 
 
@@ -496,7 +502,10 @@ def _without_own_numbers(structure):
                   if isinstance(step.get(key), dict)}
         step = {**({'cadence': None} if 'cadence' in step else {}), **_only(step, 'kind', 'label', 'ramp'), **nested}
         if step.get('label'):
-            step['label'] = ' '.join(LABEL_FIGURE.sub('', step['label']).split())
+            # With the bare letter it's power if the step aims there.
+            low, high = target.get('low') or 0, target.get('high') or 0
+            aimed = lambda found: '' if target.get('type') == 'power_watts' and low <= int(found[1]) <= high else found[0]
+            step['label'] = ' '.join(LABEL_WATTS.sub(aimed, LABEL_FIGURE.sub('', step['label'])).split())
         return {**step, 'instruction': _by_feel(instruction) if isinstance(instruction, str) else '',
                 'target': {'type': 'none'} if target.get('type', 'none') in (*OWN_NUMBERS, 'none') else target}
     return {**_only(structure, 'version'), 'steps': [clean(step) for step in _objects(structure.get('steps'))]}

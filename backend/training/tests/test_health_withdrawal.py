@@ -4,6 +4,7 @@ import re
 from datetime import timedelta
 from importlib import import_module
 from io import StringIO
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.apps import apps
@@ -16,7 +17,8 @@ from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySum
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build
-from training.services.health_withdrawal import STEP_FIGURES, SUMMARY_FIGURE, _by_feel, _holds_any, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, _without_own_numbers, content_version, holds_performance
+from training.services.health_withdrawal import LOAD_REASONS, STEP_FIGURES, SUMMARY_FIGURE, _by_feel, _holds_any, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, _without_own_numbers, content_version, holds_performance
+from training.services.training import recommendation
 from training.services.workout_block import copy_fields
 
 HR_ZONES = [[0, 121], [121, 147], [147, 163], [163, 179], [179, None]]
@@ -575,9 +577,27 @@ class HealthWithdrawalTests(TestCase):
             {'kind': 'recovery', 'label': 'Easy 5', 'instruction': '', 'target': {'type': 'none'}}]}])
 
     def test_a_steps_name_loses_only_the_figure(self):
-        for label, kept in (('Route 66 W', 'Route 66 W'), ('Climb 293 W', 'Climb'), ('Tempo 147–163 bpm hard', 'Tempo hard'), ('Hold 95 watts', 'Hold'), ('20 min', '20 min')):
-            steps = {'version': 1, 'steps': [{'kind': 'work', 'label': label, 'target': {'type': 'none'}}]}
+        for label, kept in (('Route 101 W', 'Route 101 W'), ('Climb 293 W', 'Climb'), ('Climb 285-300 W', 'Climb'), ('Tempo 147–163 bpm hard', 'Tempo hard'), ('Hold 95 watts', 'Hold'), ('20 min', '20 min')):
+            steps = {'version': 1, 'steps': [{'kind': 'work', 'label': label, 'target': {'type': 'power_watts', 'low': 285, 'high': 300}}]}
             self.assertEqual(_without_own_numbers(steps)['steps'][0]['label'], kept)
+
+    def test_a_workout_added_from_todays_recommendation_loses_its_reasons(self):
+        reasons = lambda: recommendation(SimpleNamespace(readiness=90, form=0), self.athlete)['reasons']
+        for reason in reasons()[:1]:
+            self.assertIn(reason, LOAD_REASONS)
+        notes = '\n'.join([*reasons(), 'With Sam'])
+        self.assertIn('Current FTP is 293 W', notes)
+        old = [Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Old', notes=notes),
+               SavedWorkout.objects.create(athlete=self.athlete, name='Old', notes=notes)]   # from before copies were marked
+        import_module('training.migrations.0101_workout_from_plan').mark_existing_copies(apps, None)
+        self.withdraw()
+        for item in old:
+            item.refresh_from_db()
+            self.assertEqual(item.notes, 'With Sam')
+        # While consent is off they name no FTP, so the copy can still be added.
+        body = {'name': 'Today', 'workout_type': 'Endurance', 'scheduled_date': self.today.isoformat(), 'notes': '\n'.join(reasons())}
+        self.assertNotIn('FTP', body['notes'])
+        self.assertEqual(self.post('/api/workouts/', body).status_code, 201)
 
     def test_nothing_but_what_steps_are_made_of_stays_in_old_ones(self):
         inner = {'kind': 'work', 'label': 'Climb', 'target': {'type': 'power_watts', 'low': 270, 'high': 280}}

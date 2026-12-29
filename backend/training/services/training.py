@@ -89,7 +89,9 @@ def recommendation(state, athlete, has_load=True):
     else:
         tag = 'default'
         reasons.append('Current load supports productive endurance without adding excessive fatigue.')
-    reasons.append(f'Current FTP is {athlete.ftp} W and weekly availability is about {athlete.weekly_hours:g} hours.')
+    # Without training data consent there's only a placeholder FTP, and a calendar copy may not name one.
+    reasons.append(f'Current FTP is {athlete.ftp} W and weekly availability is about {athlete.weekly_hours:g} hours.'
+                   if athlete.has_health_consent else f'Weekly availability is about {athlete.weekly_hours:g} hours.')
 
     # Which structured plan backs each scenario is a DB row (tagged via
     # WorkoutTemplate.recommendation_tag) rather than hardcoded here, so a
