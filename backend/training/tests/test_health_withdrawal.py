@@ -696,7 +696,8 @@ class HealthWithdrawalTests(TestCase):
             {'kind': 'recovery', 'label': 'Easy 5', 'instruction': '', 'target': {'type': 'none'}}]}])
 
     def test_a_steps_name_loses_only_the_figure(self):
-        for label, kept in (('Climb 275 W on +4.0% for 0.9 km, about 3 min', 'Climb +4.0% for 0.9 km'), ('Route 101 W', 'Route 101 W'), ('Hwy 9 W climb', 'Hwy 9 W climb'), ('US-50 W', 'US-50 W'), ('Climb 293 w', 'Climb'), ('Climb 281.5 W', 'Climb'), ('Climb 281,5–290,5 w', 'Climb'), ('Tempo 147.5 bpm', 'Tempo'), ('Climb 293 W', 'Climb'), ('Climb 285-300 W', 'Climb'), (f"{'9' * 5000} W", f"{'9' * 5000} W"), ('Tempo 147–163 bpm hard', 'Tempo hard'), ('Hold 95 watts', 'Hold'), ('20 min', '20 min')):
+        for label, kept in (('Climb 275 W on +4.0% for 0.9 km, about 3 min', 'Climb +4.0% for 0.9 km'), ('Route 101 W', 'Route 101 W'), ('Hwy 9 W climb', 'Hwy 9 W climb'), ('US-50 W', 'US-50 W'), ('Climb 293 w', 'Climb'), ('Climb 281.5 W', 'Climb'), ('Climb 281,5–290,5 w', 'Climb'), ('Tempo 147.5 bpm', 'Tempo'), ('Climb 293 W', 'Climb'), ('Climb 285-300 W', 'Climb'), (f"{'9' * 5000} W", f"{'9' * 5000} W"), ('Tempo 147–163 bpm hard', 'Tempo hard'), ('Hold 95 watts', 'Hold'), ('20 min', '20 min'), *((f'Tempo {low}{to}{high}', 'Tempo') for to in (' to ', ' TO ', ' and ', ' or ', '—', ' — ', '−', '‑', '‒', '/', '~', ' - ')
+                              for low, high in (('147', '163 bpm'), ('147 bpm', '163 bpm'), ('285', '300 W'), ('285 W', '300 W'), ('285 watts', '300 watts')))):
             steps = {'version': 1, 'steps': [{'kind': 'work', 'label': label, 'target': {'type': 'power_watts', 'low': 285, 'high': 300}}]}
             self.assertEqual(_without_own_numbers(steps)['steps'][0]['label'], kept)
             steps['steps'][0]['target'] = {'type': 'none'}   # as someone may have changed it since

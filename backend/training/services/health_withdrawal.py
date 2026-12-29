@@ -82,9 +82,10 @@ RIDELESS_WHY = re.compile('|'.join((
     r"Intensity exposure: unknown — No rides in the last 14 days\. This is the week's structured session\.",
     r'Strava shows no strength sessions in the last 8 weeks, so this starts light\.\D*')))
 # In a step's name, where only a person puts one. A bare W after a road's number means west, as in "Route 101 W".
-LABEL_FIGURE = re.compile(r'(?<!\d)(?<!\d[.,])(?:\d[\d.,]*\s*[–-]\s*)?\d[\d.,]*\s*(?i:bpm|watts?)\b')
+RANGE_TO = r'\s*(?i:bpm|watts?|w)?\s*(?:[-‐-―−~/]|(?i:to|and|or)\b)\s*'   # between a range's two numbers: any dash, or a word
+LABEL_FIGURE = re.compile(rf'(?<!\d)(?<!\d[.,])(?:\d[\d.,]*{RANGE_TO})?\d[\d.,]*\s*(?i:bpm|watts?)\b')
 LABEL_WATTS = re.compile(r'(\b(?i:route|rte?|road|rd|highway|hwy|interstate|freeway|exit|street|st|avenue|ave|us|sr|cr|i)\b\.?[\s#-]*)?'
-                         r'(?<!\d)(?<!\d[.,])(?:\d{1,4}(?:[.,]\d+)?\s*[–-]\s*)?\d{1,4}(?:[.,]\d+)?\s*[Ww]\b')
+                         r'(?<!\d)(?<!\d[.,])(?:\d{1,4}(?:[.,]\d+)?' + RANGE_TO + r')?\d{1,4}(?:[.,]\d+)?\s*[Ww]\b')
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
