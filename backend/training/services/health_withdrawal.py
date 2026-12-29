@@ -499,7 +499,7 @@ def _without_own_numbers(structure):
                   if isinstance(step.get(key), dict)}
         step = {**({'cadence': None} if 'cadence' in step else {}), **_only(step, 'kind', 'label', 'ramp'), **nested}
         if step.get('label'):
-            by_letter = LABEL_WATTS.sub(lambda found: found[0] if found[1] else '', LABEL_FIGURE.sub('', step['label']))
+            by_letter = LABEL_WATTS.sub(lambda found: found[0] if found[1] else '', LABEL_FIGURE.sub('', _without_load_reasons(step['label'])))
             step['label'] = ' '.join(by_letter.split())
         return {**step, 'instruction': _by_feel(instruction) if isinstance(instruction, str) else '',
                 'target': {'type': 'none'} if target.get('type', 'none') in (*OWN_NUMBERS, 'none') else target}
@@ -509,6 +509,7 @@ def _without_own_numbers(structure):
 def _by_feel(instruction):
     """A step's instruction without the sentences that have a number in them, except the app's own by feel ones. As
     with notes, a figure someone reworded can't be told from any other number."""
+    instruction = _without_load_reasons(instruction)
     road = PACING_STEP.fullmatch(instruction)
     if road:
         return road[1]

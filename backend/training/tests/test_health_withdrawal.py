@@ -335,6 +335,19 @@ class HealthWithdrawalTests(TestCase):
         self.withdraw()
         self.assertEqual((self.athlete.ftp, self.athlete.settings_history.count(), self.athlete.figure_deletions), (250, 0, 1))
 
+    def test_the_load_of_recent_rides_goes_from_steps_too(self):
+        steps = lambda text, label: {'version': 1, 'steps': [{'kind': 'work', 'label': label, 'instruction': text, 'target': {'type': 'none'}}]}
+        for reason in LOAD_REASONS:
+            cleaned = _without_own_numbers(steps(f'{reason} Bring a jacket.', f'Easy {reason}'))
+            self.assertEqual((cleaned['steps'][0]['instruction'], cleaned['steps'][0]['label']), ('Bring a jacket.', 'Easy'))
+        Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Copy', workout_type='Tempo', from_plan=True,
+                               structure=steps(LOAD_REASONS[0], 'Easy'), assigned_snapshot={'notes': '', 'structure': steps(LOAD_REASONS[1], 'Easy')})
+        SavedWorkout.objects.create(athlete=self.athlete, name='Copy', workout_type='Tempo', from_plan=True, structure=steps(LOAD_REASONS[2], 'Easy'))
+        self.withdraw()
+        workout = self.athlete.workouts.get()
+        for kept in (workout.structure, workout.assigned_snapshot['structure'], self.athlete.saved_workouts.get().structure):
+            self.assertEqual(kept['steps'][0]['instruction'], '')
+
     def test_giving_consent_twice_keeps_open_pages_current(self):
         stamp = consent_stamp(self.athlete)
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_version=settings.HEALTH_CONSENT_VERSION)
