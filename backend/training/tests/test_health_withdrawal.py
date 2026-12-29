@@ -425,11 +425,15 @@ class HealthWithdrawalTests(TestCase):
             self.assertEqual((fresh.status_code, fresh.json()['notes']), (200, ('Meet at 9\n' + now['notes']).strip()))
         # A copy of a plan that is by feel now can be used, and is marked for the number typed into it.
         by_feel = self.post(f'/api/workouts/{session.pk}/save-to-library/', {}).json()
-        self.assertEqual((by_feel['from_plan'], by_feel['consent_stamp']), (True, None))
+        self.assertEqual((by_feel['from_plan'], by_feel['consent_stamp']), (True, 'withdrawn-1'))
         used = self.post('/api/workouts/', {**by_feel, **day})
         self.assertEqual((used.status_code, used.json()['from_plan']), (201, True))
         self.assertIn('Meet at 9', used.json()['notes'])
         self.assertEqual(self.post('/api/workouts/', {**{k: v for k, v in by_feel.items() if k != 'consent_stamp'}, **day}).status_code, 409)
+        # Once consent was given and withdrawn again, that copy is from before the last withdrawal.
+        self.post('/api/account/health-consent/', {'consent': True})
+        self.withdraw()
+        self.assertEqual(self.post('/api/workouts/', {**by_feel, **day}).status_code, 409)
         typed = {**day, 'name': 'Intervals', 'workout_type': 'Tempo', 'notes': '2 × 20 min @ 147–163 bpm\nMeet at 9'}
         self.assertEqual(self.post('/api/workouts/', typed).json()['notes'], typed['notes'])
         # Nor in two halves: steps first, then the summary that goes with them.
@@ -678,14 +682,13 @@ class HealthWithdrawalTests(TestCase):
             self.assertEqual(self.post(path, {**sent, 'notes': '147–163 bpm\nEat early'}).status_code, 409)   # an endurance ride's
         own = self.post('/api/workouts/', {**sent, 'notes': 'Eat early'})   # as it tells the rider to
         self.assertEqual((own.status_code, own.json()['from_plan']), (201, False))
-        # Nor added in an edit, so that the workout stays the rider's own.
-        refused = self.client.patch(f"/api/workouts/{own.json()['id']}/", {'notes': notes, 'content_version': own.json()['content_version']},
+        # Added in an edit it's typed since, which the version shows, and the workout stays the rider's own.
+        added = self.client.patch(f"/api/workouts/{own.json()['id']}/", {'notes': notes, 'content_version': own.json()['content_version']},
                                    content_type='application/json')
-        self.assertEqual(refused.status_code, 409)
-        self.assertIn('Take it out of the notes', refused.json()['detail'])
+        self.assertEqual(added.status_code, 200)
         self.withdraw()
         item = self.athlete.workouts.get()
-        self.assertEqual((item.notes, item.structure['steps'][0]['target']['low'], item.from_plan), ('Eat early', 147, False))
+        self.assertEqual((item.notes, item.structure['steps'][0]['target']['low'], item.from_plan), (notes, 147, False))
 
     def test_a_riders_own_library_entry_can_be_added_as_it_is(self):
         steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Tempo', 'instruction': '', 'cadence': None, 'ramp': False,

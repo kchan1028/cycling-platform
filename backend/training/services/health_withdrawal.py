@@ -287,8 +287,11 @@ def _clean_copy(copy):
 
 
 def consent_stamp(athlete):
-    """Which giving of consent it is now. A plan's copy waiting in a form carries it (views that offer such copies)."""
-    return athlete.health_data_consent_at.isoformat() if athlete.has_health_consent else None
+    """Which giving of consent it is now, or after which withdrawal; null for a rider who did neither. A plan's copy
+    waiting in a form carries it (views that offer such copies)."""
+    if athlete.has_health_consent:
+        return athlete.health_data_consent_at.isoformat()
+    return f'withdrawn-{athlete.figure_deletions}' if athlete.figure_deletions else None
 
 
 def check_consent(athlete, request_data):
@@ -317,7 +320,7 @@ def on_create(athlete, data, request_data):
     # it reads now, nor in the app's own words with no stamp once a withdrawal deleted them (an older page sends neither).
     copied = data.get('from_plan') or stamp is not None or (
         written and athlete.figure_deletions and athlete.has_health_consent)
-    # While consent is off the stamp offered is null, which has to be sent too.
+    # For a rider who never gave consent the stamp offered is null, which has to be sent too.
     if copied and ('consent_stamp' not in request_data or stamp != consent_stamp(athlete)):
         raise StaleCopy
     if holds and stamp is None and athlete.figure_deletions and athlete.has_health_consent:
@@ -362,16 +365,13 @@ def on_edit(athlete, workout, data, request_data):
     added = changed and _summary_beside_its_target(notes, structure) - _summary_beside_its_target(workout.notes or '', workout.structure)
     if changed and not athlete.has_health_consent and (written or added):
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
-    if added and athlete.figure_deletions and not written:   # as in on_create: neither kept for good nor marked as the plan's
-        raise StaleEdit(SUMMARY_MAY_BE_OLD)
     return {'from_plan': True, 'figures_removed': False} if written else {}
 
 
 def content_version(workout, athlete):
     """Identifies a workout's notes and steps as they are now, and the consent they are read under: a withdrawal can
-    leave them unchanged, and a form opened before it is out of date all the same. The stamp alone would repeat, being
-    null whenever consent is off."""
-    read = [workout.notes, workout.structure, consent_stamp(athlete), athlete.figure_deletions]
+    leave them unchanged, and a form opened before it is out of date all the same."""
+    read = [workout.notes, workout.structure, consent_stamp(athlete)]
     return hashlib.sha256(json.dumps(read, sort_keys=True).encode()).hexdigest()[:16]
 
 
