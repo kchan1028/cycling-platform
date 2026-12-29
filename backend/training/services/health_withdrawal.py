@@ -47,7 +47,7 @@ NOTE_FIGURES = re.compile(r'bpm \(from your (?:heart-rate|Strava HR) zones\)|fro
                           r'Current FTP is \d+ W and weekly availability is about|' + PACING_SENTENCE.pattern)
 # Parts of those sentences that only they have, which an edited one still in a note after cleaning gives away.
 NOTE_FRAGMENT = re.compile(r'from your (?:heart-rate|Strava HR) zones|from your (?:Profile|This Week|Strava) FTP|Pacing plan for[^\n]*\d\s*(?:W\b|watts?\b|min at\b)|\bW average\b.*\bfrom CP \d|'
-                           r'of W′ for the finish', re.IGNORECASE)
+                           r'of W′ for the finish|Current FTP is \d', re.IGNORECASE)
 # How the planner says to ride a step, which comes before the effort and the figure (coaching/sessions.py:build). A rider
 # may write those two alone.
 STEP_CUES = ('Even pacing.', 'Steady; flat or rolling terrain.', 'Hard but controlled; opens the legs.', 'Spin 85–95 rpm, no efforts.',
@@ -78,7 +78,7 @@ RIDELESS_WHY = re.compile('|'.join((
     r'Strava shows no strength sessions in the last 8 weeks, so this starts light\.\D*')))
 # In a step's name, where only a person puts one. A bare W can also mean west, as in "Route 101 W".
 LABEL_FIGURE = re.compile(r'(?:\d+\s*[–-]\s*)?\d+\s*(?i:bpm|watts?)\b')
-LABEL_WATTS = re.compile(r'(?:\d+\s*[–-]\s*)?(\d+)\s*W\b')
+LABEL_WATTS = re.compile(r'(?:(?<!\d)\d{1,4}\s*[–-]\s*)?(?<!\d)(\d{1,4})\s*W\b')
 # Why Today recommends a workout, which its calendar copy has as notes (services/training.py:recommendation). It comes
 # from the load of recent rides.
 LOAD_REASONS = ('Readiness and fatigue suggest reducing intensity today.',
@@ -279,7 +279,7 @@ def _clean_snapshot(workout, structure, notes):
 def _clean_copy(copy):
     """A calendar or library copy without a plan's own details. What the plan first wrote isn't kept with it, so its
     notes count as edited."""
-    copy.notes = '\n'.join(line for line in _lines_without_numbers(copy.notes or '').split('\n') if line not in LOAD_REASONS)
+    copy.notes = _lines_without_numbers(copy.notes or '')
     copy.structure = _without_own_numbers(copy.structure)
 
 
@@ -472,7 +472,9 @@ def _without_plan_text(notes, plan):
 
 
 def _lines_without_numbers(notes):
-    return '\n'.join(line for line in notes.split('\n') if not re.search(r'\d', line))
+    """The lines a person's figures can't be in, whatever the line endings. The app's words about the load of recent
+    rides have no number but come from them, so they go too."""
+    return '\n'.join(line for line in re.split(r'\r\n?|\n', notes) if not re.search(r'\d', line) and line.strip() not in LOAD_REASONS)
 
 
 def _guidance(plan):

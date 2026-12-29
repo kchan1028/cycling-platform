@@ -577,7 +577,7 @@ class HealthWithdrawalTests(TestCase):
             {'kind': 'recovery', 'label': 'Easy 5', 'instruction': '', 'target': {'type': 'none'}}]}])
 
     def test_a_steps_name_loses_only_the_figure(self):
-        for label, kept in (('Route 101 W', 'Route 101 W'), ('Climb 293 W', 'Climb'), ('Climb 285-300 W', 'Climb'), ('Tempo 147–163 bpm hard', 'Tempo hard'), ('Hold 95 watts', 'Hold'), ('20 min', '20 min')):
+        for label, kept in (('Route 101 W', 'Route 101 W'), ('Climb 293 W', 'Climb'), ('Climb 285-300 W', 'Climb'), (f"{'9' * 5000} W", f"{'9' * 5000} W"), ('Tempo 147–163 bpm hard', 'Tempo hard'), ('Hold 95 watts', 'Hold'), ('20 min', '20 min')):
             steps = {'version': 1, 'steps': [{'kind': 'work', 'label': label, 'target': {'type': 'power_watts', 'low': 285, 'high': 300}}]}
             self.assertEqual(_without_own_numbers(steps)['steps'][0]['label'], kept)
 
@@ -588,6 +588,9 @@ class HealthWithdrawalTests(TestCase):
         notes = '\n'.join([*reasons(), 'With Sam'])
         self.assertIn('Current FTP is 293 W', notes)
         old = [Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Old', notes=notes),
+               Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Old', notes=notes.replace('\n', '\r\n')),
+               Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='By feel', notes=notes,
+                                      plan={'session_type': 'tempo', 'params': {}, 'guidance': {'summary': '2 × 12 min by feel'}}),
                SavedWorkout.objects.create(athlete=self.athlete, name='Old', notes=notes)]   # from before copies were marked
         import_module('training.migrations.0101_workout_from_plan').mark_existing_copies(apps, None)
         self.withdraw()
