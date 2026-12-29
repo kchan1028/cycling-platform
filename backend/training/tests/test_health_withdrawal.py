@@ -582,7 +582,7 @@ class HealthWithdrawalTests(TestCase):
             self.assertEqual(_without_own_numbers(steps)['steps'][0]['label'], kept)
 
     def test_a_workout_added_from_todays_recommendation_loses_its_reasons(self):
-        reasons = lambda: recommendation(SimpleNamespace(readiness=90, form=0), self.athlete)['reasons']
+        reasons = lambda has_load=True: recommendation(SimpleNamespace(readiness=90, form=0), self.athlete, has_load)['reasons']
         for reason in reasons()[:1]:
             self.assertIn(reason, LOAD_REASONS)
         notes = '\n'.join([*reasons(), 'With Sam'])
@@ -597,8 +597,17 @@ class HealthWithdrawalTests(TestCase):
         for item in old:
             item.refresh_from_db()
             self.assertEqual(item.notes, 'With Sam')
+        # Alone, or with a comment on the same line.
+        self.post('/api/account/health-consent/', {'consent': True})
+        Workout.objects.filter(athlete=self.athlete).delete()
+        for reason in LOAD_REASONS:
+            for plan in (None, {'session_type': 'tempo', 'params': {}, 'guidance': {'summary': '2 × 12 min by feel'}}):
+                Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Old', notes=f'{reason} With Sam', plan=plan)
+        import_module('training.migrations.0101_workout_from_plan').mark_existing_copies(apps, None)
+        self.withdraw()
+        self.assertEqual({w.notes.strip() for w in self.athlete.workouts.all()}, {'With Sam'})
         # While consent is off they name no FTP, so the copy can still be added.
-        body = {'name': 'Today', 'workout_type': 'Endurance', 'scheduled_date': self.today.isoformat(), 'notes': '\n'.join(reasons())}
+        body = {'name': 'Today', 'workout_type': 'Endurance', 'scheduled_date': self.today.isoformat(), 'notes': '\n'.join(reasons(has_load=False))}   # the rides are gone
         self.assertNotIn('FTP', body['notes'])
         self.assertEqual(self.post('/api/workouts/', body).status_code, 201)
 
@@ -663,6 +672,7 @@ class HealthWithdrawalTests(TestCase):
             refused = self.post(path, {**sent, 'notes': notes})
             self.assertEqual(refused.status_code, 409)
             self.assertIn('Take it out of the notes', refused.json()['detail'])
+            self.assertEqual(self.post(path, {**sent, 'notes': '147–163 bpm\nEat early'}).status_code, 409)   # an endurance ride's
         own = self.post('/api/workouts/', {**sent, 'notes': 'Eat early'})   # as it tells the rider to
         self.assertEqual((own.status_code, own.json()['from_plan']), (201, False))
         # Nor added in an edit, so that the workout stays the rider's own.

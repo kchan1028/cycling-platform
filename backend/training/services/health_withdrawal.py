@@ -41,10 +41,17 @@ ROAD = re.compile(r'[+-][\d.]+% for [\d.]+ km')
 # for the same range it's a reason to refuse it while consent is off.
 SUMMARY_FIGURE = re.compile(r'^(?:Easy · |\d+ × [\d.]+ (?:min|s) [@·] (?:\d+–\d+ rpm · )?)(?:<|(\d{1,3})–)(\d{1,3}) bpm\b', re.MULTILINE)
 # In a workout a plan wrote, a range alone on its line too: an endurance ride's whole summary.
-PLAN_SUMMARY = re.compile(SUMMARY_FIGURE.pattern + r'|^\s*(?:<|\d{1,3}–)\d{1,3} bpm\s*$', re.MULTILINE)
+RANGE_ALONE = re.compile(r'^\s*(?:<|(\d{1,3})–)(\d{1,3}) bpm\s*$', re.MULTILINE)
+PLAN_SUMMARY = re.compile(f'{SUMMARY_FIGURE.pattern}|{RANGE_ALONE.pattern}', re.MULTILINE)
+# Why Today recommends a workout, which its calendar copy has as notes (services/training.py:recommendation). It comes
+# from the load of recent rides.
+LOAD_REASONS = ('Readiness and fatigue suggest reducing intensity today.',
+                'Readiness is high and fatigue is controlled, making today suitable for quality intensity.',
+                'Current load supports productive endurance without adding excessive fatigue.')
 # The rider's figures as the app words them in a session's or pacing plan's notes, and in a step's instruction.
 NOTE_FIGURES = re.compile(r'bpm \(from your (?:heart-rate|Strava HR) zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
-                          r'Current FTP is \d+ W and weekly availability is about|' + PACING_SENTENCE.pattern)
+                          r'Current FTP is \d+ W and weekly availability is about|'
+                          + '|'.join(map(re.escape, LOAD_REASONS)) + '|' + PACING_SENTENCE.pattern)
 # Parts of those sentences that only they have, which an edited one still in a note after cleaning gives away.
 NOTE_FRAGMENT = re.compile(r'from your (?:heart-rate|Strava HR) zones|from your (?:Profile|This Week|Strava) FTP|Pacing plan for[^\n]*\d\s*(?:W\b|watts?\b|min at\b)|\bW average\b.*\bfrom CP \d|'
                            r'of W′ for the finish|Current FTP is \d', re.IGNORECASE)
@@ -79,11 +86,6 @@ RIDELESS_WHY = re.compile('|'.join((
 # In a step's name, where only a person puts one. A bare W can also mean west, as in "Route 101 W".
 LABEL_FIGURE = re.compile(r'(?:\d+\s*[–-]\s*)?\d+\s*(?i:bpm|watts?)\b')
 LABEL_WATTS = re.compile(r'(?:(?<!\d)\d{1,4}\s*[–-]\s*)?(?<!\d)(\d{1,4})\s*W\b')
-# Why Today recommends a workout, which its calendar copy has as notes (services/training.py:recommendation). It comes
-# from the load of recent rides.
-LOAD_REASONS = ('Readiness and fatigue suggest reducing intensity today.',
-                'Readiness is high and fatigue is controlled, making today suitable for quality intensity.',
-                'Current load supports productive endurance without adding excessive fatigue.')
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
@@ -392,7 +394,7 @@ def _summary_beside_its_target(notes, structure):
     both."""
     ranges = {(target.get('low'), target.get('high')) for target in _targets(structure) if target.get('type') == 'hr_bpm'
               and isinstance(target.get('low'), (int, float, type(None))) and isinstance(target.get('high'), (int, float))}
-    return ranges & {(int(low or 0), int(high)) for low, high in SUMMARY_FIGURE.findall(notes)}
+    return ranges & {(int(low or 0), int(high)) for low, high in SUMMARY_FIGURE.findall(notes) + RANGE_ALONE.findall(notes)}
 
 
 def _targets(structure):
@@ -410,7 +412,7 @@ def _notes_without_figures(notes, plan):
     can't hold a figure. The privacy policies say so. That goes too for a second, edited copy of its text,
     known by its wording or its numbers, for its wording put back into a session after an earlier withdrawal took it
     out, and for a session whose guidance wasn't kept, so that what the plan wrote isn't known."""
-    notes = _without_plan_text(notes, plan)
+    notes = _without_plan_text(_without_load_reasons(notes) if written_by_plan_details(plan) else notes, plan)
     return _lines_without_numbers(notes) if written_by_plan_details(plan) and (
         NOTE_FRAGMENT.search(notes) or PLAN_SUMMARY.search(notes) or _guidance_missing(plan) or _repeats_guidance(notes, plan)) else notes
 
@@ -472,9 +474,16 @@ def _without_plan_text(notes, plan):
 
 
 def _lines_without_numbers(notes):
-    """The lines a person's figures can't be in, whatever the line endings. The app's words about the load of recent
-    rides have no number but come from them, so they go too."""
-    return '\n'.join(line for line in re.split(r'\r\n?|\n', notes) if not re.search(r'\d', line) and line.strip() not in LOAD_REASONS)
+    """The lines a person's figures can't be in, whatever the line endings."""
+    return '\n'.join(line for line in re.split(r'\r\n?|\n', _without_load_reasons(notes)) if not re.search(r'\d', line))
+
+
+def _without_load_reasons(notes):
+    """The notes without the app's words about the load of recent rides, which have no number but come from them.
+    What someone added on the same line stays."""
+    reason = f"(?:{'|'.join(map(re.escape, LOAD_REASONS))})"
+    alone = re.sub(rf'^[ \t]*{reason}[ \t]*(?:\r\n?|\n|\Z)', '', notes, flags=re.MULTILINE)
+    return re.sub(rf'[ \t]*{reason}[ \t]*', ' ', alone).strip(' ')
 
 
 def _guidance(plan):
