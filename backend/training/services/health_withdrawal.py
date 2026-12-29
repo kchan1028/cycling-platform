@@ -170,15 +170,14 @@ def _held_by_version(workout, version):
     if not version or workout.figures_removed or not written_by_plan(workout):
         return False, False
     notes, structure = version.get('notes') or '', version.get('structure')
-    return (notes != (workout.notes or '') and bool(re.search(r'\d', notes)),
+    return (notes != (workout.notes or '') and bool(re.search(r'\d', notes) or _without_load_reasons(notes) != notes),
             structure != workout.structure and _without_own_numbers(structure) != structure)
 
 
 def _holds_any(session):
     """Whether a planned session's own notes or steps hold figures, whatever its guidance says."""
     notes = session.notes or ''
-    return bool(_holds_figures(notes, session.structure) or PLAN_SUMMARY.search(notes)
-                or (_guidance_missing(session.plan) and GUIDANCE_FIGURE.search(notes))
+    return bool(_holds_figures(notes, session.structure) or _notes_without_figures(notes, session.plan) != notes
                 or any(target.get('type') in OWN_NUMBERS for target in _targets(session.structure)))
 
 
@@ -481,6 +480,8 @@ def _lines_without_numbers(notes):
 def _without_load_reasons(notes):
     """The notes without the app's words about the load of recent rides, which have no number but come from them.
     What someone added on the same line stays."""
+    if not any(reason in notes for reason in LOAD_REASONS):
+        return notes
     reason = f"(?:{'|'.join(map(re.escape, LOAD_REASONS))})"
     alone = re.sub(rf'^[ \t]*{reason}[ \t]*(?:\r\n?|\n|\Z)', '', notes, flags=re.MULTILINE)
     return re.sub(rf'[ \t]*{reason}[ \t]*', ' ', alone).strip(' ')

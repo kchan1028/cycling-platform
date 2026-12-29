@@ -732,9 +732,11 @@ class HealthWithdrawalTests(TestCase):
                                        closed_at=timezone.now(), closed_on=self.today, closing='removed', outcome='behind')
         for item, change in ((self.athlete, {'ftp_proposal': {'watts': 305}}), (self.athlete, {'power_model_proposal': {'cp_watts': 283}}),
                              (session, {'notes': 'HR: 147–163 bpm (from your heart-rate zones)'}),
-                             (session, {'notes': '147–163 bpm'}), (session, {'structure': by_heart_rate}), (goal, {'last_value': 293}), (workout, {'interval_result': {'ride_id': 1}}),
+                             (session, {'notes': '147–163 bpm'}), (session, {'notes': 'My FTP is 293'}), (session, {'notes': 'Hold 163'}), (session, {'structure': by_heart_rate}), (goal, {'last_value': 293}), (workout, {'interval_result': {'ride_id': 1}}),
                              (workout, {'race_pacing_snapshot': {'sections': [1]}}),
                              (workout, {'assigned_snapshot': {'notes': '2 × 20 min @ 147–163 bpm', 'structure': None}}),
+                             (workout, {'assigned_snapshot': {'notes': f'{LOAD_REASONS[0]} With Sam', 'structure': None}}),
+                             (workout, {'wahoo_sent_snapshot': {'notes': LOAD_REASONS[1], 'structure': None}}),
                              (workout, {'wahoo_sent_snapshot': {'notes': '', 'structure': {'version': 1, 'steps': [
                                  {'kind': 'work', 'instruction': '', 'target': {'type': 'hr_bpm', 'low': 147, 'high': 163}}]}}}),
                              (self.athlete.training_weeks.get(), {'analysis': {'targets': {'ftp': 293}}}),
