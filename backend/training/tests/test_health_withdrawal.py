@@ -299,6 +299,19 @@ class HealthWithdrawalTests(TestCase):
         self.withdraw()
         self.assertEqual(self.client.get(f"/api/workouts/{added.json()['id']}/").json()['notes'], 'Eat early')
 
+    def test_a_repeated_withdrawal_leaves_what_was_typed_since(self):
+        plan = Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Race pacing: Hill', workout_type='Race',
+                                      notes=self.PACING, plan={'race_pacing_event': 5})
+        self.withdraw()
+        plan.refresh_from_db()
+        version = _version(plan)
+        self.withdraw()
+        edit = self.client.patch(f'/api/workouts/{plan.pk}/', {'notes': 'Meet at 9', 'content_version': version}, content_type='application/json')
+        self.assertEqual(edit.status_code, 200)   # the form is still current
+        self.withdraw()
+        plan.refresh_from_db()
+        self.assertEqual((plan.notes, self.athlete.figure_deletions), ('Meet at 9', 1))
+
     def test_a_withdrawal_deletes_numbers_typed_into_a_plan_by_feel(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(training_zones=None, performance_data_confirmed=False)
         self.athlete.activities.all().delete()
@@ -808,6 +821,7 @@ class HealthWithdrawalTests(TestCase):
                              (workout, {'wahoo_sent_snapshot': {'notes': '', 'structure': {'version': 1, 'steps': [
                                  {'kind': 'work', 'instruction': '', 'target': {'type': 'hr_bpm', 'low': 147, 'high': 163}}]}}}),
                              (self.athlete.training_weeks.get(), {'analysis': {'targets': {'ftp': 293}}}),
+                             (week, {'analysis': {**planned, 'zones': {**planned['zones'], 'hr_zones': HR_ZONES}}}),
                              (week, {'analysis': {**planned, 'snapshot': {'last_7_days': [{'label': 'Cycling', 'value': '6 h 52 min'}]}}}),
                              (week, {'analysis': {**planned, 'assessments': [{'area': 'Load', 'detail': '412 min'}]}}),
                              (week, {'analysis': {**planned, 'observations': ['You rode 412 min.']}}),

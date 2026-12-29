@@ -136,8 +136,8 @@ def _workout_holds_any(workout):
 
 
 def _week_holds_any(athlete, week):
-    targets, facts = week.analysis.get('targets') or {}, week.analysis.get('facts') or {}
-    return bool(targets.get('ftp') or targets.get('hr_zones') or facts.get('last7_hours') or facts.get('avg8_hours')
+    targets, zones, facts = (week.analysis.get(key) or {} for key in ('targets', 'zones', 'facts'))
+    return bool(any(kept.get('ftp') or kept.get('hr_zones') for kept in (targets, zones)) or facts.get('last7_hours') or facts.get('avg8_hours')
                 or not _planned_without_rides(athlete, week))
 
 
