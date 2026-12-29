@@ -303,7 +303,7 @@ test('withdrawing consent deletes the zones and a later Strava import is refused
  expect(importExport(rider.email, {hr_zones: STRAVA})).toContain('Imported 1 new');
  expect(await activities(rider)).toHaveLength(1);
 
- const withdrawn = await send(rider.ctx, 'POST', '/api/account/health-consent/', {consent: false});
+ const withdrawn = await send(rider.ctx, 'POST', '/api/account/health-consent/', {consent: false, consent_stamp: (await athlete(rider)).consent_stamp});
  expect(withdrawn.status, withdrawn.text).toBe(200);
  expect((await athlete(rider)).heart_rate_zones).toEqual({
   source: null, threshold_hr: null, zones: [], confirmed: false,

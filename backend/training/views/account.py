@@ -85,7 +85,7 @@ def health_consent(request):
     """{"consent": true} records explicit consent; false withdraws it, which
     disconnects Strava and deletes activities, the readiness history, daily check-ins, weekly summaries, FTP and
     weight with their history, and the figures saved plans and workouts took from them. The page sends the
-    `consent_stamp` it was showing, so that a request that arrives late can't undo a change made since."""
+    `consent_stamp` it was showing, so that a request that arrives late can't undo a change made since. A withdrawal always needs it."""
     consent = request.data.get('consent')
     if not isinstance(consent, bool):
         return Response({'detail': 'Send consent as true or false.'}, status=400)
@@ -93,7 +93,7 @@ def health_consent(request):
         # Read under the lock: another change at the same moment may have deleted what the reply would show.
         athlete = Athlete.objects.select_for_update().get(pk=current_athlete(request).pk)
         try:
-            health_withdrawal.check_consent(athlete, request.data)
+            health_withdrawal.check_consent(athlete, request.data, required=athlete.has_health_consent and not consent)
         except health_withdrawal.StalePage:
             if consent != athlete.has_health_consent:
                 raise

@@ -12,6 +12,7 @@ from django.utils import timezone
 
 from training.models import Activity, Athlete, FitArchiveFile, FitArchiveImport, SavedRecording
 from training.services import fit_archive
+from training.tests.consent import withdrawal
 
 from .test_fit_import import START, fit_file
 
@@ -140,7 +141,7 @@ class FitArchiveImportTests(TestCase):
         self.assertFalse(self.athlete.activities.exists())
 
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=timezone.now())
-        self.client.post('/api/account/health-consent/', {'consent': False}, content_type='application/json')
+        self.client.post('/api/account/health-consent/', withdrawal(self.client), content_type='application/json')
         self.assertFalse(FitArchiveImport.objects.filter(athlete=self.athlete).exists())
 
     def test_consent_is_required_to_start(self):

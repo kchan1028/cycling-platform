@@ -14,6 +14,7 @@ from training.models import Activity, Athlete, SavedRecording
 from training.services import saved_recordings
 from training.tests.test_fit_import import fit_file
 from training.tests.test_interval_analysis import START, recording
+from training.tests.consent import withdrawal
 
 
 class SavedRecordingTests(TestCase):
@@ -88,7 +89,7 @@ class SavedRecordingTests(TestCase):
         self.client.force_login(self.user)
         # Withdrawing training data consent deletes the rides, and with them the kept files.
         with patch('training.views.account.deauthorize'):
-            self.client.post('/api/account/health-consent/', {'consent': False}, content_type='application/json')
+            self.client.post('/api/account/health-consent/', withdrawal(self.client), content_type='application/json')
         self.assertFalse(SavedRecording.objects.exists())
 
     def test_an_import_can_keep_its_file(self):

@@ -14,6 +14,7 @@ from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
 from training.models import Activity, Athlete
+from training.tests.consent import withdrawal
 
 PASSWORD = 'Unique-Ride-734!'
 YEAR = timezone.now().year
@@ -87,7 +88,7 @@ class AccountRightsTests(TestCase):
 
     def test_withdrawing_consent_removes_health_data(self):
         with patch('training.views.account.deauthorize'):
-            response = self.client.post('/api/account/health-consent/', {'consent': False}, content_type='application/json')
+            response = self.client.post('/api/account/health-consent/', withdrawal(self.client), content_type='application/json')
         self.assertFalse(response.json()['health_consent'])
         self.athlete.refresh_from_db()
         self.assertIsNone(self.athlete.strava_access_token)
@@ -105,7 +106,7 @@ class AccountRightsTests(TestCase):
         self.assertEqual(share(False).json(), {'coach_route_sharing': False})
         share(True)
         with patch('training.views.account.deauthorize'):
-            self.client.post('/api/account/health-consent/', {'consent': False}, content_type='application/json')
+            self.client.post('/api/account/health-consent/', withdrawal(self.client), content_type='application/json')
         self.athlete.refresh_from_db()
         self.assertIsNone(self.athlete.coach_route_sharing_at)
         self.assertEqual(share(True).status_code, 400)

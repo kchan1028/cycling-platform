@@ -15,6 +15,7 @@ from training.models import Activity, Athlete, QueuedStravaRide
 from training.services import analysis_queue
 from training.services.effort_backfill import BackfillStopped, claim_climb_scan
 from training.services.strava import StravaStreamError
+from training.tests.consent import withdrawal
 
 
 def run(execute=True, **options):
@@ -182,7 +183,7 @@ class AnalyseNewRidesTests(QueueTestCase):
         streams.assert_not_called()
         self.queue(2)
         self.client.force_login(self.user)
-        self.assertEqual(self.client.post('/api/account/health-consent/', {'consent': False},
+        self.assertEqual(self.client.post('/api/account/health-consent/', withdrawal(self.client),
                                           content_type='application/json').status_code, 200)
         self.assertFalse(QueuedStravaRide.objects.exists())
 

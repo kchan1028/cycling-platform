@@ -33,18 +33,22 @@ def _object(value):
     return value if isinstance(value, dict) else {}
 
 
+def _target_types(steps):
+    types, left = set(), list(steps)
+    while left:   # a repeat has steps, and before they were checked any step could
+        step = left.pop()
+        types.add(str(_object(step.get('target')).get('type')))
+        left += _objects(step.get('steps'))
+    return types
+
+
 def _written_by_app(version):
     """Whether these notes and steps (a workout, or a kept copy of one) hold the app's own sentences. A summary such as
     '2 × 20 min @ 147–163 bpm' doesn't count, even beside a matching target: a rider may write both."""
     structure = version.get('structure') or {}
     steps = _objects(_object(structure).get('steps'))
     ends = [(step.get('kind'), step.get('label'), step.get('instruction')) for step in (steps[:1] + steps[-1:])]
-    targets, left = [], list(steps)
-    while left:   # a repeat has steps, and before they were checked any step could
-        step = left.pop()
-        targets.append(_object(step.get('target')))
-        left += _objects(step.get('steps'))
-    if ends == PLANNER_ENDS and any(target.get('type') in ('hr_bpm', 'power_watts') for target in targets):
+    if ends == PLANNER_ENDS and _target_types(steps) & {'hr_bpm', 'power_watts'}:
         return True   # by feel or share of FTP they hold nothing of the rider's
     steps = json.dumps(structure, ensure_ascii=False)
     return bool(NOTE_WORDING.search(version.get('notes') or '') or STEP_WORDING.search(steps))
@@ -67,7 +71,7 @@ def mark_existing_copies(apps, schema_editor):
             # A library entry has no plan field, but keeps the name race pacing gave it unless the rider changed it.
             # One a rider named that way counts too, as the policies say: with watts in it, deleting is the safer mistake.
             if model == 'SavedWorkout' and row.name.startswith('Race pacing: '):
-                pacing_copy = 'power_watts' in json.dumps(row.structure)
+                pacing_copy = 'power_watts' in _target_types(_objects(_object(row.structure).get('steps')))
             if pacing_copy or any(_written_by_app(version) for version in versions):
                 found.append(row.pk)
         for start in range(0, len(found), 500):

@@ -12,6 +12,7 @@ from training.services import analysis_rules as rules
 from training.services.drag_results import _compare, _positions
 from training.services.drag_test import drag_runs
 from training.tests import test_drag_test as simulated
+from training.tests.consent import withdrawal
 
 NOW = timezone.now()
 
@@ -270,5 +271,5 @@ class DragTestApiTests(TestCase):
         from training.services.account_export import download_account_data
         self.put()
         self.assertIn(b'"drag_tests": [\n    {', download_account_data(self.athlete).content)
-        self.client.post('/api/account/health-consent/', {'consent': False}, content_type='application/json')
+        self.client.post('/api/account/health-consent/', withdrawal(self.client), content_type='application/json')
         self.assertFalse(DragTest.objects.exists())

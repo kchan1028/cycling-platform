@@ -236,8 +236,10 @@ class HealthWithdrawalTests(TestCase):
         watts = {'version': 1, 'steps': [{'kind': 'work', 'instruction': 'Easy', 'target': {'type': 'power_watts', 'low': 270, 'high': 280}}]}
         saved = [SavedWorkout.objects.create(athlete=self.athlete, name=name, workout_type='Race', notes='Eat early', structure=watts)
                  for name in ('Race pacing: Hill', 'My intervals')]
+        words = {'version': 1, 'steps': [{'kind': 'work', 'instruction': 'No power_watts here', 'target': {'type': 'none'}}]}
+        saved.append(SavedWorkout.objects.create(athlete=self.athlete, name='Race pacing: Mine', workout_type='Race', notes='', structure=words))
         import_module('training.migrations.0101_workout_from_plan').mark_existing_copies(apps, None)
-        self.assertEqual([SavedWorkout.objects.get(pk=item.pk).from_plan for item in saved], [True, False])
+        self.assertEqual([SavedWorkout.objects.get(pk=item.pk).from_plan for item in saved], [True, False, False])
 
     PACING = ('Pacing plan for Hill: about 45 min at 266 W average, from CP 281 W and W′ 19.4 kJ, '
               'keeping 2.5 kJ of W′ for the finish.')
@@ -336,6 +338,7 @@ class HealthWithdrawalTests(TestCase):
         with patch('training.views.account.deauthorize') as deauthorize:
             withdraw = lambda sent: self.client.post('/api/account/health-consent/', {'consent': False, 'consent_stamp': sent},
                                                      content_type='application/json').status_code
+            self.assertEqual(withdraw(None), 409)   # it may be older than the consent, also for a rider's first withdrawal
             self.assertEqual((withdraw(first), withdraw(first)), (200, 200))   # a repeat changes nothing
             self.post('/api/account/health-consent/', {'consent': True})
             Athlete.objects.filter(pk=self.athlete.pk).update(ftp=301)

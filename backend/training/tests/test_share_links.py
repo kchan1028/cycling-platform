@@ -8,6 +8,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from training.models import Activity, Athlete, ShareLink
+from training.tests.consent import withdrawal
 
 URL = '/api/shares/'
 EFFORTS = {'power': {'60': {'value': 410, 'offset_seconds': 100}, '300': {'value': 330, 'offset_seconds': 600}}}
@@ -79,6 +80,6 @@ class ShareLinkTests(TestCase):
         self.assertEqual(self.read(slug).status_code, 404)
         second = self.share(kind='recap', month='2026-11').json()['created']
         with patch('training.views.account.deauthorize'):
-            self.client.post('/api/account/health-consent/', {'consent': False}, content_type='application/json')
+            self.client.post('/api/account/health-consent/', withdrawal(self.client), content_type='application/json')
         self.assertEqual(self.read(second).status_code, 404)
         self.assertFalse(ShareLink.objects.exists())
