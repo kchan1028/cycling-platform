@@ -16,7 +16,7 @@ from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySum
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build
-from training.services.health_withdrawal import STEP_FIGURES, SUMMARY_FIGURE, _by_feel, _holds_any, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, content_version, holds_performance
+from training.services.health_withdrawal import STEP_FIGURES, SUMMARY_FIGURE, _by_feel, _holds_any, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, _without_own_numbers, content_version, holds_performance
 from training.services.workout_block import copy_fields
 
 HR_ZONES = [[0, 121], [121, 147], [147, 163], [163, 179], [179, None]]
@@ -231,7 +231,7 @@ class HealthWithdrawalTests(TestCase):
               'keeping 2.5 kJ of W′ for the finish.')
 
     def test_pacing_notes_lose_the_sentence_or_once_edited_every_line_with_a_number(self):
-        clean = lambda notes: _notes_without_figures(notes, {'race_pacing_event': 5})
+        clean = lambda notes, written=self.PACING: _notes_without_figures(notes, {'race_pacing_event': 5, 'written': written})
         typed = 'Previous test: CP 250 W and W′ 18 kJ\nRide home from CP with Sam'
         self.assertEqual(clean(f'Warm up at 140 W. {self.PACING}\n{typed}'), 'Warm up at 140 W. \n' + typed)
         for old, new in (('average, from', 'average, calm, from'), (' at 266 W', '\nat 266 W'), ('W average', 'watts average'),
@@ -242,8 +242,12 @@ class HealthWithdrawalTests(TestCase):
         self.assertEqual(clean(self.PACING + '\nAim for 200 W average\nMeet at 9'), 'Aim for 200 W average\nMeet at 9')
         whole = self.PACING.replace('19.4 kJ', '19.0 kJ')
         for copy in ('My W prime: 19.0', "W' 19", 'W′ is about 19'):
-            self.assertEqual(clean(f'{whole}\n{copy}\nEat early'), 'Eat early', copy)
-        self.assertEqual(clean(f'{whole}\nMeet at 19'), 'Meet at 19')
+            self.assertEqual(clean(f'{whole}\n{copy}\nEat early', whole), 'Eat early', copy)
+        self.assertEqual(clean(f'{whole}\nMeet at 19', whole), 'Meet at 19')
+        # The sentence edited to another number, with the old one below it, and a plan from before the sentence was kept.
+        edited = self.PACING.replace('CP 281', 'CP 280')
+        self.assertEqual(clean(f'{edited}\nCP 281 W\nEat early'), 'Eat early')
+        self.assertEqual(clean(f'{self.PACING}\nMeet at 9\nEat early', None), 'Eat early')
         for typed in ('Ride 281.5 km', 'Lap 2810', 'Meet at 9.30, 2 bottles'):   # other numbers
             self.assertEqual(clean(f'{self.PACING}\n{typed}'), typed)
         for copy in ('CP 281 W, W′ 19.4 kJ', 'CP 281.', 'W′ of 19.4kJ', 'W′ was 19.4 kilojoules', 'My W prime: 19.4', 'Hold 266 watts',
@@ -299,7 +303,7 @@ class HealthWithdrawalTests(TestCase):
         built = {**steps, 'steps': [{**steps['steps'][0], 'instruction': 'Hold 275 W'}]}
         day = self.today + timedelta(days=3)
         pacing = Workout.objects.create(athlete=self.athlete, scheduled_date=day, name='Race pacing: Hill', workout_type='Race',
-                                        structure=steps, notes=self.PACING + ' Eat early.\nSam starts at 9.', plan={'race_pacing_event': 5},
+                                        structure=steps, notes=self.PACING + ' Eat early.\nSam starts at 9.', plan={'race_pacing_event': 5, 'written': self.PACING},
                                         race_pacing_snapshot={'sections': [1]}, wahoo_workout_id='9', wahoo_sent_snapshot={'notes': 'CP 281 W'})
         own = Workout.objects.create(athlete=self.athlete, scheduled_date=day, name='Mine', workout_type='Tempo', structure=built, notes='Hold 270 W')
         self.withdraw()
@@ -563,8 +567,13 @@ class HealthWithdrawalTests(TestCase):
         self.withdraw()
         copy.refresh_from_db()
         self.assertEqual(copy.structure['steps'], [{'kind': 'repeat', 'count': 3, 'steps': [
-            {'kind': 'work', 'label': '', 'instruction': 'Smooth', 'target': {'type': 'none'}},
+            {'kind': 'work', 'label': 'Tempo', 'instruction': 'Smooth', 'target': {'type': 'none'}},
             {'kind': 'recovery', 'label': 'Easy 5', 'instruction': '', 'target': {'type': 'none'}}]}])
+
+    def test_a_steps_name_loses_only_the_figure(self):
+        for label, kept in (('Route 66 W', 'Route 66 W'), ('Climb 293 W', 'Climb'), ('Tempo 147–163 bpm hard', 'Tempo hard'), ('Hold 95 watts', 'Hold'), ('20 min', '20 min')):
+            steps = {'version': 1, 'steps': [{'kind': 'work', 'label': label, 'target': {'type': 'none'}}]}
+            self.assertEqual(_without_own_numbers(steps)['steps'][0]['label'], kept)
 
     def test_nothing_but_what_steps_are_made_of_stays_in_old_ones(self):
         inner = {'kind': 'work', 'label': 'Climb', 'target': {'type': 'power_watts', 'low': 270, 'high': 280}}

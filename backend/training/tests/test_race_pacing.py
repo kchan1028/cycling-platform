@@ -196,6 +196,17 @@ class PacingWorkoutTests(TestCase):
             self.assertEqual(self.post().status_code, 200)
         self.assertEqual(Workout.objects.get(pk=workout_id).race_pacing_snapshot, snapshot)
 
+    def test_the_text_as_written_is_kept_beside_the_notes(self):
+        workout_id = self.post().json()['workout_id']
+        written = Workout.objects.get(pk=workout_id).notes
+        self.assertRegex(written, r'from CP \d+ W')
+        for plan in ({'race_pacing_event': self.race.pk, 'written': written}, {'race_pacing_event': self.race.pk}):   # new, and from before it was kept
+            Workout.objects.filter(pk=workout_id).update(notes='Mine', plan=plan)
+            with patch('training.services.garmin.sync_change'):
+                self.assertEqual(self.post().status_code, 200)
+            workout = Workout.objects.get(pk=workout_id)
+            self.assertEqual((workout.notes, workout.plan), (written, {'race_pacing_event': self.race.pk, 'written': written}))
+
     def test_only_the_rider_adds_it(self):
         coach_user = get_user_model().objects.create_user('coach')
         coach = Athlete.objects.create(user=coach_user, name='Coach', role='coach')

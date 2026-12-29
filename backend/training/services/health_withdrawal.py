@@ -76,7 +76,8 @@ RIDELESS_WHY = re.compile('|'.join((
     r'[^.]* of steady aerobic riding keeps your weekday routine going \(0 weekday riding days in the last 4 weeks\) without adding a hard day\.',
     r"Intensity exposure: unknown — No rides in the last 14 days\. This is the week's structured session\.",
     r'Strava shows no strength sessions in the last 8 weeks, so this starts light\.\D*')))
-LABEL_FIGURE = re.compile(r'\d\s*(?:bpm|w|watts?)\b', re.IGNORECASE)   # in a step's name, where only a person puts one
+# In a step's name, where only a person puts one. Watts by the letter alone need three digits: "Route 66 W" is no power.
+LABEL_FIGURE = re.compile(r'(?:\d+\s*[–-]\s*)?(?:\d+\s*(?i:bpm|watts?)|\d{3,4}\s*[Ww])\b')
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
@@ -230,6 +231,7 @@ def _forget_sessions(athlete, held):
             workout.figures_removed = True
         elif plan.get('race_pacing_event'):
             workout.notes, workout.structure = cleaned_notes, _without_own_numbers(workout.structure)
+            plan.pop('written', None)
             workout.figures_removed = True
         elif workout.from_plan:
             _clean_copy(workout)
@@ -438,16 +440,18 @@ def _repeats_guidance(notes, plan):
 
 def _without_plan_text(notes, plan):
     if plan.get('race_pacing_event'):
-        cleaned, found = PACING_SENTENCE.subn('', notes)
+        written = plan.get('written')   # not kept with plans from before withdrawals deleted figures
+        if not written or written not in notes:   # then nothing tells which numbers were its own
+            return _lines_without_numbers(PACING_SENTENCE.sub('', notes)).strip()
+        cleaned = notes.replace(written, '')
         # A shortened copy beside it is known by the numbers.
-        watts = {value for sentence in PACING_SENTENCE.finditer(notes) for value in re.findall(r'(\d+) W\b', sentence[0])}
-        energy = {value for sentence in PACING_SENTENCE.finditer(notes) for value in re.findall(r'([\d.]+) kJ', _plain_numbers(sentence[0]))}
+        watts, energy = re.findall(r'(\d+) W\b', written), re.findall(r'([\d.]+) kJ', _plain_numbers(written))
         typed = _plain_numbers(cleaned)
         repeated = any(re.search(rf'(?<![\d.]){value}(?![\d.]*\d)', typed) for value in watts) or any(
             re.search(rf'(?<![\d.]){re.escape(value)}' + (r'(?!\d)' if '.' in value else r'\s*(?:kj|kilojoule)'), typed, re.IGNORECASE)
             for value in energy) or any(   # a whole number may be anything without its unit or name
             re.search(rf"\bW\s*(?:[′'’`]|prime\b)\D{{0,40}}(?<![\d.]){value}(?![\d.]*\d)", typed, re.IGNORECASE) for value in energy)
-        return (cleaned if found and not repeated else _lines_without_numbers(cleaned)).strip()
+        return (_lines_without_numbers(cleaned) if repeated else cleaned).strip()
     if not plan.get('session_type'):
         return notes
     old, by_feel = plan.get('guidance') or {}, _guidance(plan)
@@ -491,8 +495,8 @@ def _without_own_numbers(structure):
         nested = {key: _only(step[key], *fields) for key, fields in (('duration', ('type', 'seconds', 'meters')), ('cadence', ('low', 'high')))
                   if isinstance(step.get(key), dict)}
         step = {**({'cadence': None} if 'cadence' in step else {}), **_only(step, 'kind', 'label', 'ramp'), **nested}
-        if LABEL_FIGURE.search(str(step.get('label') or '')):
-            step = {**step, 'label': ''}
+        if step.get('label'):
+            step['label'] = ' '.join(LABEL_FIGURE.sub('', step['label']).split())
         return {**step, 'instruction': _by_feel(instruction) if isinstance(instruction, str) else '',
                 'target': {'type': 'none'} if target.get('type', 'none') in (*OWN_NUMBERS, 'none') else target}
     return {**_only(structure, 'version'), 'steps': [clean(step) for step in _objects(structure.get('steps'))]}

@@ -15,7 +15,7 @@ MAX_RANGE_DAYS = 42      # the selection: at most six weeks
 MAX_SHIFT_DAYS = 366     # how far a block can go, either way
 MAX_WORKOUTS = 120       # on the source and destination dates together, so a preview stays small
 # Markers that tie a session to one date or to another session; a copy is a new, standalone session.
-COPY_DROPS_PLAN_KEYS = ('eased_from', 'made_up_on', 'race_pacing_event')
+COPY_DROPS_PLAN_KEYS = ('eased_from', 'made_up_on', 'race_pacing_event', 'written')
 
 
 class BlockError(ValueError):
