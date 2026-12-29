@@ -348,6 +348,21 @@ class HealthWithdrawalTests(TestCase):
         for kept in (workout.structure, workout.assigned_snapshot['structure'], self.athlete.saved_workouts.get().structure):
             self.assertEqual(kept['steps'][0]['instruction'], '')
 
+    def test_a_step_named_with_a_figure_after_a_comma_loses_it(self):
+        for name, left in (('Tempo,155 bpm', 'Tempo,'), ('Climb,293 W', 'Climb,'), ('Climb.293W', 'Climb.'), ('Climb 1,293 W', 'Climb'), ('Hold 293.5 W', 'Hold')):
+            steps = {'version': 1, 'steps': [{'kind': 'work', 'label': name, 'target': {'type': 'none'}}]}
+            self.assertEqual(_without_own_numbers(steps)['steps'][0]['label'], left, name)
+
+    def test_a_range_put_into_a_plans_copy_is_refused_while_consent_is_off(self):
+        plan = Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Race pacing: Hill', workout_type='Race',
+                                      notes=self.PACING + '\nEat early', plan={'race_pacing_event': 5})
+        self.withdraw()
+        copy = self.post(f'/api/workouts/{plan.pk}/save-to-library/', {}).json()
+        for path in ('/api/workouts/', '/api/workout-library/'):
+            for notes, status in (('147–163 bpm', 400), ('2 × 20 min @ 147–163 bpm', 400), ('Eat early', 201)):
+                sent = {**copy, 'notes': notes, 'scheduled_date': self.today.isoformat()}
+                self.assertEqual(self.post(path, sent).status_code, status, notes)
+
     def test_giving_consent_twice_keeps_open_pages_current(self):
         stamp = consent_stamp(self.athlete)
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_version=settings.HEALTH_CONSENT_VERSION)

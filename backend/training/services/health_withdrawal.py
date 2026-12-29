@@ -82,9 +82,9 @@ RIDELESS_WHY = re.compile('|'.join((
     r"Intensity exposure: unknown — No rides in the last 14 days\. This is the week's structured session\.",
     r'Strava shows no strength sessions in the last 8 weeks, so this starts light\.\D*')))
 # In a step's name, where only a person puts one. A bare W after a road's number means west, as in "Route 101 W".
-LABEL_FIGURE = re.compile(r'(?<![\d.,])(?:\d[\d.,]*\s*[–-]\s*)?\d[\d.,]*\s*(?i:bpm|watts?)\b')
+LABEL_FIGURE = re.compile(r'(?<!\d)(?<!\d[.,])(?:\d[\d.,]*\s*[–-]\s*)?\d[\d.,]*\s*(?i:bpm|watts?)\b')
 LABEL_WATTS = re.compile(r'(\b(?i:route|rte?|road|rd|highway|hwy|interstate|freeway|exit|street|st|avenue|ave|us|sr|cr|i)\b\.?[\s#-]*)?'
-                         r'(?<![\d.,])(?:\d{1,4}(?:[.,]\d+)?\s*[–-]\s*)?\d{1,4}(?:[.,]\d+)?\s*[Ww]\b')
+                         r'(?<!\d)(?<!\d[.,])(?:\d{1,4}(?:[.,]\d+)?\s*[–-]\s*)?\d{1,4}(?:[.,]\d+)?\s*[Ww]\b')
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
@@ -297,7 +297,9 @@ def on_create(athlete, data, request_data):
     `consent_stamp` is the one a plan's copy was offered with. `page_stamp` is the one in force when the form was opened,
     whatever is in it: when it still is, the text was written or pasted since the last withdrawal."""
     notes, structure = data.get('notes') or '', data.get('structure')
-    stamp, written = request_data.get('consent_stamp'), _holds_figures(notes, structure)
+    stamp = request_data.get('consent_stamp')
+    plans = bool(data.get('from_plan') or stamp is not None)   # as on_edit knows by the workout
+    written = _holds_figures(notes, structure) or bool(plans and PLAN_SUMMARY.search(notes))
     beside = _summary_beside_its_target(notes, structure)
     holds = written or bool(beside and beside - _in_own_library(athlete))
     # Without the mark, what is sent may be typed, but not when it comes with the stamp of an earlier consent, however
@@ -306,7 +308,7 @@ def on_create(athlete, data, request_data):
     if fresh and request_data['page_stamp'] != consent_stamp(athlete):
         raise StaleCopy
     unknown = not fresh and athlete.figure_deletions and athlete.has_health_consent
-    copied = data.get('from_plan') or stamp is not None or (written and unknown)
+    copied = plans or (written and unknown)
     # For a rider who never gave consent the stamp offered is null, which has to be sent too.
     if copied and ('consent_stamp' not in request_data or stamp != consent_stamp(athlete)):
         raise StaleCopy
