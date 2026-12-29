@@ -34,6 +34,7 @@ import './workoutLibrary.css';
 export interface NewWorkoutDraft {
  from_plan?: boolean;
  consent_stamp?: string | null;
+ page_stamp?: string | null;   // the consent in force when the form was opened, so one from before a withdrawal is refused
  name: string;
  scheduled_date: string;
  workout_type: string;
@@ -63,7 +64,7 @@ const GARMIN_NOTE: Record<string, string> = {
 
 export default function CalendarPage({
  athleteId, calendarDate, setCalendarDate, workouts, setWorkouts, workoutsStatus, workoutsLoaded, deviceSyncStatus, setDeviceSyncStatus,
- newWorkout, setNewWorkout, showAddModal, setShowAddModal,
+ newWorkout, setNewWorkout, showAddModal, setShowAddModal, consentStamp,
  loadWorkouts, loadDashboard, loadPerformance, onRideMatch, rides = [], ridesStatus, ridesLoaded,
 }: {
  athleteId: number;
@@ -80,6 +81,7 @@ export default function CalendarPage({
  newWorkout: NewWorkoutDraft;
  setNewWorkout: React.Dispatch<React.SetStateAction<NewWorkoutDraft>>;
  showAddModal: boolean;
+ consentStamp?: string | null;
  setShowAddModal: (show: boolean) => void;
  loadWorkouts: () => void;
  loadDashboard: () => void;
@@ -131,6 +133,11 @@ export default function CalendarPage({
    setDraftFeedback(null);
   }
  }, [showAddModal]);
+ // A form with something in it keeps the stamp it was opened with; an empty one takes the current one.
+ useEffect(() => {
+  if (showAddModal) setNewWorkout(previous => previous.page_stamp === undefined || !(previous.name || previous.notes)
+   ? {...previous, page_stamp: consentStamp} : previous);
+ }, [showAddModal, consentStamp]);
  useEffect(() => { setEditingStructure(null); setStructureError(''); }, [exportModalWorkout?.id]);
  const addEventDialogRef = useDialog(showAddEventModal, () => setShowAddEventModal(false));
  const closeWorkoutBuilder = () => {

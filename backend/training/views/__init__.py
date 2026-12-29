@@ -675,7 +675,8 @@ def dashboard(request):
     upcoming = list(Workout.objects.filter(athlete=athlete, is_draft=False).order_by('scheduled_date')[:7]
                     .values(*upcoming_fields))
     announcements=EventSerializer(matched_announcements_for(athlete), many=True, context={'athlete': athlete}).data
-    return Response({'athlete':AthleteSerializer(athlete).data,'state':{**DailyStateSerializer(state).data,'has_load':has_load},'recommendation':rec,'upcoming':upcoming,'announcements':announcements})
+    # With the request, so that a workout written on the page can say which consent it was written under (on_create).
+    return Response({'athlete':AthleteSerializer(athlete, context={'request': request}).data,'state':{**DailyStateSerializer(state).data,'has_load':has_load},'recommendation':rec,'upcoming':upcoming,'announcements':announcements})
 
 FIT_UPLOAD_MAX_BYTES=10*1024*1024
 HEALTH_CONSENT_REQUIRED={'detail': 'Turn on consent for training and heart-rate data in Profile before connecting Strava.'}

@@ -293,19 +293,24 @@ class StalePage(APIException):
 def on_create(athlete, data, request_data):
     """What a new workout or library entry needs besides what it was sent with, `athlete` being locked. A plan's copy
     from a form opened before a withdrawal would bring the figures back, so it's refused, also once consent is given
-    again. Nothing is taken out of what was sent."""
+    again. Nothing is taken out of what was sent.
+    `consent_stamp` is the one a plan's copy was offered with. `page_stamp` is the one in force when the form was opened,
+    whatever is in it: when it still is, the text was written or pasted since the last withdrawal."""
     notes, structure = data.get('notes') or '', data.get('structure')
     stamp, written = request_data.get('consent_stamp'), _holds_figures(notes, structure)
     beside = _summary_beside_its_target(notes, structure)
     holds = written or bool(beside and beside - _in_own_library(athlete))
     # Without the mark, what is sent may be typed, but not when it comes with the stamp of an earlier consent, however
     # it reads now, nor in the app's own words with no stamp once a withdrawal deleted them (an older page sends neither).
-    copied = data.get('from_plan') or stamp is not None or (
-        written and athlete.figure_deletions and athlete.has_health_consent)
+    fresh = 'page_stamp' in request_data
+    if fresh and request_data['page_stamp'] != consent_stamp(athlete):
+        raise StaleCopy
+    unknown = not fresh and athlete.figure_deletions and athlete.has_health_consent
+    copied = data.get('from_plan') or stamp is not None or (written and unknown)
     # For a rider who never gave consent the stamp offered is null, which has to be sent too.
     if copied and ('consent_stamp' not in request_data or stamp != consent_stamp(athlete)):
         raise StaleCopy
-    if holds and stamp is None and athlete.figure_deletions and athlete.has_health_consent:
+    if holds and stamp is None and unknown:
         raise StaleCopy(SUMMARY_MAY_BE_OLD)   # typed or not can't be told, and the steps say the same without it
     if holds and not athlete.has_health_consent:
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})

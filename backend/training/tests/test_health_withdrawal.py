@@ -751,6 +751,15 @@ class HealthWithdrawalTests(TestCase):
             self.assertEqual(refused.status_code, 409)
             self.assertIn('Take it out of the notes', refused.json()['detail'])
             self.assertEqual(self.post(path, {**sent, 'notes': '147–163 bpm\nEat early'}).status_code, 409)   # an endurance ride's
+            stamp = self.client.get('/api/dashboard/').json()['athlete']['consent_stamp']   # as the page sends
+            for stale in (None, 'withdrawn-1', 'given-before'):
+                self.assertEqual(self.post(path, {**sent, 'notes': notes, 'page_stamp': stale}).status_code, 409)
+            fresh = self.post(path, {**sent, 'notes': notes, 'page_stamp': stamp})
+            self.assertEqual((fresh.status_code, fresh.json()['from_plan']), (201, False))
+            pasted = self.post(path, {**sent, 'notes': 'HR: 147–163 bpm (from your heart-rate zones)', 'page_stamp': stamp})
+            self.assertEqual((pasted.status_code, pasted.json()['from_plan']), (201, True))
+        self.athlete.workouts.all().delete()
+        self.athlete.saved_workouts.all().delete()
         own = self.post('/api/workouts/', {**sent, 'notes': 'Eat early'})   # as it tells the rider to
         self.assertEqual((own.status_code, own.json()['from_plan']), (201, False))
         # Added in an edit it's typed since, which the version shows, and the workout stays the rider's own.

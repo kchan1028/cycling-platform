@@ -57,6 +57,7 @@ test.afterAll(() => { devServer?.kill('SIGTERM'); });
 async function stubApp(page: Page, ftp = 262, confirmedBefore = true) {
  const saves: Record<string, unknown>[] = [];
  const failRereads = {on: false};
+ const created: Record<string, unknown>[] = [];
  const held: {next: boolean; release?: () => void} = {next: false};   // holds back one answer about the session
  let consent = true, given = 1;
  let athlete: Record<string, unknown> = {...dashboard.athlete, ftp, weight_kg: 64, consent_stamp: 'given-1', performance_data_confirmed: confirmedBefore, timezone: 'UTC',
@@ -89,13 +90,17 @@ async function stubApp(page: Page, ftp = 262, confirmedBefore = true) {
    return;
   }
   if (pathname.endsWith('/strava/status/')) return reply({connected: false});
-  if (pathname.endsWith('/dashboard/')) return reply(dashboard);
+  if (pathname.endsWith('/dashboard/')) return reply({...dashboard, athlete: {...dashboard.athlete, consent_stamp: athlete.consent_stamp}});
+  if (pathname.endsWith('/workouts/') && route.request().method() === 'POST') {
+   created.push(route.request().postDataJSON());
+   return reply({id: 1}, 201);
+  }
   if (pathname.endsWith('/athletes/')) return reply([athlete]);
   if (pathname.endsWith('/activities/') || pathname.endsWith('/workouts/')) return reply([]);
   return reply({detail: 'Not stubbed'}, 404);
  });
  const changeElsewhere = () => { athlete = {...athlete, ftp: 250, weight_kg: 75, performance_data_confirmed: false, consent_stamp: `given-${++given}`}; };
- return {saves, failRereads, held, changeElsewhere};
+ return {saves, created, failRereads, held, changeElsewhere};
 }
 
 // 250 W is also a new account's placeholder, so the number doesn't change when it's reset.
@@ -204,4 +209,14 @@ test('a late answer from giving consent does not undo the withdrawal after it', 
  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)));   // let the page act on it
  await expect(ftpField).toBeDisabled();
  await expect(page.getByRole('button', {name: 'Give consent'})).toBeVisible();
+});
+
+test('a new workout names the consent its form was opened under', async ({page}) => {
+ const {created} = await stubApp(page);
+ await page.goto(`${baseURL}/calendar`);
+ await page.getByRole('button', {name: 'Schedule Workout'}).click();
+ await page.locator('#sched-title').fill('Tempo');
+ await page.locator('form:has(#sched-title) button[type=submit]:not([value=library])').click();
+ await expect.poll(() => created.length).toBe(1);
+ expect(created[0]).toMatchObject({name: 'Tempo', page_stamp: 'given-1'});
 });
