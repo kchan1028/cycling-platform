@@ -62,7 +62,7 @@ export interface Workout {
  is_draft?: boolean;
  content_version?: string;   // send back with an edit of the notes or steps; needed once the rider has ever withdrawn consent
  figures_removed?: boolean;   // a withdrawal of consent took the plan's figures out of it
- consent_stamp?: string | null;   // sent back with a copy of a plan's or library workout, so one from before a withdrawal is refused
+ consent_stamp?: string | null;   // sent back with a plan's copy, so one from before a withdrawal is refused
  from_plan?: boolean;   // copied from a session or pacing plan the app wrote
  completed_activity?: number | null;
  structure?: CanonicalStructure | null;

@@ -293,16 +293,6 @@ def consent_stamp(athlete):
     return athlete.health_data_consent_at.isoformat() if athlete.has_health_consent else None
 
 
-def library_stamp(saved):
-    """What a library entry's copy is sent with: for a plan's, the consent stamp. The rider's own aren't marked as a
-    plan's, so theirs only says that no withdrawal came after the entry was read."""
-    return consent_stamp(saved.athlete) if saved.from_plan else _own_stamp(saved.athlete)
-
-
-def _own_stamp(athlete):
-    return f'own:{athlete.figure_deletions}'
-
-
 def check_consent(athlete, request_data):
     """Refuses a new FTP, weight or threshold heart rate from a page opened before a withdrawal, which would put the
     deleted one back, also once consent is given again. `athlete` is locked. A rider who never withdrew needs no
@@ -323,13 +313,8 @@ def on_create(athlete, data, request_data):
     again. Nothing is taken out of what was sent."""
     notes, structure = data.get('notes') or '', data.get('structure')
     stamp, written = request_data.get('consent_stamp'), _holds_figures(notes, structure)
-    if str(stamp).startswith('own:') and not data.get('from_plan'):   # from an entry of the rider's own (library_stamp)
-        if stamp != _own_stamp(athlete):
-            raise StaleCopy
-        if written and not athlete.has_health_consent:
-            raise ValidationError({'detail': FIGURES_NEED_CONSENT})
-        return {'from_plan': True} if written else {}
-    holds = written or _summary_beside_its_target(notes, structure)
+    beside = _summary_beside_its_target(notes, structure)
+    holds = written or bool(beside and beside - _in_own_library(athlete))
     # Without the mark, what is sent may be typed, but not when it comes with the stamp of an earlier consent, however
     # it reads now, nor in the app's own words with no stamp once a withdrawal deleted them (an older page sends neither).
     copied = data.get('from_plan') or stamp is not None or (
@@ -342,6 +327,13 @@ def on_create(athlete, data, request_data):
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
     # Even if the request doesn't say so: a stamp is only ever offered with a plan's copy.
     return {'from_plan': True} if written or stamp is not None else {}
+
+
+def _in_own_library(athlete):
+    """The summaries beside their targets in library entries the rider made. A copy of one brings back nothing deleted:
+    a withdrawal cleans a plan's entries, and leaves the rider's own."""
+    return {found for saved in athlete.saved_workouts.filter(from_plan=False)
+            for found in _summary_beside_its_target(saved.notes or '', saved.structure)}
 
 
 class StaleCopy(APIException):
@@ -447,7 +439,7 @@ def _guidance_missing(plan):
 
 
 def _repeats_guidance(notes, plan):
-    """Whether the notes have both ends of a range in the session's guidance, or its FTP beside a name for it, however
+    """Whether the notes have both ends of a range in the session's guidance, or one end or its FTP beside a name for it, however
     it's put and wherever it breaks."""
     notes = _plain_numbers(notes)
     written = ' '.join(value for value in (plan.get('guidance') or {}).values() if isinstance(value, str))
@@ -456,7 +448,10 @@ def _repeats_guidance(notes, plan):
             if isinstance(by_feel, str) and by_feel:
                 notes = notes.replace(_plain_numbers(by_feel), ' 0 ')   # a number, so that what stands around it isn't read as one
     pairs = [(rf'(?<!\d){low}(?!\d)', rf'(?<!\d){high}(?!\d)') for low, high in re.findall(r'(\d+)–(\d+) (?:bpm|W)\b', written)]
-    pairs += [(rf'<\s*{high}(?!\d)',) for high in re.findall(r'<(\d+) (?:bpm|W)\b', written)]
+    # One end is enough beside a word for what it measures: 'below 121 bpm'.
+    named = {'bpm': r'(?:bpm|\bhr\b|heart|pulse|beats|<)', 'W': r'(?:\d\s*W\b|watt|power|<)'}
+    pairs += [(named[unit], rf'(?<!\d){end}(?!\d)') for ends, unit in re.findall(r'(<\d+|\d+–\d+) (bpm|W)\b', written)
+              for end in re.findall(r'\d+', ends)]
     pairs += [(r'(?:\bf\.?t\.?p(?![a-z])|\bthreshold)', rf'(?<!\d){ftp}(?!\d)') for ftp in re.findall(r'FTP of (\d+) W\b', written)]
     if any(all(re.search(part, line, re.IGNORECASE) for part in pair) for line in notes.split('\n') for pair in pairs):
         return True

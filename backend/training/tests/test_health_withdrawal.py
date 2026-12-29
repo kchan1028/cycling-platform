@@ -282,7 +282,7 @@ class HealthWithdrawalTests(TestCase):
         # A second, reworded copy beside the text as written is known by its numbers.
         for copy in ('Power: 76–90% FTP (223–264 W) based on FTP of 293 W', 'Between 223 and 264 watts', 'Stay at 147-163', 'My FTP is 293', 'my ftp is 293',
                      'My FTP is\n293 W', '293 W\nis my FTP', 'Between 147\nand 163 bpm', 'From 223 W\n\nup to 264',
-                     '147.0 to 163.0 bpm', 'My FTP is 293.0', 'FTP293W', 'FTP=293', 'ftp293', 'FTP 293,0'):
+                     '147.0 to 163.0 bpm', 'My FTP is 293.0', 'Keep HR below 163 bpm', 'Heart rate over 147', 'Up to 264 watts', 'FTP293W', 'FTP=293', 'ftp293', 'FTP 293,0'):
             cleaned = _notes_without_figures(f'{written}\n{copy}\nBring a jacket', plan)
             self.assertNotRegex(cleaned, r'\d', copy)
             self.assertTrue(cleaned.endswith('Bring a jacket'), cleaned)
@@ -701,9 +701,21 @@ class HealthWithdrawalTests(TestCase):
             added = self.post('/api/workouts/', {**entry(), **day})
             self.assertEqual(added.status_code, 201, added.content)
             self.assertEqual((added.status_code, added.json()['notes'], added.json()['from_plan']), (201, old['notes'], False))
-            self.assertEqual(self.post('/api/workouts/', {**old, **day}).status_code, 409)   # read before the withdrawal
+            # Only what is in the library: other figures are refused, whatever they say they are.
+            other = {**old, 'notes': '2 × 20 min @ 163–179 bpm',
+                     'structure': {**steps, 'steps': [{**steps['steps'][0], 'target': {'type': 'hr_bpm', 'low': 163, 'high': 179}}]}}
+            for stamp in ({}, {'consent_stamp': f'own:{self.athlete.figure_deletions}'}):
+                self.assertIn(self.post('/api/workouts/', {**other, **day, **stamp}).status_code, (400, 409))
         self.withdraw()
         self.assertEqual({w.notes for w in self.athlete.workouts.all()}, {old['notes']})
+
+    def test_a_heart_rate_limit_is_known_however_its_put(self):
+        plan = {'session_type': 'recovery', 'params': {}, 'guidance': {'summary': 'Easy · <121 bpm', 'hr': '<121 bpm (from your heart-rate zones)'}}
+        written = 'Easy · <121 bpm\nHR: <121 bpm (from your heart-rate zones)'
+        for typed in ('Keep HR below 121 bpm', 'Max heart rate 121', 'Under 121bpm', 'Pulse: 121'):
+            self.assertNotIn('121', _notes_without_figures(f'{written}\n{typed}', plan), typed)
+        for typed in ('Room 121', 'Meet at 9'):
+            self.assertIn(typed, _notes_without_figures(f'{written}\n{typed}', plan), typed)
 
     def test_the_guidances_ftp_is_known_by_its_full_name_too(self):
         plan = {'session_type': 'tempo', 'params': {}, 'guidance': {'summary': '2 × 12 min @ 76–90% FTP', 'power': 'Power: 223–264 W (from your Profile FTP of 293 W)'}}
