@@ -313,7 +313,7 @@ def on_create(athlete, data, request_data):
     notes, structure = data.get('notes') or '', data.get('structure')
     stamp = request_data.get('consent_stamp')
     plans = bool(data.get('from_plan') or stamp is not None)   # as on_edit knows by the workout
-    written = _holds_figures(notes, structure) or bool(plans and PLAN_SUMMARY.search(notes))
+    written = _holds_figures(notes, structure) or bool(plans and PLAN_SUMMARY.search(_plain(notes)))
     beside = _summary_beside_its_target(notes, structure)
     holds = written or bool(beside and beside - _in_own_library(athlete))
     # Without the mark, what is sent may be typed, but not when it comes with the stamp of an earlier consent, however
@@ -362,7 +362,7 @@ def on_edit(athlete, workout, data, request_data):
     changed = any(field in data and data[field] != getattr(workout, field) for field in ('notes', 'structure'))
     if changed and (version is not None or athlete.figure_deletions) and version != content_version(workout, athlete):
         raise StaleEdit
-    written = changed and (_holds_figures(notes, structure) or bool(written_by_plan(workout) and PLAN_SUMMARY.search(notes)))
+    written = changed and (_holds_figures(notes, structure) or bool(written_by_plan(workout) and PLAN_SUMMARY.search(_plain(notes))))
     # It would put deleted figures back.
     # A rider's own summary that already stood beside its target was left there, so it doesn't stop another edit.
     added = changed and _summary_beside_its_target(notes, structure) - _summary_beside_its_target(workout.notes or '', workout.structure)
@@ -395,13 +395,19 @@ def _only(item, *keys):
         item[key] is None or isinstance(item[key], str if key in ('kind', 'label', 'type') else (int, float)))}
 
 
+def _plain(text):
+    """The text to look for the app's wording in: one kind of line ending, single spaces, and lines without the
+    indent or list mark someone may have put before them."""
+    return '\n'.join(re.sub(r'^[^\w<]+', '', ' '.join(line.split())) for line in re.split(r'\r\n?|\n', text))
+
+
 def _holds_figures(notes, structure):
     """Whether notes or steps have the rider's figures in the app's own words, or the planner's steps with targets
     in the rider's own numbers."""
     steps = _objects(_object(structure).get('steps'))
     planned = [(step.get('kind'), step.get('label'), step.get('instruction')) for step in steps[:1] + steps[-1:]] == PLANNER_ENDS
     own = any(target.get('type') in OWN_NUMBERS for target in _targets(structure))
-    text = f'{notes}\n{json.dumps(structure, ensure_ascii=False)}'   # a step's text may be pasted into the notes, and the other way round
+    text = f'{_plain(notes)}\n{_plain(json.dumps(structure, ensure_ascii=False))}'   # a step's text may be pasted into the notes, and the other way round
     return bool(NOTE_FIGURES.search(text) or STEP_FIGURES.search(text) or (planned and own))
 
 
@@ -410,6 +416,7 @@ def _summary_beside_its_target(notes, structure):
     both."""
     ranges = {(target.get('low'), target.get('high')) for target in _targets(structure) if target.get('type') == 'hr_bpm'
               and isinstance(target.get('low'), (int, float, type(None))) and isinstance(target.get('high'), (int, float))}
+    notes = _plain(notes)
     return ranges & {(int(low or 0), int(high)) for low, high in SUMMARY_FIGURE.findall(notes) + RANGE_ALONE.findall(notes)}
 
 

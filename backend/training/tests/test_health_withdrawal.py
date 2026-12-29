@@ -385,9 +385,19 @@ class HealthWithdrawalTests(TestCase):
         self.withdraw()
         copy = self.post(f'/api/workouts/{plan.pk}/save-to-library/', {}).json()
         for path in ('/api/workouts/', '/api/workout-library/'):
-            for notes, status in (('147–163 bpm', 400), ('2 × 20 min @ 147–163 bpm', 400), ('Eat early', 201)):
+            for notes, status in (('147–163 bpm', 400), ('2 × 20 min @ 147–163 bpm', 400), ('Bring a jacket\n  2 × 20 min @ 147–163 bpm', 400), ('Bring a jacket\r- 147–163 bpm', 400),
+                                  ('Jacket\n• 2 ×  20 min\u00a0@ 147–163 bpm', 400), ('Jacket\n\tEasy · <121 bpm', 400), ('Eat early', 201)):
                 sent = {**copy, 'notes': notes, 'scheduled_date': self.today.isoformat()}
                 self.assertEqual(self.post(path, sent).status_code, status, notes)
+
+    def test_an_indented_range_cannot_be_put_back_into_a_planned_workout_while_consent_is_off(self):
+        plan = Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Race pacing: Hill', workout_type='Race',
+                                      notes=self.PACING + '\nEat early', plan={'race_pacing_event': 5})
+        self.withdraw()
+        plan.refresh_from_db()
+        for notes, status in (('Jacket\n  2 × 20 min @ 147–163 bpm', 400), ('Jacket\r\n* 147–163 bpm', 400), ('Jacket\n  Eat early', 200)):
+            edit = self.client.patch(f'/api/workouts/{plan.pk}/', {'notes': notes, 'content_version': _version(plan)}, content_type='application/json')
+            self.assertEqual(edit.status_code, status, notes)
 
     def test_giving_consent_twice_keeps_open_pages_current(self):
         stamp = consent_stamp(self.athlete)
