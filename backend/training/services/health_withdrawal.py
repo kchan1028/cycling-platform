@@ -83,6 +83,9 @@ RIDELESS_WHY = re.compile('|'.join((
     r'[^.]* of steady aerobic riding keeps your weekday routine going \(0 weekday riding days in the last 4 weeks\) without adding a hard day\.',
     r"Intensity exposure: unknown — No rides in the last 14 days\. This is the week's structured session\.",
     r'Strava shows no strength sessions in the last 8 weeks, so this starts light\.\D*')))
+# After a number, says that it's no power or energy.
+OTHER_UNIT = (r'(?!\s*(?:%|°|(?:l|litres?|liters?|ml|cl|oz|g|mg|kg|lbs?|km|m|metres?|meters?|miles?|mi|ft|h|hrs?|hours?|min|mins|minutes?|s|secs?|'
+              r'seconds?|bar|psi|rpm|bpm|kmh|mph|kcal|cal|am|pm|x)\b))')
 # In a step's name, where only a person puts one. A bare W after a road's number means west, as in "Route 101 W".
 LABEL_FIGURE = re.compile(r'(?:\d+\s*[–-]\s*)?\d+\s*(?i:bpm|watts?)\b')
 LABEL_WATTS = re.compile(r'(\b(?i:route|rte?|road|rd|highway|hwy|interstate|freeway|exit|street|st|avenue|ave|us|sr|cr|i)\b\.?[\s#-]*)?'
@@ -454,7 +457,7 @@ def _repeats_guidance(notes, plan):
                 notes = notes.replace(_plain_numbers(by_feel), ' 0 ')   # a number, so that what stands around it isn't read as one
     pairs = [(rf'(?<!\d){low}(?!\d)', rf'(?<!\d){high}(?!\d)') for low, high in re.findall(r'(\d+)–(\d+) (?:bpm|W)\b', written)]
     pairs += [(rf'<\s*{high}(?!\d)',) for high in re.findall(r'<(\d+) (?:bpm|W)\b', written)]
-    pairs += [(r'\b(?:f\.?t\.?p\b|threshold)', rf'(?<!\d){ftp}(?!\d)') for ftp in re.findall(r'FTP of (\d+) W\b', written)]
+    pairs += [(r'(?:\bf\.?t\.?p(?![a-z])|\bthreshold)', rf'(?<!\d){ftp}(?!\d)') for ftp in re.findall(r'FTP of (\d+) W\b', written)]
     if any(all(re.search(part, line, re.IGNORECASE) for part in pair) for line in notes.split('\n') for pair in pairs):
         return True
     # Or split over lines: close together, with no other number between.
@@ -471,8 +474,8 @@ def _without_plan_text(notes, plan):
         # A shortened copy beside it is known by the numbers.
         watts, energy = (re.findall(rf'([\d.]+) {unit}\b', _plain_numbers(written)) for unit in ('W', 'kJ'))
         typed = _plain_numbers(cleaned)
-        repeated = any(re.search(rf'(?<![\d.]){re.escape(value)}(?![\d.]*\d)', typed) for value in watts) or any(
-            re.search(rf'(?<![\d.]){re.escape(value)}' + (r'(?!\d)' if '.' in value else r'\s*(?:kj|kilojoule)'), typed, re.IGNORECASE)
+        repeated = any(re.search(rf'(?<![\d.]){re.escape(value)}(?![\d.]*\d){OTHER_UNIT}', typed, re.IGNORECASE) for value in watts) or any(
+            re.search(rf'(?<![\d.]){re.escape(value)}' + (rf'(?!\d){OTHER_UNIT}' if '.' in value else r'\s*(?:kj|kilojoule)'), typed, re.IGNORECASE)
             for value in energy) or any(   # a whole number may be anything without its unit or name
             re.search(rf"\bW\s*(?:[′'’`]|prime\b)\D{{0,40}}(?<![\d.]){re.escape(value)}(?![\d.]*\d)", typed, re.IGNORECASE) for value in energy)
         return (_lines_without_numbers(cleaned) if repeated else cleaned).strip()

@@ -254,7 +254,7 @@ class HealthWithdrawalTests(TestCase):
         edited = self.PACING.replace('CP 281', 'CP 280')
         self.assertEqual(clean(f'{edited}\nCP 281 W\nEat early'), 'Eat early')
         self.assertEqual(clean(f'{self.PACING}\nMeet at 9\nEat early', None), 'Eat early')
-        for typed in ('Ride 281.5 km', 'Lap 2810', 'Meet at 9.30, 2 bottles'):   # other numbers
+        for typed in ('Bring 2.5 L of water\nMeet at 9', 'Add 19.4 km', 'Lap of 281 m', 'Ride 281.5 km', 'Lap 2810', 'Meet at 9.30, 2 bottles'):   # other numbers
             self.assertEqual(clean(f'{self.PACING}\n{typed}'), typed)
         for copy in ('CP 281 W, W′ 19.4 kJ', 'CP 281.', 'W′ of 19.4kJ', 'W′ was 19.4 kilojoules', 'My W prime: 19.4', 'Hold 266 watts',
                      'CP 281.0 W', 'CP 281,0', 'CP is 281.00.', 'W prime 19.40', 'W prime 19,4', 'Keep 2.50 kJ'):   # a shortened copy beside it
@@ -282,7 +282,7 @@ class HealthWithdrawalTests(TestCase):
         # A second, reworded copy beside the text as written is known by its numbers.
         for copy in ('Power: 76–90% FTP (223–264 W) based on FTP of 293 W', 'Between 223 and 264 watts', 'Stay at 147-163', 'My FTP is 293', 'my ftp is 293',
                      'My FTP is\n293 W', '293 W\nis my FTP', 'Between 147\nand 163 bpm', 'From 223 W\n\nup to 264',
-                     '147.0 to 163.0 bpm', 'My FTP is 293.0', 'FTP 293,0'):
+                     '147.0 to 163.0 bpm', 'My FTP is 293.0', 'FTP293W', 'FTP=293', 'ftp293', 'FTP 293,0'):
             cleaned = _notes_without_figures(f'{written}\n{copy}\nBring a jacket', plan)
             self.assertNotRegex(cleaned, r'\d', copy)
             self.assertTrue(cleaned.endswith('Bring a jacket'), cleaned)
