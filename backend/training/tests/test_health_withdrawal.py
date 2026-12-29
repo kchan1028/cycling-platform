@@ -17,7 +17,7 @@ from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySum
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build
-from training.services.health_withdrawal import LOAD_REASONS, STEP_FIGURES, SUMMARY_FIGURE, _by_feel, _guidance, _holds_any, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, _without_own_numbers, content_version, holds_performance
+from training.services.health_withdrawal import LOAD_REASONS, STEP_FIGURES, SUMMARY_FIGURE, _workout_holds_figures, _by_feel, _guidance, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, _without_own_numbers, content_version, holds_performance
 from training.services.training import recommendation
 from training.services.workout_block import copy_fields
 
@@ -285,6 +285,20 @@ class HealthWithdrawalTests(TestCase):
             plan.refresh_from_db()
             self.assertEqual({plan.notes, *self.athlete.saved_workouts.values_list('notes', flat=True)}, {'Eat early'})
 
+    def test_figures_typed_into_a_cleaned_library_entry_go_at_the_next_withdrawal(self):
+        plan = Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Race pacing: Hill', workout_type='Race',
+                                      notes=self.PACING + '\nEat early', plan={'race_pacing_event': 5})
+        self.post(f'/api/workouts/{plan.pk}/save-to-library/', {})
+        self.withdraw()
+        self.assertFalse(holds_performance(Athlete.objects.get(pk=self.athlete.pk)))
+        self.post('/api/account/health-consent/', {'consent': True})
+        entry = self.client.get('/api/workout-library/').json()[0]
+        self.assertEqual((entry['notes'], entry['from_plan']), ('Eat early', True))
+        added = self.post('/api/workouts/', {**entry, 'notes': 'Eat early\nHold 293 W', 'scheduled_date': self.today.isoformat()})
+        self.assertEqual((added.status_code, added.json()['from_plan']), (201, True))
+        self.withdraw()
+        self.assertEqual(self.client.get(f"/api/workouts/{added.json()['id']}/").json()['notes'], 'Eat early')
+
     def test_a_withdrawal_deletes_numbers_typed_into_a_plan_by_feel(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(training_zones=None, performance_data_confirmed=False)
         self.athlete.activities.all().delete()
@@ -369,7 +383,7 @@ class HealthWithdrawalTests(TestCase):
                                                   wahoo_workout_id='9', wahoo_sent_snapshot={'notes': session.notes})
         event_plan = Workout(athlete=self.athlete, scheduled_date=session.scheduled_date, name='Race pacing: Hill', workout_type='Race',
                              notes=self.PACING.replace('266 W', '266 watts') + '\nStart easy', plan={'race_pacing_event': 5})
-        pacing = Workout.objects.create(**copy_fields(event_plan, session.scheduled_date, True))
+        pacing = Workout.objects.create(**copy_fields(event_plan, session.scheduled_date))
         self.assertTrue(pacing.from_plan)
         self.withdraw()
         for item in (self.athlete.saved_workouts.get(), copy):
@@ -377,7 +391,7 @@ class HealthWithdrawalTests(TestCase):
             kept = json.dumps([item.structure, item.notes, getattr(item, 'assigned_snapshot', None), getattr(item, 'wahoo_sent_snapshot', None)])
             self.assertNotRegex(kept, r'bpm|293|\d W')
             self.assertTrue(item.structure['steps'])
-            self.assertTrue(item.figures_removed if item is copy else not item.from_plan)
+            self.assertTrue(item.figures_removed if item is copy else item.from_plan)
         pacing.refresh_from_db()
         self.assertEqual((copy.notes, pacing.notes), ('Bring a jacket', 'Start easy'))
 
@@ -547,8 +561,8 @@ class HealthWithdrawalTests(TestCase):
         call_command('clean_accounts_without_consent', '--execute', stdout=StringIO())
         copy.refresh_from_db()
         self.assertEqual((copy.notes, self.athlete.saved_workouts.get().notes), ('Eat early', 'Eat early'))
-        # Clean now, so a copy of it isn't marked.
-        self.assertFalse(self.post(f'/api/workouts/{event_plan.pk}/save-to-library/', {}).json()['from_plan'])
+        # Clean now, but figures typed into a copy later would be deleted, so it's still marked.
+        self.assertTrue(self.post(f'/api/workouts/{event_plan.pk}/save-to-library/', {}).json()['from_plan'])
 
     def test_a_renamed_session_keeps_its_name(self):
         generate(self.athlete, self.start + timedelta(days=7))
@@ -625,7 +639,7 @@ class HealthWithdrawalTests(TestCase):
              'duration': {'type': 'time', 'seconds': 1200, 'ftp': 293, 'meters': 'at 293 W'}, 'target': {'type': 'power_zone', 'zone': 3, 'watts': 270}}]}
         plan = {'session_type': 'tempo', 'params': {}, 'guidance': {'summary': 'Tempo'}}
         Workout.objects.create(athlete=self.athlete, scheduled_date=self.today - timedelta(days=3), name='Old', structure=steps, plan=plan)
-        self.assertTrue(_holds_any(self.athlete.workouts.get()))
+        self.assertTrue(_workout_holds_figures(self.athlete.workouts.get()))
         self.withdraw()
         self.assertEqual(self.athlete.workouts.get().structure, {'version': 1, 'steps': [
             {'kind': 'work', 'label': 'Main', 'ramp': False, 'instruction': '', 'cadence': {'low': 85, 'high': 95},
@@ -736,7 +750,7 @@ class HealthWithdrawalTests(TestCase):
         generate(self.athlete, self.start + timedelta(days=7))
         week = self.athlete.training_weeks.get()
         session = self.athlete.workouts.exclude(structure=None).first()
-        Workout.objects.filter(pk=session.pk).update(notes=f'{session.notes}\nMeet at 9', name='With Sam')
+        Workout.objects.filter(pk=session.pk).update(notes=f'{session.notes}\nMeet Sam', name='With Sam')
         read = lambda: (list(self.athlete.workouts.order_by('pk').values('name', 'notes', 'plan', 'structure', 'figures_removed')),
                         list(self.athlete.training_weeks.values('analysis', 'coach_notes')))
         before = read()
@@ -805,7 +819,7 @@ class HealthWithdrawalTests(TestCase):
                              (week, {'analysis': {**planned, 'review_note': 'You rode 412 min'}, 'coach_notes': notes}),
                              (week, {'analysis': planned, 'reviewed': True})):
             if item is session:
-                change = {**change, 'figures_removed': False, 'plan': {**session.plan, 'guidance': {}}}
+                change = {**change, 'figures_removed': False}
             elif 'assigned_snapshot' in change or 'wahoo_sent_snapshot' in change:   # never been through a withdrawal
                 change = {**change, 'figures_removed': False}
             type(item).objects.filter(pk=item.pk).update(**change)

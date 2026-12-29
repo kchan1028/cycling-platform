@@ -89,8 +89,8 @@ STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensit
 
 
 def forget_performance(athlete, withdrawn=False):
-    """Clears all of it. `withdrawn` says that the rider is withdrawing consent now. Someone without it may never have
-    given any, so numbers typed into a plan that has none of their figures are left to them. Call in the withdrawal's transaction, with the athlete row locked and the rides, check-ins
+    """Clears all of it. `withdrawn` says that the rider is withdrawing consent now, so what was typed into a workout
+    cleaned before goes too. Call in the withdrawal's transaction, with the athlete row locked and the rides, check-ins
     and heart-rate zones already deleted, so what is worked out again here comes from nothing."""
     for field in ('ftp', 'weight_kg', 'performance_data_confirmed'):   # back to a new account's placeholders
         setattr(athlete, field, Athlete._meta.get_field(field).default)
@@ -111,8 +111,7 @@ def forget_performance(athlete, withdrawn=False):
     _forget_sessions(athlete, held)
     for saved in athlete.saved_workouts.filter(from_plan=True):
         _clean_copy(saved)
-        saved.from_plan = False   # an entry is only ever copied, and its copies hold none of the figures now
-        saved.save(update_fields=['notes', 'structure', 'from_plan'])
+        saved.save(update_fields=['notes', 'structure'])   # still marked: figures typed into a copy go at the next withdrawal
 
 
 def holds_performance(athlete):
@@ -123,7 +122,7 @@ def holds_performance(athlete):
     if any((athlete.plan_ftp, athlete.ftp_proposal, athlete.tested_power_model, athlete.power_model_proposal)):
         return True
     if (athlete.settings_history.exists() or athlete.past_goals.filter(last_value__isnull=False).exists()
-            or athlete.saved_workouts.filter(from_plan=True).exists()):
+            or any(_numbers_in(saved.notes, saved.structure, saved) for saved in athlete.saved_workouts.filter(from_plan=True))):
         return True
     if any(workout.interval_result or workout.race_pacing_snapshot or _workout_holds_any(workout) for workout in athlete.workouts.all()):
         return True
@@ -143,11 +142,10 @@ def _week_holds_any(athlete, week):
 
 
 def _workout_holds_figures(workout):
-    """Whether a workout the app wrote, or a copy of one, may hold the rider's figures now. A session planned without
-    zones or an FTP holds none, so it needn't have been through a withdrawal."""
-    plan = workout.plan or {}
-    return not workout.figures_removed and bool(workout.from_plan or plan.get('race_pacing_event') or (
-        plan.get('session_type') and (GUIDANCE_FIGURE.search(json.dumps(plan.get('guidance') or {})) or _holds_any(workout))))
+    """Whether a workout the app wrote, or a copy of one, may hold the rider's figures now. A number someone typed may
+    be one. A session planned without zones or an FTP holds none, so it needn't have been through a withdrawal."""
+    return not workout.figures_removed and written_by_plan(workout) and bool(
+        GUIDANCE_FIGURE.search(json.dumps((workout.plan or {}).get('guidance') or {})) or _numbers_in(workout.notes, workout.structure, workout))
 
 
 def _reasons_from_rides(plan):
@@ -155,14 +153,6 @@ def _reasons_from_rides(plan):
     reasons = (plan.get('why'), (plan.get('original') or {}).get('why'))
     return bool(plan.get('session_type')) and (bool(plan.get('limiter') or plan.get('limiter_how')) or any(
         not RIDELESS_WHY.fullmatch(planner.CAMP_WHY.sub('', reason or '')) for reason in reasons))
-
-
-def marks_copy(workout, athlete):
-    """Whether a copy of `workout` is marked as a plan's (from_plan). So is one of a
-    workout cleaned before, or planned without consent, if it holds figures or numbers someone typed: a later
-    withdrawal deletes them from the original, and has to find the copy."""
-    return written_by_plan(workout) and (
-        athlete.has_health_consent and not workout.figures_removed or _workout_holds_figures(workout) or _numbers_left(workout))
 
 
 def _held_by_version(workout, version):
@@ -174,14 +164,6 @@ def _held_by_version(workout, version):
     notes, structure = version.get('notes') or '', version.get('structure')
     return (notes != (workout.notes or '') and _clean_notes(notes, workout) != notes,
             structure != workout.structure and _without_own_numbers(structure) != structure)
-
-
-def _holds_any(session):
-    """Whether a planned session's own notes or steps hold figures, whatever its guidance says."""
-    notes = session.notes or ''
-    return bool(_holds_figures(notes, session.structure) or PLAN_SUMMARY.search(notes)
-                or not session.plan.get('guidance') and _notes_without_figures(notes, session.plan) != notes   # what it wrote isn't known
-                or _without_own_numbers(session.structure) != session.structure)
 
 
 def _planned_without_rides(athlete, week):
@@ -418,7 +400,7 @@ def _targets(structure):
 
 def _clean_notes(notes, workout):
     """The notes of a workout the app wrote, or of a copy of one, without the lines that have a number in them."""
-    plan = workout.plan or {}
+    plan = getattr(workout, 'plan', None) or {}   # a library entry has none
     if written_by_plan_details(plan):
         return _notes_without_figures(notes, plan)
     return _lines_without_numbers(notes) if workout.from_plan else notes
@@ -430,8 +412,12 @@ def _numbers_left(workout):
     if not written_by_plan(workout):
         return False
     versions = (vars(workout), workout.assigned_snapshot or {}, workout.wahoo_sent_snapshot or {})
-    return any(_clean_notes(version.get('notes') or '', workout) != (version.get('notes') or '')
-               or _without_own_numbers(version.get('structure')) != version.get('structure') for version in versions)
+    return any(_numbers_in(version.get('notes'), version.get('structure'), workout) for version in versions)
+
+
+def _numbers_in(notes, structure, workout):
+    """Whether cleaning these notes and steps, of this workout or library entry, takes anything out."""
+    return _clean_notes(notes or '', workout) != (notes or '') or _without_own_numbers(structure) != structure
 
 
 def _notes_without_figures(notes, plan):

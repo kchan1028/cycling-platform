@@ -31,7 +31,8 @@ from training.serializers import (
 )
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import SavedWorkoutSerializer
-from training.services.health_withdrawal import marks_copy, on_create, on_edit
+from training.services.health_withdrawal import on_create, on_edit
+from training.services.workout_block import written_by_plan
 from training.services import (
     duplicate_rides, garmin as garmin_service, interval_results, ride_data_status, saved_recordings,
 )
@@ -597,7 +598,7 @@ class WorkoutViewSet(OwnedViewSet):
             'notes': workout.notes,
             'structure': structure_of(normalized),
         })
-        saved = SavedWorkout.objects.create(athlete=athlete, from_plan=marks_copy(workout, athlete), **fields)
+        saved = SavedWorkout.objects.create(athlete=athlete, from_plan=written_by_plan(workout), **fields)
         return Response(SavedWorkoutSerializer(saved).data, status=201)
 
     def perform_create(self, serializer):
