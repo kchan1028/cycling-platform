@@ -579,7 +579,7 @@ class HealthWithdrawalTests(TestCase):
             {'kind': 'recovery', 'label': 'Easy 5', 'instruction': '', 'target': {'type': 'none'}}]}])
 
     def test_a_steps_name_loses_only_the_figure(self):
-        for label, kept in (('Route 101 W', 'Route 101 W'), ('Hwy 9 W climb', 'Hwy 9 W climb'), ('US-50 W', 'US-50 W'), ('Climb 293 W', 'Climb'), ('Climb 285-300 W', 'Climb'), (f"{'9' * 5000} W", f"{'9' * 5000} W"), ('Tempo 147–163 bpm hard', 'Tempo hard'), ('Hold 95 watts', 'Hold'), ('20 min', '20 min')):
+        for label, kept in (('Route 101 W', 'Route 101 W'), ('Hwy 9 W climb', 'Hwy 9 W climb'), ('US-50 W', 'US-50 W'), ('Climb 293 w', 'Climb'), ('Climb 281.5 W', 'Climb'), ('Climb 281,5–290,5 w', 'Climb'), ('Tempo 147.5 bpm', 'Tempo'), ('Climb 293 W', 'Climb'), ('Climb 285-300 W', 'Climb'), (f"{'9' * 5000} W", f"{'9' * 5000} W"), ('Tempo 147–163 bpm hard', 'Tempo hard'), ('Hold 95 watts', 'Hold'), ('20 min', '20 min')):
             steps = {'version': 1, 'steps': [{'kind': 'work', 'label': label, 'target': {'type': 'power_watts', 'low': 285, 'high': 300}}]}
             self.assertEqual(_without_own_numbers(steps)['steps'][0]['label'], kept)
             steps['steps'][0]['target'] = {'type': 'none'}   # as someone may have changed it since
@@ -710,6 +710,22 @@ class HealthWithdrawalTests(TestCase):
                 self.assertIn(self.post('/api/workouts/', {**other, **day, **stamp}).status_code, (400, 409))
         self.withdraw()
         self.assertEqual({w.notes for w in self.athlete.workouts.all()}, {old['notes']})
+
+    def test_what_a_review_adds_to_a_cleared_week_goes_next_time(self):
+        generate(self.athlete, self.start + timedelta(days=7))
+        self.withdraw()
+        self.assertFalse(holds_performance(self.athlete))
+        week = self.athlete.training_weeks.get()
+        analysis, notes = week.analysis, week.coach_notes
+        for change in ({'analysis': {**analysis, 'review_note': 'You rode 412 min'}}, {'analysis': {**analysis, 'observations': ['You rode 412 min.']}},
+                       {'coach_notes': {**notes, 'watch': ['You rode 412 min']}}, {'coach_notes': {**notes, 'objective': '10% above last week'}}):
+            type(week).objects.filter(pk=week.pk).update(**{'analysis': analysis, 'coach_notes': notes, 'reviewed': True, **change})
+            self.assertTrue(holds_performance(self.athlete), change)
+            self.post('/api/account/health-consent/', {'consent': True})
+            self.withdraw()
+            week.refresh_from_db()
+            self.assertEqual((week.analysis['review_note'], week.analysis['observations'], week.coach_notes), ('', analysis['observations'], notes), change)
+            self.assertFalse(holds_performance(self.athlete), change)
 
     def test_plans_made_without_the_riders_data_stay_as_they_are(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None, training_zones=None, ftp=250, performance_data_confirmed=False)

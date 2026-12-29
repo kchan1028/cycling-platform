@@ -21,6 +21,7 @@ FIGURES_NEED_CONSENT = ('These notes or steps have heart-rate or FTP figures lik
 SUMMARY_MAY_BE_OLD = ("The heart-rate range in these notes matches a step's target, like in a plan from before you withdrew consent. "
                       'Take it out of the notes and save again. The step keeps its target.')
 DELETED = 'The riding data behind this plan was deleted when you withdrew consent.'
+NOTES_DELETED = {'objective': DELETED, 'hardest': [], 'recovery': '', 'watch': [], 'change_triggers': []}
 # Targets that hold a rider's own numbers. A share of FTP or a zone number says nothing about the rider.
 OWN_NUMBERS = ('hr_bpm', 'power_watts')
 
@@ -87,9 +88,9 @@ RIDELESS_WHY = re.compile('|'.join((
 OTHER_UNIT = (r'(?!\s*(?:%|°|(?:l|litres?|liters?|ml|cl|oz|g|mg|kg|lbs?|km|m|metres?|meters?|miles?|mi|ft|h|hrs?|hours?|min|mins|minutes?|s|secs?|'
               r'seconds?|bar|psi|rpm|bpm|kmh|mph|kcal|cal|am|pm|x)\b))')
 # In a step's name, where only a person puts one. A bare W after a road's number means west, as in "Route 101 W".
-LABEL_FIGURE = re.compile(r'(?:\d+\s*[–-]\s*)?\d+\s*(?i:bpm|watts?)\b')
+LABEL_FIGURE = re.compile(r'(?<![\d.,])(?:\d[\d.,]*\s*[–-]\s*)?\d[\d.,]*\s*(?i:bpm|watts?)\b')
 LABEL_WATTS = re.compile(r'(\b(?i:route|rte?|road|rd|highway|hwy|interstate|freeway|exit|street|st|avenue|ave|us|sr|cr|i)\b\.?[\s#-]*)?'
-                         r'(?<!\d)(?:\d{1,4}\s*[–-]\s*)?\d{1,4}\s*W\b')
+                         r'(?<![\d.,])(?:\d{1,4}(?:[.,]\d+)?\s*[–-]\s*)?\d{1,4}(?:[.,]\d+)?\s*[Ww]\b')
 STEP_FIELDS = ('structure', 'workout_type', 'duration_minutes', 'target_intensity')   # what rebuilding a session's steps sets
 
 
@@ -190,16 +191,17 @@ def _planned_without_rides(athlete, week):
     """Whether nothing in a week's analysis or notes can come from rides: it was cleared, or it reads as a plan made
     with none does. Anything else counts as taken from them. For an athlete whose rides are gone."""
     analysis = week.analysis or {}
-    if not (analysis or week.coach_notes) or analysis.get('objective_reason') == DELETED:
+    if not (analysis or week.coach_notes):
         return True
+    cleared = analysis.get('objective_reason') == DELETED   # by _forget_week, but a review may have added to it since
     state = athlete_state(athlete, week.week_start)
     evidence = to_json({'assessments': state.assessments, 'snapshot': state.snapshot, 'observations': state.observations})
     ridden = any(re.search(r'[1-9]', PERIOD.sub('', check.get('recent') or '')) for check in analysis.get('load_checks') or [])
     notes, reason = week.coach_notes or {}, analysis.get('objective_reason')
-    told = (bool(reason) and not RIDELESS_REASON.search(reason)) or bool(analysis.get('review_note')) or (
-        any(notes.values()) and '(n/a)' not in (notes.get('objective') or '')) or bool(
+    told = (bool(reason) and not cleared and not RIDELESS_REASON.search(reason)) or bool(analysis.get('review_note')) or (
+        any(notes.values()) and notes != NOTES_DELETED and '(n/a)' not in (notes.get('objective') or '')) or bool(
         RIDDEN_NOTE.search(json.dumps(notes, ensure_ascii=False)))
-    return not (ridden or told or week.reviewed or any(analysis.get(key) != value for key, value in evidence.items()))
+    return not (ridden or told or (week.reviewed and not cleared) or any(analysis.get(key) != value for key, value in evidence.items()))
 
 
 def _forget_week(athlete, week):
@@ -210,7 +212,7 @@ def _forget_week(athlete, week):
         'zones': state.zones, 'assessments': state.assessments, 'snapshot': state.snapshot,
         'observations': state.observations, 'data_gaps': state.data_gaps, 'load_checks': [],
         'targets': planner.targets_context(state), 'facts': facts})}
-    week.coach_notes = {'objective': DELETED, 'hardest': [], 'recovery': '', 'watch': [], 'change_triggers': []}
+    week.coach_notes = NOTES_DELETED
     week.save(update_fields=['analysis', 'coach_notes'])
 
 
