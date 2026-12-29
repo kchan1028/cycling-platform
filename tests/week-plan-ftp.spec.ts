@@ -2,6 +2,7 @@
 // @covers frontend/src/components/week/weekFormat.ts
 // @covers frontend/src/pages/WeeklyPlan.tsx
 // @covers frontend/src/api/trainingWeek.ts
+// @covers frontend/src/components/week/FtpFromTest.tsx
 // @covers frontend/src/types/types.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
@@ -34,6 +35,8 @@ type WeekBody = {
  profile_ftp: number | null;
  strava_ftp: number | null;
  ftp_in_use?: {watts: number; source: 'this_week' | 'profile' | 'strava'} | null;
+ consent_stamp?: string | null;
+ ftp_from_test?: {watts: number; twenty_minute: number; date: string; ride: string} | null;
 };
 
 // A suggested change the rider can apply while the rebuild form is open.
@@ -422,4 +425,59 @@ test('the form names whose FTP the plan uses, and what an empty field falls back
  await expect(ftpField(page)).toHaveValue('');
  await expect(ftpField(page)).toHaveAttribute('placeholder', 'Not set');
  await expect(page.getByText('No FTP yet: add it in Profile. Enter one here to plan with it instead; leave it empty to plan without power targets, or set your FTP in Profile.')).toBeVisible();
+});
+
+test('a changed week FTP is sent with the consent the week was opened under @smoke', async ({page}) => {
+ const posted = await openPlan(page, weekBody({
+  ftp: 280, consent_stamp: 'week-1', strava_ftp: 200, profile_ftp: 250, ftp_in_use: {watts: 280, source: 'this_week'},
+ }));
+ await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
+ await page.getByRole('button', {name: 'Rebuild week'}).click();
+ await expect(page.getByRole('heading', {name: 'Rebuild this week'})).toBeHidden();
+ expect(posted[0]).not.toHaveProperty('ftp');
+ expect(posted[0]).not.toHaveProperty('consent_stamp');
+
+ await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
+ await ftpField(page).fill('300');
+ await page.getByRole('button', {name: 'Rebuild week'}).click();
+ await expect(page.getByRole('heading', {name: 'Rebuild this week'})).toBeHidden();
+ expect(posted[1]).toMatchObject({ftp: 300, consent_stamp: 'week-1'});
+
+ await page.getByRole('button', {name: 'Rebuild', exact: true}).click();
+ await ftpField(page).fill('');
+ await page.getByRole('button', {name: 'Rebuild week'}).click();
+ await expect(page.getByRole('heading', {name: 'Rebuild this week'})).toBeHidden();
+ expect(posted[2]).toMatchObject({ftp: null, consent_stamp: 'week-1'});
+});
+
+test('saving the FTP a test points to names that same consent, and a withdrawn one is refused @smoke', async ({page}) => {
+ const initial = weekBody({
+  ftp: 250,
+  consent_stamp: 'week-1',
+  ftp_from_test: {watts: 285, twenty_minute: 300, date: '2026-12-08', ride: 'Tuesday test'},
+ });
+ await openPlan(page, initial);
+ const ftpPosts: Record<string, unknown>[] = [];
+ await page.route('http://localhost:8000/api/training-week/ftp/', async route => {
+  const body = route.request().postDataJSON();
+  ftpPosts.push(body);
+  const refused = ftpPosts.length === 1;
+  await route.fulfill({
+   status: refused ? 409 : 200,
+   contentType: 'application/json',
+   body: JSON.stringify(refused
+    ? {detail: 'Your consent for training data changed since you opened this page. Reload it and make your change again.'}
+    : {...initial, ftp: 285, ftp_from_test: null}),
+  });
+ });
+ const offer = page.getByRole('button', {name: 'Yes, use 285 W as my FTP'});
+ await expect(page.getByRole('heading', {name: 'Your FTP test'})).toBeVisible();
+ await offer.click();
+ await expect(page.getByRole('region', {name: 'Your FTP test'}).getByRole('alert')).toHaveText('Your consent for training data changed since you opened this page. Reload it and make your change again.');
+ expect(ftpPosts[0]).toEqual({start: '2026-12-07', ftp: 285, consent_stamp: 'week-1'});
+ await expect(offer).toBeEnabled();
+
+ await offer.click();
+ await expect(page.getByText('Saved 285 W as your FTP. Rebuild the week to update its targets.')).toBeVisible();
+ expect(ftpPosts[1]).toEqual({start: '2026-12-07', ftp: 285, consent_stamp: 'week-1'});
 });

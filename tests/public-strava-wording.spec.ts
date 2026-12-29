@@ -142,6 +142,11 @@ test('with Strava off, the policies describe an uploaded ride and do not say we 
  await expect(page.getByText('including its GPS route and second-by-second data, only if you choose to keep it')).toBeVisible();
  await expect(page.getByText('Uploaded rides: until you withdraw consent or delete your account.')).toBeVisible();
  await expect(page.getByText('That deletes your rides with any coach feedback on them, FTP, weight and their history, heart-rate zones, power test results, readiness history, weekly summaries, daily check-ins and share links.')).toBeVisible();
+ await expect(page.getByText('every line of the notes with a number in it is deleted, even if you or a coach typed it')).toBeVisible();
+ await expect(page.getByText('a library workout with watt targets still named “Race pacing: …”')).toBeVisible();
+ await expect(page.getByText('A step’s name loses its numbers too, except lengths, repeats, percentages, cadence, road numbers and single digits, such as “20 min” or “3 × 12”.')).toBeVisible();
+ await expect(page.getByText('FTP, weight and heart-rate zones, with their history, power test results and check-ins: until you withdraw consent or delete your account.')).toBeVisible();
+ await expect(page.getByText('Weekly summaries: eight weeks, or until you withdraw consent or delete your account.')).toBeVisible();
  await expect(page.getByRole('heading', {name: 'Strava', exact: true})).toHaveCount(0);
  await expect(page.locator('body')).not.toContainText(OFFERS_STRAVA);
  await expect(page.locator('body')).not.toContainText(/strava/i);
@@ -156,6 +161,7 @@ test('with Strava off, the policies describe an uploaded ride and do not say we 
  await open(page, offURL, '/health-data-privacy/');
  await expect(page.getByText('From you (profile, workouts, daily check-ins, and rides you upload as FIT files) and from a coach you’ve accepted. From an uploaded ride we keep a summary and the figures worked out from it. We keep the file itself, with its GPS route and second-by-second heart rate and power, only if you choose to keep it.')).toBeVisible();
  await expect(page.getByText('That deletes your rides with any coach feedback on them, FTP, weight and their history, heart-rate zones, power test results, readiness history, weekly summaries, daily check-ins and share links.')).toBeVisible();
+ await expect(page.getByText('A step’s name loses its numbers too, except lengths, repeats, percentages, cadence, road numbers and single digits, such as “20 min” or “3 × 12”.')).toBeVisible();
  await expect(page.getByText('Garmin, only if you connected an account while that was on offer: updates to workouts you’ve already sent, with their targets and notes, until you disconnect it.')).toBeVisible();
  await expect(page.getByText('Wahoo, only if you connected an account while that was on offer: requests to remove workouts you’ve already sent, without their targets or notes, until you disconnect it.')).toBeVisible();
  await expect(page.getByText('never the GPS track')).toHaveCount(0);
@@ -213,6 +219,8 @@ test('with Strava on, those pages describe connecting it and still say what an u
  await expect(page.getByRole('heading', {name: 'Rides you upload'})).toBeVisible();
  await expect(page.getByText('including its GPS route and second-by-second data, only if you choose to keep it')).toBeVisible();
  await expect(page.getByText('Strava data: until you disconnect Strava, revoke access, delete the activity on Strava, or withdraw consent.')).toBeVisible();
+ await expect(page.getByText('FTP, weight and heart-rate zones, with their history, power test results and check-ins: until you withdraw consent or delete your account.')).toBeVisible();
+ await expect(page.getByText('A step’s name loses its numbers too, except lengths, repeats, percentages, cadence, road numbers and single digits, such as “20 min” or “3 × 12”.')).toBeVisible();
 
  await open(page, onURL, '/terms/');
  await expect(page.getByText('Connecting Strava is optional and governed by Strava’s terms.')).toBeVisible();
@@ -221,5 +229,6 @@ test('with Strava on, those pages describe connecting it and still say what an u
  await expect(page.getByText('and, if you connect it, from Strava')).toBeVisible();
  await expect(page.getByText('We keep the file itself, with its GPS route and second-by-second heart rate and power, only if you choose to keep it.')).toBeVisible();
  await expect(page.getByText('That disconnects Strava and deletes your rides with any coach feedback on them, FTP, weight and their history, heart-rate zones, power test results, readiness history, weekly summaries, daily check-ins and share links.')).toBeVisible();
+ await expect(page.getByText('A step’s name loses its numbers too, except lengths, repeats, percentages, cadence, road numbers and single digits, such as “20 min” or “3 × 12”.')).toBeVisible();
  await expect(page.getByText('never the GPS track')).toHaveCount(0);
 });
