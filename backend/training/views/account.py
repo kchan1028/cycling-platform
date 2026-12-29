@@ -105,6 +105,9 @@ def health_consent(request):
 
 
 def _give_consent(athlete):
+    """The new consent covers the FTP, weight and plan figures that a withdrawal left before withdrawals deleted them.
+    The policies said then that they stay, and nothing tells such a rider from one who gives consent for the first
+    time, whose FTP this must not delete."""
     athlete.health_data_consent_at = timezone.now()
     athlete.health_data_consent_version = settings.HEALTH_CONSENT_VERSION
     athlete.save(update_fields=['health_data_consent_at', 'health_data_consent_version'])

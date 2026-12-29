@@ -65,6 +65,7 @@ def mark_existing_copies(apps, schema_editor):
             # Copying a pacing plan to another day left an empty plan; a workout someone built has none at all.
             pacing_copy = getattr(row, 'plan', None) == {}   # whatever its name and notes are now
             # A library entry has no plan field, but keeps the name race pacing gave it unless the rider changed it.
+            # One a rider named that way counts too, as the policies say: with watts in it, deleting is the safer mistake.
             if model == 'SavedWorkout' and row.name.startswith('Race pacing: '):
                 pacing_copy = 'power_watts' in json.dumps(row.structure)
             if pacing_copy or any(_written_by_app(version) for version in versions):
