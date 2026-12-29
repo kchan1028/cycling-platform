@@ -124,7 +124,9 @@ def _withdraw_consent(athlete):
     athlete.check_ins.all().delete()
     athlete.weekly_summaries.all().delete()
     coach_follow_up.forget_health_reviews(athlete)
-    if athlete.has_health_consent:   # else a repeated request, which mustn't take what was typed since
+    # Not for a repeated request, which mustn't take what was typed since. A rider who withdrew before withdrawals
+    # deleted figures still has them.
+    if athlete.has_health_consent or not athlete.figure_deletions:
         health_withdrawal.forget_performance(athlete, withdrawn=True)
     athlete.heart_rate_zone_history.all().delete()   # last: saving the athlete records its zones
     athlete.health_data_consent_at = None

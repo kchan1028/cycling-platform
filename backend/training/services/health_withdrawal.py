@@ -347,6 +347,8 @@ def on_edit(athlete, workout, data, request_data):
     added = changed and _summary_beside_its_target(notes, structure) - _summary_beside_its_target(workout.notes or '', workout.structure)
     if changed and not athlete.has_health_consent and (written or added):
         raise ValidationError({'detail': FIGURES_NEED_CONSENT})
+    # With the plan's own text pasted in, a workout someone built counts as a copy from then on, as the policies say:
+    # which of its numbers are the plan's can't be told.
     return {'from_plan': True, 'figures_removed': False} if written else {}
 
 

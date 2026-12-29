@@ -319,6 +319,11 @@ class HealthWithdrawalTests(TestCase):
         call_command('clean_accounts_without_consent', '--execute', stdout=StringIO())   # nor does the one-off clean-up take it
         self.assertEqual(self.athlete.saved_workouts.get().notes, 'Meet at 9')
 
+    def test_a_rider_who_withdrew_before_figures_were_deleted_can_withdraw_again(self):
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
+        self.withdraw()
+        self.assertEqual((self.athlete.ftp, self.athlete.settings_history.count(), self.athlete.figure_deletions), (250, 0, 1))
+
     def test_a_late_change_of_consent_does_not_undo_a_newer_one(self):
         stamp = lambda: self.client.get(f'/api/athletes/{self.athlete.pk}/').json()['consent_stamp']
         first = stamp()
