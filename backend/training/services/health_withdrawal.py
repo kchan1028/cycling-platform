@@ -25,6 +25,9 @@ NOTES_DELETED = {'objective': DELETED, 'hardest': [], 'recovery': '', 'watch': [
 # Targets that hold a rider's own numbers. A share of FTP or a zone number says nothing about the rider.
 OWN_NUMBERS = ('hr_bpm', 'power_watts')
 
+# What figures in the notes of a strength or rest day would come with.
+HEALTH_WORDS = re.compile(r'bpm|ftp|watt|heart|\bhr\b|pulse|threshold|\d\s*(?:w|kj)\b|pacing plan|readiness|fatigue', re.IGNORECASE)
+
 # A session's guidance holding the rider's own numbers (coaching/sessions.py:guidance).
 GUIDANCE_FIGURE = re.compile(r'\d (?:bpm|W)\b')
 # What race pacing writes (views/events.py:race_pacing_workout).
@@ -207,7 +210,7 @@ def _forget_sessions(athlete, held):
         renamed, workout.name = workout.name != old.name, old.name   # the rebuild gave it the planner's name again
         # Without anything to delete, it stays as it was.
         if not holds:
-            if renamed or workout.figures_removed != old.figures_removed or before != (old.structure, old.notes) or workout.plan != old.plan:   # rebuilt above
+            if renamed or any(getattr(workout, field) != getattr(old, field) for field in (*STEP_FIELDS, 'notes', 'plan', 'figures_removed')):   # rebuilt above
                 for field in (*STEP_FIELDS, 'notes', 'plan'):
                     setattr(workout, field, getattr(old, field))
                 workout.figures_removed = old.figures_removed
@@ -428,7 +431,7 @@ def _notes_without_figures(notes, plan):
         return notes
     session_type, texts = plan.get('session_type'), {}
     if session_type in ('rest', 'strength'):
-        if not (NOTE_FIGURES.search(notes) or PLAN_SUMMARY.search(notes)):   # put there from another session
+        if not HEALTH_WORDS.search(notes):   # put there from another session
             return notes
         texts = {line: line for line in ((plan.get('params') or {}).get('notes') or '').splitlines() if line}
     elif session_type:

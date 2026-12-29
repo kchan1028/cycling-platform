@@ -267,6 +267,7 @@ class HealthWithdrawalTests(TestCase):
         strength = {'session_type': 'strength', 'params': {'notes': 'Dead bug — 3 × 8'}}
         for notes in ('Dead bug — 3 × 8\nMeet at 9', '3 × 10 squats'):
             self.assertEqual(_notes_without_figures(notes, strength), notes)
+        self.assertEqual(_notes_without_figures('Dead bug — 3 × 8\nSteady; flat or rolling terrain. RPE 3–4/10. HR 147–163 bpm.', strength), 'Dead bug — 3 × 8')
         self.assertEqual(_notes_without_figures(f"Dead bug — 3 × 8\nHR: {endurance['guidance']['hr']}\nMeet at 9", strength), 'Dead bug — 3 × 8')
 
     def test_numbers_typed_into_a_cleaned_workout_go_from_its_copies_too(self):
@@ -311,6 +312,9 @@ class HealthWithdrawalTests(TestCase):
         self.withdraw()
         plan.refresh_from_db()
         self.assertEqual((plan.notes, self.athlete.figure_deletions), ('Meet at 9', 1))
+        self.post(f'/api/workouts/{plan.pk}/save-to-library/', {})
+        call_command('clean_accounts_without_consent', '--execute', stdout=StringIO())   # nor does the one-off clean-up take it
+        self.assertEqual(self.athlete.saved_workouts.get().notes, 'Meet at 9')
 
     def test_a_withdrawal_deletes_numbers_typed_into_a_plan_by_feel(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(training_zones=None, performance_data_confirmed=False)
@@ -676,6 +680,7 @@ class HealthWithdrawalTests(TestCase):
                      {'limiter_how': 'your weakest is 5 min at 91'}, {'original': {'title': 'Ride', 'why': "It follows yesterday's Loop."}}):
             Workout.objects.filter(pk=session.pk).update(plan={**session.plan, **left}, figures_removed=False)
             self.assertTrue(holds_performance(self.athlete), left)
+            Athlete.objects.filter(pk=self.athlete.pk).update(figure_deletions=0)   # not cleaned yet
             call_command('clean_accounts_without_consent', '--execute', stdout=StringIO())
             self.assertFalse(holds_performance(Athlete.objects.get(pk=self.athlete.pk)), left)
 
@@ -763,8 +768,8 @@ class HealthWithdrawalTests(TestCase):
         generate(self.athlete, self.start + timedelta(days=7))
         week = self.athlete.training_weeks.get()
         session = self.athlete.workouts.exclude(structure=None).first()
-        Workout.objects.filter(pk=session.pk).update(notes=f'{session.notes}\nMeet Sam', name='With Sam')
-        read = lambda: (list(self.athlete.workouts.order_by('pk').values('name', 'notes', 'plan', 'structure', 'figures_removed')),
+        Workout.objects.filter(pk=session.pk).update(notes=f'{session.notes}\nMeet Sam', name='With Sam', duration_minutes=47, target_intensity=0.61)
+        read = lambda: (list(self.athlete.workouts.order_by('pk').values('name', 'notes', 'plan', 'structure', 'figures_removed', 'duration_minutes', 'target_intensity', 'workout_type')),
                         list(self.athlete.training_weeks.values('analysis', 'coach_notes')))
         before = read()
         self.assertTrue(week.coach_notes['objective'])
@@ -802,6 +807,8 @@ class HealthWithdrawalTests(TestCase):
         self.assertIn('0 riders', run())
         # Figures that are left in one place only.
         generate(self.athlete, self.start + timedelta(days=7))
+        uncleaned = lambda: Athlete.objects.filter(pk=self.athlete.pk).update(figure_deletions=0)
+        uncleaned()
         self.assertIn('0 riders', run())   # planned without any
         workout = self.athlete.workouts.first()
         week = self.athlete.training_weeks.get()
@@ -837,9 +844,10 @@ class HealthWithdrawalTests(TestCase):
             elif 'assigned_snapshot' in change or 'wahoo_sent_snapshot' in change:   # never been through a withdrawal
                 change = {**change, 'figures_removed': False}
             type(item).objects.filter(pk=item.pk).update(**change)
+            uncleaned()
             self.assertIn('1 riders', run(), change)
             run('--execute')
-            self.assertIn('0 riders', run(), change)
+            self.assertFalse(holds_performance(Athlete.objects.get(pk=self.athlete.pk)), change)
             self.assertFalse(self.athlete.workouts.filter(notes__contains='163').exists(), change)
 
     def test_every_summary_by_heart_rate_is_known_as_the_apps(self):
