@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from training.models import Athlete, CoachAthlete, Event, RaceCourse, Workout
+from training.services.health_withdrawal import PACING_SENTENCE
 from training.services.race_pacing import (
     SEA_LEVEL_AIR, pace_course, pacing_structure, sections, speed_for_power,
 )
@@ -199,7 +200,7 @@ class PacingWorkoutTests(TestCase):
     def test_the_text_as_written_is_kept_beside_the_notes(self):
         workout_id = self.post().json()['workout_id']
         written = Workout.objects.get(pk=workout_id).notes
-        self.assertRegex(written, r'from CP \d+ W')
+        self.assertRegex(written, PACING_SENTENCE)
         for plan in ({'race_pacing_event': self.race.pk, 'written': written}, {'race_pacing_event': self.race.pk}):   # new, and from before it was kept
             Workout.objects.filter(pk=workout_id).update(notes='Mine', plan=plan)
             with patch('training.services.garmin.sync_change'):

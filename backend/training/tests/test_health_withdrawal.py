@@ -244,6 +244,10 @@ class HealthWithdrawalTests(TestCase):
         for copy in ('My W prime: 19.0', "W' 19", 'W′ is about 19'):
             self.assertEqual(clean(f'{whole}\n{copy}\nEat early', whole), 'Eat early', copy)
         self.assertEqual(clean(f'{whole}\nMeet at 19', whole), 'Meet at 19')
+        decimal = self.PACING.replace('CP 281 W', 'CP 281.0 W')   # as the app writes a CP that isn't rounded
+        for copy in ('CP 281', 'CP 281.0 W'):
+            self.assertEqual(clean(f'{decimal}\n{copy}\nEat early', decimal), 'Eat early', copy)
+        self.assertEqual(clean(f'{decimal}\nMeet at 9', decimal), 'Meet at 9')
         # The sentence edited to another number, with the old one below it, and a plan from before the sentence was kept.
         edited = self.PACING.replace('CP 281', 'CP 280')
         self.assertEqual(clean(f'{edited}\nCP 281 W\nEat early'), 'Eat early')

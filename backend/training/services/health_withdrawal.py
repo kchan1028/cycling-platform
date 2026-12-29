@@ -27,7 +27,7 @@ OWN_NUMBERS = ('hr_bpm', 'power_watts')
 # A session's guidance holding the rider's own numbers (coaching/sessions.py:guidance).
 GUIDANCE_FIGURE = re.compile(r'\d (?:bpm|W)\b')
 # What race pacing writes (views/events.py:race_pacing_workout).
-PACING_SENTENCE = re.compile(r'Pacing plan for .*?: about \d+ min at \d+ W average, from CP \d+ W and W′ [\d.]+ kJ, '
+PACING_SENTENCE = re.compile(r'Pacing plan for .*?: about \d+ min at [\d.]+ W average, from CP [\d.]+ W and W′ [\d.]+ kJ, '
                              r'keeping [\d.]+ kJ of W′ for the finish\.')
 
 # A race pacing step (services/race_pacing.py:pacing_structure): its watts and the time they'd take.
@@ -445,12 +445,12 @@ def _without_plan_text(notes, plan):
             return _lines_without_numbers(PACING_SENTENCE.sub('', notes)).strip()
         cleaned = notes.replace(written, '')
         # A shortened copy beside it is known by the numbers.
-        watts, energy = re.findall(r'(\d+) W\b', written), re.findall(r'([\d.]+) kJ', _plain_numbers(written))
+        watts, energy = (re.findall(rf'([\d.]+) {unit}\b', _plain_numbers(written)) for unit in ('W', 'kJ'))
         typed = _plain_numbers(cleaned)
-        repeated = any(re.search(rf'(?<![\d.]){value}(?![\d.]*\d)', typed) for value in watts) or any(
+        repeated = any(re.search(rf'(?<![\d.]){re.escape(value)}(?![\d.]*\d)', typed) for value in watts) or any(
             re.search(rf'(?<![\d.]){re.escape(value)}' + (r'(?!\d)' if '.' in value else r'\s*(?:kj|kilojoule)'), typed, re.IGNORECASE)
             for value in energy) or any(   # a whole number may be anything without its unit or name
-            re.search(rf"\bW\s*(?:[′'’`]|prime\b)\D{{0,40}}(?<![\d.]){value}(?![\d.]*\d)", typed, re.IGNORECASE) for value in energy)
+            re.search(rf"\bW\s*(?:[′'’`]|prime\b)\D{{0,40}}(?<![\d.]){re.escape(value)}(?![\d.]*\d)", typed, re.IGNORECASE) for value in energy)
         return (_lines_without_numbers(cleaned) if repeated else cleaned).strip()
     if not plan.get('session_type'):
         return notes

@@ -5,7 +5,7 @@ from django.db import migrations, models
 
 # Sentences only the app writes, in full so that a rider's own "RPE 5–6/10" or "(80% FTP)" doesn't count.
 NOTE_WORDING = re.compile(r'bpm \(from your (?:heart-rate|Strava HR) zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
-                          r'Pacing plan for .*?: about \d+ min at \d+ W average')
+                          r'Pacing plan for .*?: about \d+ min at [\d.]+ W average')
 # A step's instruction: how to ride it, the effort and then the figure, all as the planner words them. A rider may write
 # the last two alone.
 STEP_WORDING = re.compile(r'(?:Even pacing|Steady; flat or rolling terrain|Hard but controlled; opens the legs|Spin 85–95 rpm, no efforts|'
