@@ -385,7 +385,8 @@ def _holds_figures(notes, structure):
     steps = _objects(_object(structure).get('steps'))
     planned = [(step.get('kind'), step.get('label'), step.get('instruction')) for step in steps[:1] + steps[-1:]] == PLANNER_ENDS
     own = any(target.get('type') in OWN_NUMBERS for target in _targets(structure))
-    return bool(NOTE_FIGURES.search(notes) or STEP_FIGURES.search(json.dumps(structure, ensure_ascii=False)) or (planned and own))
+    text = f'{notes}\n{json.dumps(structure, ensure_ascii=False)}'   # a step's text may be pasted into the notes, and the other way round
+    return bool(NOTE_FIGURES.search(text) or STEP_FIGURES.search(text) or (planned and own))
 
 
 def _summary_beside_its_target(notes, structure):

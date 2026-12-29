@@ -50,8 +50,8 @@ def _written_by_app(version):
     ends = [(step.get('kind'), step.get('label'), step.get('instruction')) for step in (steps[:1] + steps[-1:])]
     if ends == PLANNER_ENDS and _target_types(steps) & {'hr_bpm', 'power_watts'}:
         return True   # by feel or share of FTP they hold nothing of the rider's
-    steps = json.dumps(structure, ensure_ascii=False)
-    return bool(NOTE_WORDING.search(version.get('notes') or '') or STEP_WORDING.search(steps))
+    text = f"{version.get('notes') or ''}\n{json.dumps(structure, ensure_ascii=False)}"   # either may be pasted into the other
+    return bool(NOTE_WORDING.search(text) or STEP_WORDING.search(text))
 
 
 def mark_existing_copies(apps, schema_editor):

@@ -99,7 +99,11 @@ def health_consent(request):
                 raise
             # Else a repeat of a change already made, so there's nothing to do.
         else:
-            _give_consent(athlete) if consent else _withdraw_consent(athlete)
+            if not consent:
+                _withdraw_consent(athlete)
+            # Given already, to the same text, a new time would only put open pages out of date.
+            elif not athlete.has_health_consent or athlete.health_data_consent_version != settings.HEALTH_CONSENT_VERSION:
+                _give_consent(athlete)
     # The profile as it now stands, so an open form can drop what was deleted without another request.
     return Response({'health_consent': athlete.has_health_consent, 'athlete': AthleteSerializer(athlete, context={'request': request}).data})
 

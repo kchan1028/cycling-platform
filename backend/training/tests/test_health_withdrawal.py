@@ -7,6 +7,7 @@ from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.conf import settings
 from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -198,6 +199,8 @@ class HealthWithdrawalTests(TestCase):
                 ('Tempo', 'Power: 76–85% FTP (223–249 W) from your Profile FTP of 293 W', None, True),
                 ('Endurance ride', '', step('Steady; flat or rolling terrain. RPE 3–4/10. HR 121–135 bpm.'), True),
                 ('Climb', '', step('275 W on +4.0% for 0.9 km, about 3 min'), True),
+                ('Step in the notes', 'Even pacing. RPE 5–6/10. HR 147–163 bpm.', None, True),
+                ('Note in a step', '', step('HR: 147–163 bpm (from your heart-rate zones)'), True),
                 ('Own summary and steps', '2 × 20 min @ 147–163 bpm', aims, False),
                 ('Own intervals', '2 × 20 min @ 147–163 bpm\nMeet at 9', None, False),
                 ('Own range', '140–150 bpm on climbs', None, False),
@@ -331,6 +334,14 @@ class HealthWithdrawalTests(TestCase):
         Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None)
         self.withdraw()
         self.assertEqual((self.athlete.ftp, self.athlete.settings_history.count(), self.athlete.figure_deletions), (250, 0, 1))
+
+    def test_giving_consent_twice_keeps_open_pages_current(self):
+        stamp = consent_stamp(self.athlete)
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_version=settings.HEALTH_CONSENT_VERSION)
+        for body in ({'consent': True}, {'consent': True, 'consent_stamp': stamp}):
+            self.assertEqual(self.client.post('/api/account/health-consent/', body, content_type='application/json').status_code, 200)
+        self.athlete.refresh_from_db()
+        self.assertEqual(consent_stamp(self.athlete), stamp)
 
     def test_a_late_change_of_consent_does_not_undo_a_newer_one(self):
         stamp = lambda: self.client.get(f'/api/athletes/{self.athlete.pk}/').json()['consent_stamp']
@@ -756,8 +767,9 @@ class HealthWithdrawalTests(TestCase):
                 self.assertEqual(self.post(path, {**sent, 'notes': notes, 'page_stamp': stale}).status_code, 409)
             fresh = self.post(path, {**sent, 'notes': notes, 'page_stamp': stamp})
             self.assertEqual((fresh.status_code, fresh.json()['from_plan']), (201, False))
-            pasted = self.post(path, {**sent, 'notes': 'HR: 147–163 bpm (from your heart-rate zones)', 'page_stamp': stamp})
-            self.assertEqual((pasted.status_code, pasted.json()['from_plan']), (201, True))
+            for text in ('HR: 147–163 bpm (from your heart-rate zones)', 'Even pacing. RPE 5–6/10. HR 147–163 bpm.'):
+                pasted = self.post(path, {**sent, 'notes': text, 'page_stamp': stamp})
+                self.assertEqual((pasted.status_code, pasted.json()['from_plan']), (201, True))
         self.athlete.workouts.all().delete()
         self.athlete.saved_workouts.all().delete()
         own = self.post('/api/workouts/', {**sent, 'notes': 'Eat early'})   # as it tells the rider to
