@@ -288,6 +288,13 @@ def check_consent(athlete, request_data):
         raise StalePage
 
 
+def check_withdrawal(athlete, request_data):
+    """Refuses a withdrawal of an earlier consent than the one in force. `athlete` is locked. With consent off there is
+    nothing newer to protect."""
+    if athlete.has_health_consent and request_data.get('consent_stamp') not in (None, consent_stamp(athlete)):
+        raise StalePage
+
+
 class StalePage(APIException):
     status_code = 409
     default_detail = 'Your consent for training data changed since you opened this page. Reload it and make your change again.'

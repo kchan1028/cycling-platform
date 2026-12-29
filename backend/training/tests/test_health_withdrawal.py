@@ -316,6 +316,24 @@ class HealthWithdrawalTests(TestCase):
         call_command('clean_accounts_without_consent', '--execute', stdout=StringIO())   # nor does the one-off clean-up take it
         self.assertEqual(self.athlete.saved_workouts.get().notes, 'Meet at 9')
 
+    def test_a_late_withdrawal_does_not_undo_a_consent_given_since(self):
+        stamp = lambda: self.client.get(f'/api/athletes/{self.athlete.pk}/').json()['consent_stamp']
+        first = stamp()
+        with patch('training.views.account.deauthorize') as deauthorize:
+            withdraw = lambda sent: self.client.post('/api/account/health-consent/', {'consent': False, 'consent_stamp': sent},
+                                                     content_type='application/json').status_code
+            self.assertEqual((withdraw(first), withdraw(first)), (200, 200))   # a repeat changes nothing
+            self.post('/api/account/health-consent/', {'consent': True})
+            Athlete.objects.filter(pk=self.athlete.pk).update(ftp=301)
+            deauthorize.reset_mock()
+            self.assertEqual(withdraw(first), 409)
+            deauthorize.assert_not_called()
+            self.athlete.refresh_from_db()
+            self.assertEqual((self.athlete.ftp, self.athlete.has_health_consent, self.athlete.figure_deletions), (301, True, 1))
+            self.assertEqual(withdraw(stamp()), 200)
+        self.athlete.refresh_from_db()
+        self.assertEqual((self.athlete.ftp, self.athlete.has_health_consent), (250, False))
+
     def test_a_withdrawal_deletes_numbers_typed_into_a_plan_by_feel(self):
         Athlete.objects.filter(pk=self.athlete.pk).update(training_zones=None, performance_data_confirmed=False)
         self.athlete.activities.all().delete()

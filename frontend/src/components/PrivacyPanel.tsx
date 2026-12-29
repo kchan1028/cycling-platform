@@ -12,7 +12,7 @@ const post = (path: string, body: object = {}) => apiFetch(API_BASE + path, {
 
 // Data rights in one place: email confirmation, health-data consent,
 // a download of everything stored, and permanent account deletion.
-export default function PrivacyPanel({account, onChanged}: {account: Account; onChanged: (consent?: boolean, athlete?: Athlete) => void}) {
+export default function PrivacyPanel({account, consentStamp, onChanged}: {account: Account; consentStamp?: string | null; onChanged: (consent?: boolean, athlete?: Athlete) => void}) {
  const [busy, setBusy] = useState(false);
  const [message, setMessage] = useState('');
  const [error, setError] = useState('');
@@ -40,7 +40,7 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
 
  const setConsent = (consent: boolean) => run(async () => {
   if (!consent && !window.confirm(`Withdrawing consent ${STRAVA_ENABLED ? 'disconnects Strava and ' : ''}permanently deletes your rides, FTP, weight, heart-rate zones, readiness history, weekly summaries and check-ins, and the figures your plans took from them. On planned rides and copies of planned workouts, lines of notes and sentences of instructions with a number in them are deleted too, even ones you typed, such as “Meet at 9”. Continue?`)) return;
-  const {athlete} = await post('/account/health-consent/', {consent});
+  const {athlete} = await post('/account/health-consent/', {consent, ...(consentStamp ? {consent_stamp: consentStamp} : {})});   // so a late one can't undo a newer consent
   if (!consent) setSavedSharing(false);   // withdrawing consent also stops route sharing
   onChanged(consent, athlete);
   return consent ? 'Consent recorded.' : 'Consent withdrawn and the related data deleted.';

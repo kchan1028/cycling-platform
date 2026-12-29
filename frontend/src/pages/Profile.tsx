@@ -253,7 +253,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
       {connection?.connected && <p>Strava athlete ID: {connection.strava_athlete_id}</p>}
       <button type="button" className="outline" onClick={onActivities}>{connection?.connected ? 'Manage connection' : 'Connect Strava'}</button>
      </section>}
-     <PrivacyPanel account={account} onChanged={refreshAccount} />
+     <PrivacyPanel account={account} consentStamp={profile.consent_stamp} onChanged={refreshAccount} />
     </div>
    </div>}
   </>}

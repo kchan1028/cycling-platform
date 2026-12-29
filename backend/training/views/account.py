@@ -84,7 +84,9 @@ def delete_account(request):
 def health_consent(request):
     """{"consent": true} records explicit consent; false withdraws it, which
     disconnects Strava and deletes activities, the readiness history, daily check-ins, weekly summaries, FTP and
-    weight with their history, and the figures saved plans and workouts took from them."""
+    weight with their history, and the figures saved plans and workouts took from them. The page sends the
+    `consent_stamp` it was showing, so that a withdrawal that arrives late can't undo a consent given since. Without
+    one it's still carried out: an older page must be able to withdraw."""
     athlete = current_athlete(request)
     if request.data.get('consent') is True:
         with transaction.atomic():
@@ -94,9 +96,13 @@ def health_consent(request):
             athlete.health_data_consent_version = settings.HEALTH_CONSENT_VERSION
             athlete.save(update_fields=['health_data_consent_at', 'health_data_consent_version'])
     elif request.data.get('consent') is False:
+        with transaction.atomic():   # before Strava is told, which can't be undone
+            athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+            health_withdrawal.check_withdrawal(athlete, request.data)
         deauthorize(athlete)
         with transaction.atomic():
             athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
+            health_withdrawal.check_withdrawal(athlete, request.data)
             purge_strava_data(athlete)
             # The threshold heart rate and zones the rider entered are health data as well.
             athlete.training_zones = None
