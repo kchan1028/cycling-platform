@@ -1,6 +1,6 @@
 import BusyButton from '../components/BusyButton';
 import type {Athlete, WeightUnit} from '../types/types';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {apiFetch, API_BASE, setCsrfToken} from '../api';
 import {browserTimeZone, ensureTimeZone, timeZoneOptions} from '../utils/timeZone';
 import {getStravaStatus} from '../api/strava';
@@ -39,6 +39,8 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
   timeZoneOptions().then(setZones).catch(() => setZonesError(true));
  };
 
+ // FTP and weight can't be saved without training data consent; the server refuses them too.
+ const noConsent = account?.health_consent === false;
  // The limits apply to a new weight only: one saved before they existed must not block other profile changes.
  const weightEdited = weightKg !== (profile?.weight_kg ?? null);
 
@@ -73,9 +75,28 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
  }
  useEffect(() => {load();}, []);
 
- // After a consent change: re-read the account flags and Strava link without reloading the page.
- const refreshAccount = () => Promise.all([apiFetch(API_BASE + '/auth/session/').then(r => r.json()), getStravaStatus()])
-  .then(([session, strava]) => {setAccount(session.user); setConnection(strava);}).catch(() => {});
+ // After a consent or sharing change, without reloading the page. The consent reply carries the profile as it now
+ // stands, applied at once: a withdrawal deletes FTP, weight and zones, and the form mustn't keep or resend them even
+ // if a re-read below fails.
+ const accountChanges = useRef(0);   // replies asked for before the latest change are out of date
+ const replacedProfiles = useRef(0);   // sharing changes don't replace the profile
+ const refreshAccount = (consent?: boolean, athlete?: Athlete) => {
+  const change = ++accountChanges.current;
+  if (consent !== undefined) setAccount(current => current && {...current, health_consent: consent});
+  if (consent === false) setConnection({connected: false, strava_athlete_id: null});
+  if (athlete) {
+   replacedProfiles.current++;
+   setProfile(athlete);
+   loadWeight(athlete);
+   onSaved(athlete);
+  }
+  Promise.all([apiFetch(API_BASE + '/auth/session/').then(r => r.json()), getStravaStatus()])
+   .then(([session, strava]) => {
+    if (change !== accountChanges.current) return;
+    setAccount(session.user);
+    setConnection(strava);
+   }).catch(() => {});
+ };
 
  async function changeEmail(event) {
   event.preventDefault();
@@ -90,7 +111,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
     body: JSON.stringify({action: 'change_email', email: fields.get('email'), password: fields.get('password')}),
    }).then(r => r.json());
    setCsrfToken(data.csrf_token);
-   setAccount(data.user);
+   setAccount(current => ({...data.user, health_consent: current?.health_consent ?? data.user.health_consent}));
    window.dispatchEvent(new CustomEvent('session-updated', {detail: data.user}));
    form.reset();
    setAccountMessage('Your login email has been updated. Check that inbox for a confirmation link.');
@@ -103,15 +124,19 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
   setBusy(true);
   setError('');
   setMessage('');
+  const replaced = replacedProfiles.current;
   const fields = new FormData(event.currentTarget);
   const thresholdHr = fields.get('threshold_hr') ? Number(fields.get('threshold_hr')) : null;
   const payload = {
    name: String(fields.get('name') || '').trim(),
    gender: fields.get('gender'),
-   performance_data_confirmed: fields.get('performance_data_confirmed') === 'on',
-   ftp: Number(fields.get('ftp')),
-   // Pounds shown to two decimals can land just outside a limit, so an edited weight is held to it.
-   weight_kg: weightKg === null || !weightEdited ? weightKg : Math.min(MAX_WEIGHT_KG, Math.max(MIN_WEIGHT_KG, weightKg)),
+   ...(noConsent ? {} : {
+    performance_data_confirmed: fields.get('performance_data_confirmed') === 'on',
+    ftp: Number(fields.get('ftp')),
+    // Pounds shown to two decimals can land just outside a limit, so an edited weight is held to it.
+    weight_kg: weightKg === null || !weightEdited ? weightKg : Math.min(MAX_WEIGHT_KG, Math.max(MIN_WEIGHT_KG, weightKg)),
+   }),
+   ...(profile.consent_stamp ? {consent_stamp: profile.consent_stamp} : {}),
    weight_unit: weightUnit,
    // Only when changed, so saving other details never touches zones set in another tab.
    ...(thresholdHr !== (profile.heart_rate_zones?.threshold_hr ?? null) ? {threshold_hr: thresholdHr} : {}),
@@ -134,10 +159,12 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
    if (!zoneTouched && !updated.timezone && fields.has('timezone')) {
     updated.timezone = (await ensureTimeZone(String(fields.get('timezone')))).timezone;
    }
-   setProfile(updated);
    setZoneTouched(false);
-   loadWeight(updated);
-   onSaved(updated);
+   if (replaced === replacedProfiles.current) {   // else consent changed meanwhile, and its reply is the newer profile
+    setProfile(updated);
+    loadWeight(updated);
+    onSaved(updated);
+   }
    setMessage('Your profile has been saved.');
   } catch (err) {setError(err.message);}
   finally {setBusy(false);}
@@ -161,7 +188,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
        <option value="self_described">Self-described</option>
        <option value="undisclosed">Prefer not to say</option>
       </select></label>
-      <label>FTP (watts)<input name="ftp" type="number" defaultValue={profile.ftp} required min={1} max={2000} step={1} /></label>
+      <label>FTP (watts)<input key={`${noConsent} ${profile.ftp}`} name="ftp" type="number" defaultValue={noConsent ? '' : profile.ftp} disabled={noConsent} required min={1} max={2000} step={1} /></label>
       <label>Weight units<select value={weightUnit} onChange={event => {
        const unit = event.target.value as WeightUnit;
        setWeightUnit(unit);
@@ -170,7 +197,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
        <option value="kg">Kilograms (kg)</option>
        <option value="lb">Pounds (lb)</option>
       </select></label>
-      <label>Weight ({weightUnit})<input type="number" value={weightInput} required
+      <label>Weight ({weightUnit})<input type="number" value={noConsent ? '' : weightInput} disabled={noConsent} required
        min={weightEdited ? displayWeight(MIN_WEIGHT_KG, weightUnit) : undefined}
        max={weightEdited ? displayWeight(MAX_WEIGHT_KG, weightUnit) : undefined} step="any"
        onChange={event => {
@@ -178,7 +205,8 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
         const value = event.target.valueAsNumber;
         setWeightKg(Number.isFinite(value) ? weightInKilograms(value, weightUnit) : null);
        }}/></label>
-      <HeartRateZoneField saved={profile.heart_rate_zones}/>
+      {noConsent && <p>To add your FTP or weight, first give consent under Privacy &amp; data on this page.</p>}
+      <HeartRateZoneField key={String(noConsent)} saved={profile.heart_rate_zones}/>
       <label>Distance units<select name="distance_unit" defaultValue={profile.distance_unit ?? 'km'}>
        <option value="km">Kilometers (km)</option>
        <option value="mi">Miles (mi)</option>
@@ -199,7 +227,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
        )}
        <small>Sets when a day starts and ends for you, e.g. for challenges.</small>
       </label>
-      <label className="profile-confirm"><input name="performance_data_confirmed" type="checkbox" defaultChecked={profile.performance_data_confirmed} />I confirm my FTP and weight reflect my current performance.</label>
+      <label className="profile-confirm"><input key={`${noConsent} ${profile.performance_data_confirmed}`} name="performance_data_confirmed" type="checkbox" disabled={noConsent} defaultChecked={profile.performance_data_confirmed} />I confirm my FTP and weight reflect my current performance.</label>
      </fieldset>
      <div className="profile-actions"><BusyButton type="submit" aria-busy={busy} disabled={busy}>Save changes</BusyButton><span role="status">{message}</span></div>
     </form>
@@ -227,7 +255,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
       {connection?.connected && <p>Strava athlete ID: {connection.strava_athlete_id}</p>}
       <button type="button" className="outline" onClick={onActivities}>{connection?.connected ? 'Manage connection' : 'Connect Strava'}</button>
      </section>}
-     <PrivacyPanel account={account} onChanged={refreshAccount} />
+     <PrivacyPanel account={account} consentStamp={profile.consent_stamp} onChanged={refreshAccount} />
     </div>
    </div>}
   </>}

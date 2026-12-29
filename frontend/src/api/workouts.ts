@@ -13,7 +13,7 @@ export function setRideWorkoutMatch(rideId: number, workoutId: number | null): P
  }).then(response => response.json());
 }
 
-export type SavedWorkout = Pick<Workout, 'id' | 'name' | 'workout_type' | 'duration_minutes' | 'target_intensity' | 'notes'> & {
+export type SavedWorkout = Pick<Workout, 'id' | 'name' | 'workout_type' | 'duration_minutes' | 'target_intensity' | 'notes' | 'from_plan' | 'consent_stamp'> & {
  structure: NonNullable<Workout['structure']> | null;
 };
 

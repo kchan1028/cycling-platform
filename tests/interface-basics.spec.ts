@@ -66,8 +66,8 @@ async function startVite(): Promise<void> {
  throw new Error(`Vite did not start\n${log}`);
 }
 
-// `refusals` answers a path with an error; everything else loads.
-async function stub(page: Page, refusals: Record<string, {status: number; detail: string}> = {}, role = athlete.role) {
+// `refusals` answers a path with an error; everything else loads. Editing FTP or weight needs `consent`.
+async function stub(page: Page, refusals: Record<string, {status: number; detail: string}> = {}, role = athlete.role, consent = false) {
  const who = {...athlete, role};
  const home = {...dashboard, athlete: who};
  const saved: Record<string, unknown>[] = [];
@@ -80,7 +80,7 @@ async function stub(page: Page, refusals: Record<string, {status: number; detail
    return;
   }
   if (route.request().method() === 'PATCH') saved.push(route.request().postDataJSON());
-  const body = pathname.includes('/auth/session/') ? {user: signedInUser, csrf_token: 'test'}
+  const body = pathname.includes('/auth/session/') ? {user: {...signedInUser, health_consent: consent}, csrf_token: 'test'}
    : pathname === '/api/dashboard/' ? home
    : pathname.includes('/notifications/') ? {health_consent: false}
    : pathname.includes('/my-coaches/') ? {invitations: [], coaches: []}
@@ -190,7 +190,7 @@ test('every Lab simulator slider has a name', async ({page}) => {
 });
 
 test('Profile refuses a weight no rider has', async ({page}) => {
- const saved = await stub(page);
+ const saved = await stub(page, {}, athlete.role, true);
  await page.goto(baseURL + '/profile');
  const weight = page.getByLabel('Weight (kg)');
  await weight.fill('5');
@@ -208,7 +208,7 @@ test('Profile refuses a weight no rider has', async ({page}) => {
 });
 
 test('Profile saves the rounded upper limit in pounds as exactly 300 kg @smoke', async ({page}) => {
- const saved = await stub(page);
+ const saved = await stub(page, {}, athlete.role, true);
  await page.goto(baseURL + '/profile');
  await page.getByLabel('Weight units').selectOption('lb');
  const weight = page.getByLabel('Weight (lb)');
@@ -226,7 +226,7 @@ test('Profile saves the rounded upper limit in pounds as exactly 300 kg @smoke',
 
 for (const unit of ['kg', 'lb'] as const) {
  test(`a weight in ${unit} saved before the limits doesn't block other profile changes`, async ({page}) => {
-  const saved = await stub(page);
+  const saved = await stub(page, {}, athlete.role, true);
   await page.route('http://localhost:8000/api/athletes/', route => route.fulfill({json: [{...athlete, weight_kg: 20, weight_unit: unit}]}));
   await page.goto(baseURL + '/profile');
   const weight = page.getByLabel(`Weight (${unit})`);

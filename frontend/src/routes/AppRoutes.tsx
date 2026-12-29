@@ -106,7 +106,8 @@ export default function AppRoutes({
  // Prefill a new workout from a training-progression track, then jump to the
  // calendar's "schedule workout" modal to let the athlete confirm it.
  const handleScheduleWorkout = (type: string) => {
-  setNewWorkout(previous => ({...previous, name: type + ' Session', workout_type: type, scheduled_date: dateKey(new Date()), notes: '', structure: defaultStructure()}));
+  setNewWorkout(previous => ({...previous, name: type + ' Session', workout_type: type, scheduled_date: dateKey(new Date()), notes: '', structure: defaultStructure(),
+   from_plan: undefined, consent_stamp: undefined, page_stamp: athlete.consent_stamp}));
   setShowAddModal(true);
   navigate('/calendar');
  };
@@ -176,7 +177,7 @@ export default function AppRoutes({
      workouts={workouts} setWorkouts={setWorkouts} workoutsStatus={workoutsStatus} workoutsLoaded={workoutsLoaded}
      deviceSyncStatus={deviceSyncStatus} setDeviceSyncStatus={setDeviceSyncStatus}
      newWorkout={newWorkout} setNewWorkout={setNewWorkout}
-     showAddModal={showAddModal} setShowAddModal={setShowAddModal}
+     showAddModal={showAddModal} setShowAddModal={setShowAddModal} consentStamp={athlete.consent_stamp}
      loadWorkouts={loadWorkouts} loadDashboard={loadDashboard} loadPerformance={loadPerformance}
      rides={activities} ridesStatus={activitiesStatus} ridesLoaded={activitiesLoaded} onRideMatch={handleRideMatch}
     />

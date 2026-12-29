@@ -565,11 +565,13 @@ def _rebuild(workout, week, plan, session_type, params, original, camp, edited, 
     workout.plan = {**_plan_json(session, edited=edited), 'original': original}
     if 'eased_from' in plan:
         workout.plan['eased_from'] = plan['eased_from']
+    if workout.athlete.health_data_consent_at:
+        workout.figures_removed = False   # by a withdrawal of consent; it's planned from the rider's own data again
     # Only the edited fields: a full save could write stale Garmin ids over a
     # concurrent send's (garmin._replace_copy owns those).
     with transaction.atomic():
         workout.save(update_fields=['structure', 'name', 'workout_type', 'duration_minutes', 'target_intensity',
-                                    'notes', 'plan'])
+                                    'notes', 'plan', 'figures_removed'])
         garmin.mark_needs_sync(workout.pk)
     if sync:
         garmin.sync_change(workout)

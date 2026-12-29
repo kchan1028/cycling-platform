@@ -11,10 +11,10 @@ export function getTrainingWeek(start?: string): Promise<TrainingWeekResponse> {
 // raceDate ('' clears it) is saved as the profile's target race date; ftp
 // (null goes back to Strava's) as the rider's own FTP.
 export function generateTrainingWeek(start: string, preferences?: PlanPreferences, raceDate?: string,
- ftp?: number | null): Promise<TrainingWeekResponse> {
+ ftp?: number | null, consentStamp?: string | null): Promise<TrainingWeekResponse> {
  return apiFetch(API_BASE + '/training-week/generate/', json({
   start, ...(preferences ? {preferences} : {}), ...(raceDate !== undefined ? {race_date: raceDate} : {}),
-  ...(ftp !== undefined ? {ftp} : {}),
+  ...(ftp !== undefined ? {ftp, ...(consentStamp ? {consent_stamp: consentStamp} : {})} : {}),
  })).then(r => r.json());
 }
 
@@ -50,9 +50,10 @@ export function applySuggestions(start: string, keys: string[]): Promise<Trainin
  return apiFetch(API_BASE + '/training-week/suggestions/apply/', json({start, keys})).then(r => r.json());
 }
 
-// Saves the rider's This Week FTP (as from an FTP test) without rebuilding the week.
-export function setPlanFtp(start: string, ftp: number): Promise<TrainingWeekResponse> {
- return apiFetch(API_BASE + '/training-week/ftp/', json({start, ftp})).then(r => r.json());
+// Saves the rider's This Week FTP (as from an FTP test) without rebuilding the week. `consentStamp` comes with the
+// week shown, so a page opened before the rider withdrew consent can't restore a deleted FTP.
+export function setPlanFtp(start: string, ftp: number, consentStamp?: string | null): Promise<TrainingWeekResponse> {
+ return apiFetch(API_BASE + '/training-week/ftp/', json({start, ftp, ...(consentStamp ? {consent_stamp: consentStamp} : {})})).then(r => r.json());
 }
 
 // A coached athlete sends the FTP this week's ridden test points to to their coach for approval.

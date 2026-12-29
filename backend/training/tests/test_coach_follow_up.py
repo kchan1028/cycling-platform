@@ -9,6 +9,7 @@ from django.utils import timezone
 from training.models import Activity, Athlete, CoachAthlete, DailyCheckIn, FollowUpReview, Workout
 from training.services.challenges import athlete_today, athlete_zone
 from training.services.interval_results import save as save_interval_result
+from training.tests.consent import withdrawal
 
 URL = '/api/coach/follow-up/'
 
@@ -132,7 +133,7 @@ class CoachFollowUpTests(TestCase):
 
         rider_client = self.client_class()
         rider_client.force_login(self.ada.user)
-        rider_client.post('/api/account/health-consent/', {'consent': False}, content_type='application/json')
+        rider_client.post('/api/account/health-consent/', withdrawal(rider_client), content_type='application/json')
 
         self.assertEqual(list(FollowUpReview.objects.values_list('key', flat=True)), [f'missed:{missed.id}'])
         # The deleted ride leaves its session unridden, so it is a new, open item.

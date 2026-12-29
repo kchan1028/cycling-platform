@@ -2,6 +2,7 @@
 athlete's own self-authored training plans."""
 import uuid
 
+from django.db import transaction
 from django.db.models import Q
 from django.utils.text import slugify
 from rest_framework.decorators import api_view, parser_classes
@@ -11,23 +12,26 @@ from rest_framework.response import Response
 from rest_framework.viewsets import ReadOnlyModelViewSet
 
 from training.auth import current_athlete
-from training.models import SavedWorkout, WorkoutTemplate, WorkoutTemplateGroup, WorkoutTemplateGroupItem
+from training.models import Athlete, SavedWorkout, WorkoutTemplate, WorkoutTemplateGroup, WorkoutTemplateGroupItem
 from training.serializers.coach import WorkoutTemplateGroupInput
 from training.serializers.workout_templates import (
     SavedWorkoutSerializer,
     WorkoutTemplateGroupSerializer,
     WorkoutTemplateSerializer,
 )
+from training.services.health_withdrawal import on_create
 from training.services.workout_import import MAX_FILE_BYTES, WorkoutImportError, read_workout_file
 
 class SavedWorkoutList(ListCreateAPIView):
     serializer_class = SavedWorkoutSerializer
 
     def get_queryset(self):
-        return SavedWorkout.objects.filter(athlete__user=self.request.user)
+        return SavedWorkout.objects.filter(athlete__user=self.request.user).select_related('athlete')
 
     def perform_create(self, serializer):
-        serializer.save(athlete=current_athlete(self.request))
+        with transaction.atomic():   # the athlete row first, so a withdrawal is either before this or cleans it
+            athlete = Athlete.objects.select_for_update().get(pk=current_athlete(self.request).pk)
+            serializer.save(athlete=athlete, **on_create(athlete, serializer.validated_data, self.request.data))
 
 
 @api_view(['POST'])

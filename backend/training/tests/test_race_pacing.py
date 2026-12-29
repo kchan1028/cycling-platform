@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from training.models import Athlete, CoachAthlete, Event, RaceCourse, Workout
+from training.services.health_withdrawal import PACING_SENTENCE
 from training.services.race_pacing import (
     SEA_LEVEL_AIR, pace_course, pacing_structure, sections, speed_for_power,
 )

@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from training.models import Athlete, DailyCheckIn
 from training.services.challenges import athlete_today
+from training.tests.consent import withdrawal
 
 
 class CheckInTests(TestCase):
@@ -91,7 +92,7 @@ class CheckInTests(TestCase):
         exported = self.client.get('/api/account/export/').json()
         self.assertEqual(float(exported['check_ins'][0]['weight_kg']), 68)
         self.assertEqual(exported['check_ins'][0]['note'], 'Felt fresh')
-        self.assertEqual(self.client.post('/api/account/health-consent/', {'consent': False},
+        self.assertEqual(self.client.post('/api/account/health-consent/', withdrawal(self.client),
                                           content_type='application/json').status_code, 200)
         self.assertFalse(DailyCheckIn.objects.exists())
 

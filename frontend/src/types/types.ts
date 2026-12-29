@@ -22,6 +22,7 @@ export interface RiderHeartRateZones {
  confirmed: boolean;
 }
 export interface Athlete {
+ consent_stamp?: string | null;   // sent back with a new FTP, weight or threshold, so a page from before a withdrawal can't restore them
  heart_rate_zones?: RiderHeartRateZones;
  distance_unit?: DistanceUnit;
  id?: number;
@@ -59,6 +60,10 @@ export interface Workout {
  // how it was chosen, and limiter_confirmed whether the owner has confirmed that rule.
  plan?: {limiter?: string; limiter_how?: string; limiter_confirmed?: boolean} | null;
  is_draft?: boolean;
+ content_version?: string;   // send back with an edit of the notes or steps; needed once the rider has ever withdrawn consent
+ figures_removed?: boolean;   // a withdrawal of consent took the plan's figures out of it
+ consent_stamp?: string | null;   // sent back with a plan's copy, so one from before a withdrawal is refused
+ from_plan?: boolean;   // copied from a session or pacing plan the app wrote
  completed_activity?: number | null;
  structure?: CanonicalStructure | null;
  // Per provider: a copy was sent, an edit hasn't reached it ('out_of_date'), or never sent (null).
@@ -241,7 +246,7 @@ export interface Dashboard {
  athlete: Athlete;
  // has_load false: no ride with a training load, so nothing to work the numbers out from, so they aren't shown.
  state: {readiness: number; acute_load: number; chronic_load: number; form: number; has_load?: boolean};
- recommendation: {workout: Pick<Workout, 'name' | 'workout_type' | 'duration_minutes' | 'target_intensity' | 'notes' | 'structure'>; reasons: string[]};
+ recommendation: {workout: Pick<Workout, 'name' | 'workout_type' | 'duration_minutes' | 'target_intensity' | 'notes' | 'structure' | 'from_plan' | 'consent_stamp'>; reasons: string[]};
  upcoming: Workout[];
  announcements: CalendarEvent[];
 }
@@ -513,7 +518,7 @@ export interface FtpSuggestion {watts: number; current_ftp: number | null; effor
 export interface FtpProposal {id: string; watts: number | null; source: 'test' | 'entered' | 'suggestion'; twenty_minute?: number; date?: string;
  ride?: string; efforts?: FtpEffort[]; interval_evidence?: FtpIntervalEvidence[]; sent_at: string}
 
-export interface TrainingWeekResponse {load?: WeekLoad | null; week_start: string; week: TrainingWeek | null; scheduled: PlanSession[]; suggestions: WeekSuggestion[]; has_activities: boolean; preferences: Partial<PlanPreferences>; race_date?: string | null; ftp?: number | null; strava_ftp?: number | null; profile_ftp?: number | null; ftp_in_use?: {watts: number; source: 'this_week' | 'profile' | 'strava'} | null; needs_starting_point?: boolean;
+export interface TrainingWeekResponse {load?: WeekLoad | null; week_start: string; week: TrainingWeek | null; scheduled: PlanSession[]; suggestions: WeekSuggestion[]; has_activities: boolean; preferences: Partial<PlanPreferences>; race_date?: string | null; consent_stamp?: string | null; ftp?: number | null; strava_ftp?: number | null; profile_ftp?: number | null; ftp_in_use?: {watts: number; source: 'this_week' | 'profile' | 'strava'} | null; needs_starting_point?: boolean;
  // A ridden FTP test this week and the FTP it points to (left out when already in use).
  ftp_from_test?: {watts: number; twenty_minute: number; date: string; ride: string} | null;
  // A coached athlete sends a test's FTP to their coach; it waits here until the coach answers.

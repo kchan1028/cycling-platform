@@ -31,6 +31,8 @@ from training.serializers import (
 )
 from training.serializers.events import EventSerializer
 from training.serializers.workout_templates import SavedWorkoutSerializer
+from training.services.health_withdrawal import on_create, on_edit
+from training.services.workout_block import written_by_plan
 from training.services import (
     duplicate_rides, garmin as garmin_service, interval_results, ride_data_status, saved_recordings,
 )
@@ -577,7 +579,10 @@ class WorkoutViewSet(OwnedViewSet):
         return super().get_queryset().filter(is_draft=False)
 
     @action(detail=True, methods=['post'], url_path='save-to-library')
+    @transaction.atomic
     def save_to_library(self, request, pk=None):
+        # Locked before the workout is read, so a withdrawal at the same moment can't leave its old figures here.
+        athlete = Athlete.objects.select_for_update().get(pk=current_athlete(request).pk)
         workout = self.get_object()
         normalized = normalize(
             name=workout.name,
@@ -593,7 +598,7 @@ class WorkoutViewSet(OwnedViewSet):
             'notes': workout.notes,
             'structure': structure_of(normalized),
         })
-        saved = SavedWorkout.objects.create(athlete=workout.athlete, **fields)
+        saved = SavedWorkout.objects.create(athlete=athlete, from_plan=written_by_plan(workout), **fields)
         return Response(SavedWorkoutSerializer(saved).data, status=201)
 
     def perform_create(self, serializer):
@@ -601,8 +606,8 @@ class WorkoutViewSet(OwnedViewSet):
         with transaction.atomic():
             # Athlete row first, like every calendar change, so a coach publishing
             # a plan to this athlete sees the calendar either before or after this.
-            Athlete.objects.select_for_update().filter(pk=athlete.pk).first()
-            serializer.save(athlete=athlete,
+            athlete = Athlete.objects.select_for_update().filter(pk=athlete.pk).first() or athlete
+            serializer.save(athlete=athlete, **on_create(athlete, serializer.validated_data, self.request.data),
                             completion_confirmed=serializer.validated_data.get('status') == 'completed')
 
     def perform_update(self, serializer):
@@ -613,13 +618,14 @@ class WorkoutViewSet(OwnedViewSet):
             # Athlete row, then the workout: the order Garmin, Wahoo and coach plan
             # publishing lock in. The edit is applied to the freshly locked row, so it
             # can't write a stale copy of other fields (another edit's date, a send's Garmin ids).
-            Athlete.objects.select_for_update().filter(pk=serializer.instance.athlete_id).first()
+            athlete = Athlete.objects.select_for_update().filter(pk=serializer.instance.athlete_id).first()
             locked = Workout.objects.select_for_update().filter(pk=serializer.instance.pk).first()
             if locked is None:
                 raise NotFound('Workout not found')   # deleted while this edit was on its way
             before = garmin_service.garmin_snapshot(locked)
             serializer.instance = locked
-            workout = serializer.save(athlete=current_athlete(self.request), **extra)
+            extra.update(on_edit(athlete, locked, serializer.validated_data, self.request.data))
+            workout = serializer.save(athlete=athlete, **extra)
             if garmin_service.garmin_snapshot(workout) != before:
                 garmin_service.mark_needs_sync(workout.pk)   # same transaction as the edit
         try:
@@ -669,7 +675,8 @@ def dashboard(request):
     upcoming = list(Workout.objects.filter(athlete=athlete, is_draft=False).order_by('scheduled_date')[:7]
                     .values(*upcoming_fields))
     announcements=EventSerializer(matched_announcements_for(athlete), many=True, context={'athlete': athlete}).data
-    return Response({'athlete':AthleteSerializer(athlete).data,'state':{**DailyStateSerializer(state).data,'has_load':has_load},'recommendation':rec,'upcoming':upcoming,'announcements':announcements})
+    # With the request, so that a workout written on the page can say which consent it was written under (on_create).
+    return Response({'athlete':AthleteSerializer(athlete, context={'request': request}).data,'state':{**DailyStateSerializer(state).data,'has_load':has_load},'recommendation':rec,'upcoming':upcoming,'announcements':announcements})
 
 FIT_UPLOAD_MAX_BYTES=10*1024*1024
 HEALTH_CONSENT_REQUIRED={'detail': 'Turn on consent for training and heart-rate data in Profile before connecting Strava.'}

@@ -115,16 +115,20 @@ def _step(kind, label, minutes, target, instruction='', cadence=None, ramp=False
             'cadence': cadence, 'ramp': ramp}
 
 
+WARMUP_TEXT = f'Build gradually. RPE {RPE["warmup"]}.'
+COOLDOWN_TEXT = 'Spin easy.'
+
+
 def _warmup(ctx, minutes):
     if ctx['mode'] == 'power':
         low, high = POWER['warmup']
         return _step('warmup', 'Warm-up', minutes, {'type': 'power_ftp', 'low': low, 'high': high},
-                     f'Build gradually. RPE {RPE["warmup"]}.', ramp=True)
-    return _step('warmup', 'Warm-up', minutes, intensity('warmup', ctx), f'Build gradually. RPE {RPE["warmup"]}.')
+                     WARMUP_TEXT, ramp=True)
+    return _step('warmup', 'Warm-up', minutes, intensity('warmup', ctx), WARMUP_TEXT)
 
 
 def _cooldown(ctx, minutes):
-    return _step('cooldown', 'Cool-down', minutes, intensity('easy', ctx), 'Spin easy.')
+    return _step('cooldown', 'Cool-down', minutes, intensity('easy', ctx), COOLDOWN_TEXT)
 
 
 def _span(low, high, unit):

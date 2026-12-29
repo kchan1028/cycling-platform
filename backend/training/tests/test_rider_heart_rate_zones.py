@@ -13,6 +13,7 @@ from training.services.ride_zones import heart_rate_zones
 from training.services.rider_heart_rate_zones import zones_from_threshold
 from training.services.season_analysis import heart_rate_threshold
 from training.services.strava import purge_strava_data
+from training.tests.consent import withdrawal
 
 STRAVA = [[0, 120], [121, 150], [151, 165], [166, 180], [181, None]]
 OWN = [[0, 133], [134, 148], [149, 164], [165, 174], [175, None]]     # threshold 165
@@ -236,7 +237,7 @@ class RiderHeartRateZonesTests(TestCase):
 
     def test_withdrawing_consent_deletes_the_riders_zones_too(self):
         self.save(threshold_hr=165)
-        self.assertEqual(self.client.post('/api/account/health-consent/', {'consent': False}, format='json').status_code, 200)
+        self.assertEqual(self.client.post('/api/account/health-consent/', withdrawal(self.client), format='json').status_code, 200)
         self.athlete.refresh_from_db()
         self.assertIsNone(self.athlete.training_zones)
         self.assertFalse(self.athlete.heart_rate_zone_history.exists())

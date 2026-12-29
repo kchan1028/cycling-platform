@@ -316,7 +316,7 @@ class SignedInRiderTests(TestCase):
     """A rider with steady recent rides, signed in to the API."""
     def setUp(self):
         user = get_user_model().objects.create_user('kc@example.com', email='kc@example.com', password='x')
-        self.athlete = Athlete.objects.create(user=user, name='KC')
+        self.athlete = Athlete.objects.create(user=user, name='KC', health_data_consent_at=timezone.now())
         for a in steady():
             Activity.objects.create(athlete=self.athlete, name=a.name, sport_type=a.sport_type,
                                     started_at=timezone.make_aware(a.started_at), duration_seconds=a.moving_seconds,

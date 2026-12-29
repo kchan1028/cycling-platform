@@ -10,6 +10,7 @@ from training.services.coaching.persist import profile_ftp, refresh_targets
 from training.services.coaching.planner import limiter_how
 from training.services.fueling import carb_target, ride_fueling
 from training.services.gamification import TRACKS
+from training.services.health_withdrawal import CONSENT_NEEDED, check_consent, consent_stamp
 from training.services.ride_zones import heart_rate_zones
 from training.services.rider_heart_rate_zones import MAX_THRESHOLD_HR, MIN_THRESHOLD_HR, threshold_hr, with_threshold
 from training.services.workout_structure import StructureError, summary, validate_structure
@@ -29,18 +30,24 @@ class AthleteSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         # Write only the fields sent, so a save that started before another
         # request changed, say, the time zone doesn't put the old value back.
-        touches_ftp = 'ftp' in validated_data or 'performance_data_confirmed' in validated_data
+        touches_ftp = bool({'ftp', 'weight_kg', 'performance_data_confirmed'} & set(validated_data))
         touches_zones = 'threshold_hr' in validated_data
         with transaction.atomic():
             if touches_ftp or touches_zones:
                 # Compared under the lock, so a save racing another can't act on a stale FTP or zones.
                 instance = Athlete.objects.select_for_update().get(pk=instance.pk)
+            if touches_ftp and any(field in validated_data and validated_data[field] != getattr(instance, field)
+                                   for field in ('ftp', 'weight_kg', 'performance_data_confirmed')):
+                if not instance.has_health_consent:
+                    raise serializers.ValidationError({'detail': CONSENT_NEEDED})
+                check_consent(instance, self.initial_data)
             new_zones = touches_zones and validated_data['threshold_hr'] != threshold_hr(instance)
             if touches_zones:
                 value = validated_data.pop('threshold_hr')
                 if new_zones:
                     if value is not None and not instance.has_health_consent:
                         raise serializers.ValidationError({'threshold_hr': NO_HEART_RATE_CONSENT})
+                    check_consent(instance, self.initial_data)   # removing one too: it may be newer than the page
                     validated_data['training_zones'] = with_threshold(instance.training_zones, value)
             before = profile_ftp(instance)     # the profile FTP planning may use (confirmed), else None
             for field, value in validated_data.items():
@@ -79,6 +86,13 @@ class AthleteSerializer(serializers.ModelSerializer):
                            'max': None if zone['max'] is None else zone['max'] - 1} for zone in zones],
                 'confirmed': self._zones_confirmed}
 
+    # Sent back with a new FTP, weight or threshold heart rate. Only for the rider, not their coach.
+    consent_stamp = serializers.SerializerMethodField()
+
+    def get_consent_stamp(self, athlete):
+        request = self.context.get('request')
+        return consent_stamp(athlete) if request and request.user.pk == athlete.user_id else None
+
     ftp = serializers.IntegerField(min_value=1, max_value=2000, required=False)
 
     def validate_ftp(self, value):
@@ -107,7 +121,7 @@ class AthleteSerializer(serializers.ModelSerializer):
 
     class Meta:
         model=Athlete
-        fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weight_unit','weekly_hours','primary_goal','a_race_date','home_location','distance_unit','timezone','strava_athlete_id','strava_token_expires_at','guides_read','setup_done','threshold_hr','heart_rate_zones']
+        fields=['id','name','role','gender','performance_data_confirmed','category_estimate','ftp','weight_kg','weight_unit','weekly_hours','primary_goal','a_race_date','home_location','distance_unit','timezone','strava_athlete_id','strava_token_expires_at','guides_read','setup_done','threshold_hr','heart_rate_zones','consent_stamp']
         read_only_fields=['role','strava_athlete_id','strava_token_expires_at','guides_read','setup_done']
 def visible_to_coach(note, coach_id):
     """A coach (coach_id) sees every coach's notes, as before replies existed, but only the
@@ -176,6 +190,13 @@ class WorkoutSerializer(serializers.ModelSerializer):
     fueling = serializers.SerializerMethodField()
     # How closely the ride followed the plan, {'state', 'reason'}, or null when there's nothing to judge yet.
     compliance = serializers.SerializerMethodField()
+    # Sent back with an edit of the notes or steps, which is refused if they or the rider's consent
+    # changed since. Needed once the rider has withdrawn consent.
+    content_version = serializers.SerializerMethodField()
+
+    def get_content_version(self, workout):
+        from training.services.health_withdrawal import content_version
+        return content_version(workout, workout.athlete)
 
     def get_fueling(self, workout):
         return carb_target(workout.workout_type, workout.duration_minutes, workout.target_intensity)
@@ -206,7 +227,7 @@ class WorkoutSerializer(serializers.ModelSerializer):
         # training_week/plan/completed_activity are owned by the weekly planner
         # (training.services.coaching) and its adjust endpoint.
         # garmin_* ids are set only by the Garmin send/sync service (training.services.garmin).
-        read_only_fields=['athlete', 'completion_confirmed', 'interval_result', 'is_draft', 'training_week', 'plan', 'completed_activity',
+        read_only_fields=['athlete', 'completion_confirmed', 'interval_result', 'is_draft', 'training_week', 'plan', 'completed_activity', 'figures_removed',
                           'garmin_workout_id', 'garmin_schedule_id', 'garmin_out_of_date',
                           'wahoo_plan_id', 'wahoo_workout_id', 'wahoo_scheduled_date', 'wahoo_sent_snapshot',
                           # Set only when a coach publishes; the roster compares the session with the
@@ -217,6 +238,8 @@ class WorkoutSerializer(serializers.ModelSerializer):
         return clean_structure(value)
 
     def validate(self, attrs):
+        if self.instance is not None:
+            attrs.pop('from_plan', None)   # where a workout came from is set once, when it's added
         return apply_structure_summary(attrs)
 
 

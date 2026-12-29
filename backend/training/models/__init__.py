@@ -80,6 +80,9 @@ class Athlete(models.Model):
     # (GDPR Art. 9, WA MHMDA); null means not given or withdrawn.
     health_data_consent_at=models.DateTimeField(null=True,blank=True)
     health_data_consent_version=models.CharField(max_length=16,blank=True,default='')
+    # How many times a withdrawal has deleted FTP, weight and plan figures (services/health_withdrawal.py). Above zero, a
+    # page opened before it mustn't save them again: new values must name the consent they are given under.
+    figure_deletions=models.PositiveIntegerField(default=0)
     # The athlete's opt-in to show their rides' GPS route maps to their coaches; null means off.
     # Off by default: a track shows where the athlete lives, and athletes can be minors.
     coach_route_sharing_at=models.DateTimeField(null=True,blank=True)
@@ -499,6 +502,10 @@ class Workout(models.Model):
     plan=models.JSONField(null=True,blank=True)
     # Private course geometry and targets saved for comparison with the completed ride.
     race_pacing_snapshot = models.JSONField(null=True, blank=True)
+    # Copied from a session or pacing plan the app wrote, so its targets and notes may hold the rider's own numbers.
+    from_plan = models.BooleanField(default=False)
+    # A withdrawal of consent took those numbers out, so the next one leaves what was typed since. Cleared if they return.
+    figures_removed = models.BooleanField(default=False)
     # Ids of the copy last sent to Garmin Connect, so a resend replaces it.
     garmin_workout_id=models.CharField(max_length=64,blank=True,default='')
     garmin_schedule_id=models.CharField(max_length=64,blank=True,default='')
@@ -528,6 +535,7 @@ class SavedWorkout(models.Model):
     target_intensity = models.FloatField(default=.65)
     notes = models.TextField(blank=True)
     structure = models.JSONField(null=True, blank=True)
+    from_plan = models.BooleanField(default=False)   # as on Workout
 
     class Meta:
         ordering = ['name', 'id']

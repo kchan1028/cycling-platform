@@ -48,7 +48,7 @@
   `services/workout_reminders.py`; browser alerts go through the `send_message_push` queue), `send_weekly_summaries`
   (hourly, `services/weekly_summary.py`; also prunes old summaries), `send_bike_service_reminders` (daily,
   `services/bike_service.py`), `send_goal_notices` (daily, `services/goal_notices.py`), `purge_inactive_accounts`
-  (retention), `plan_week`, `import_strava_activities`, and seeds
+  (retention), `clean_accounts_without_consent` (one-off, run by the owner), `plan_week`, `import_strava_activities`, and seeds
   (`seed_demo_coach`, `seed_demo_admin`, `seed_test_users`).
 - **Ride history zip import** (`services/fit_archive.py`): no worker process; the signed-in app calls
   `/api/fit/imports/<id>/continue/` repeatedly, each call importing about 8 seconds of files under a lease.

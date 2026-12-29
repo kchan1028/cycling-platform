@@ -18,7 +18,8 @@ from rest_framework.throttling import AnonRateThrottle, UserRateThrottle
 
 from training.auth import current_athlete, normalize_email
 from training.models import Athlete, PersonalAccessToken
-from training.services import account, coach_follow_up
+from training.serializers import AthleteSerializer
+from training.services import account, coach_follow_up, health_withdrawal
 from training.services.account_export import download_account_data
 from training.services.challenges import athlete_today
 from training.services import garmin, wahoo
@@ -82,34 +83,63 @@ def delete_account(request):
 @api_view(['POST'])
 def health_consent(request):
     """{"consent": true} records explicit consent; false withdraws it, which
-    disconnects Strava and deletes activities, the readiness history and daily check-ins."""
-    athlete = current_athlete(request)
-    if request.data.get('consent') is True:
-        athlete.health_data_consent_at = timezone.now()
-        athlete.health_data_consent_version = settings.HEALTH_CONSENT_VERSION
-        athlete.save(update_fields=['health_data_consent_at', 'health_data_consent_version'])
-    elif request.data.get('consent') is False:
-        deauthorize(athlete)
-        with transaction.atomic():
-            athlete = Athlete.objects.select_for_update().get(pk=athlete.pk)
-            purge_strava_data(athlete)
-            # The threshold heart rate and zones the rider entered are health data as well.
-            athlete.training_zones = None
-            athlete.save(update_fields=['training_zones'])
-            athlete.heart_rate_zone_history.all().delete()
-            athlete.share_links.all().delete()   # shared rides and recaps stop at once
-            athlete.fit_archive_imports.all().delete()   # files waiting to be imported are ride data too
-            athlete.activities.all().delete()
-            athlete.daily_states.all().delete()
-            athlete.check_ins.all().delete()
-            coach_follow_up.forget_health_reviews(athlete)
-            athlete.health_data_consent_at = None
-            athlete.health_data_consent_version = ''
-            athlete.coach_route_sharing_at = None
-            athlete.save(update_fields=['health_data_consent_at', 'health_data_consent_version', 'coach_route_sharing_at'])
-    else:
+    disconnects Strava and deletes activities, the readiness history, daily check-ins, weekly summaries, FTP and
+    weight with their history, and the figures saved plans and workouts took from them. The page sends the
+    `consent_stamp` it was showing, so that a request that arrives late can't undo a change made since. A withdrawal always needs it."""
+    consent = request.data.get('consent')
+    if not isinstance(consent, bool):
         return Response({'detail': 'Send consent as true or false.'}, status=400)
-    return Response({'health_consent': athlete.has_health_consent})
+    with transaction.atomic():
+        # Read under the lock: another change at the same moment may have deleted what the reply would show.
+        athlete = Athlete.objects.select_for_update().get(pk=current_athlete(request).pk)
+        try:
+            health_withdrawal.check_consent(athlete, request.data, required=athlete.has_health_consent and not consent)
+        except health_withdrawal.StalePage:
+            if consent != athlete.has_health_consent:
+                raise
+            # Else a repeat of a change already made, so there's nothing to do.
+        else:
+            if not consent:
+                _withdraw_consent(athlete)
+            # Given already, to the same text, a new time would only put open pages out of date.
+            elif not athlete.has_health_consent or athlete.health_data_consent_version != settings.HEALTH_CONSENT_VERSION:
+                _give_consent(athlete)
+    # The profile as it now stands, so an open form can drop what was deleted without another request.
+    return Response({'health_consent': athlete.has_health_consent, 'athlete': AthleteSerializer(athlete, context={'request': request}).data})
+
+
+def _give_consent(athlete):
+    """The new consent covers the FTP, weight and plan figures that a withdrawal left before withdrawals deleted them.
+    The policies said then that they stay, and nothing tells such a rider from one who gives consent for the first
+    time, whose FTP this must not delete."""
+    athlete.health_data_consent_at = timezone.now()
+    athlete.health_data_consent_version = settings.HEALTH_CONSENT_VERSION
+    athlete.save(update_fields=['health_data_consent_at', 'health_data_consent_version'])
+
+
+def _withdraw_consent(athlete):
+    """`athlete` is locked, also while Strava is told, so that no consent given meanwhile loses its connection."""
+    deauthorize(athlete)
+    purge_strava_data(athlete)
+    # The threshold heart rate and zones the rider entered are health data as well.
+    athlete.training_zones = None
+    athlete.save(update_fields=['training_zones'])
+    athlete.share_links.all().delete()   # shared rides and recaps stop at once
+    athlete.fit_archive_imports.all().delete()   # files waiting to be imported are ride data too
+    athlete.activities.all().delete()
+    athlete.daily_states.all().delete()
+    athlete.check_ins.all().delete()
+    athlete.weekly_summaries.all().delete()
+    coach_follow_up.forget_health_reviews(athlete)
+    # Not for a repeated request, which mustn't take what was typed since. A rider who withdrew before withdrawals
+    # deleted figures still has them.
+    if athlete.has_health_consent or not athlete.figure_deletions:
+        health_withdrawal.forget_performance(athlete, withdrawn=True)
+    athlete.heart_rate_zone_history.all().delete()   # last: saving the athlete records its zones
+    athlete.health_data_consent_at = None
+    athlete.health_data_consent_version = ''
+    athlete.coach_route_sharing_at = None
+    athlete.save(update_fields=['health_data_consent_at', 'health_data_consent_version', 'coach_route_sharing_at'])
 
 
 @api_view(['POST'])

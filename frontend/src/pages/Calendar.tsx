@@ -32,6 +32,9 @@ import {createEvent, deleteEvent, getEvents, joinEvent, leaveEvent, updateEvent,
 import './workoutLibrary.css';
 
 export interface NewWorkoutDraft {
+ from_plan?: boolean;
+ consent_stamp?: string | null;
+ page_stamp?: string | null;   // the consent in force when the form was opened, so one from before a withdrawal is refused
  name: string;
  scheduled_date: string;
  workout_type: string;
@@ -61,7 +64,7 @@ const GARMIN_NOTE: Record<string, string> = {
 
 export default function CalendarPage({
  athleteId, calendarDate, setCalendarDate, workouts, setWorkouts, workoutsStatus, workoutsLoaded, deviceSyncStatus, setDeviceSyncStatus,
- newWorkout, setNewWorkout, showAddModal, setShowAddModal,
+ newWorkout, setNewWorkout, showAddModal, setShowAddModal, consentStamp,
  loadWorkouts, loadDashboard, loadPerformance, onRideMatch, rides = [], ridesStatus, ridesLoaded,
 }: {
  athleteId: number;
@@ -78,6 +81,7 @@ export default function CalendarPage({
  newWorkout: NewWorkoutDraft;
  setNewWorkout: React.Dispatch<React.SetStateAction<NewWorkoutDraft>>;
  showAddModal: boolean;
+ consentStamp?: string | null;
  setShowAddModal: (show: boolean) => void;
  loadWorkouts: () => void;
  loadDashboard: () => void;
@@ -129,6 +133,19 @@ export default function CalendarPage({
    setDraftFeedback(null);
   }
  }, [showAddModal]);
+ // A form with something in it keeps the stamp it was opened with; an untouched one takes the current one.
+ const openWorkoutForm = (scheduled_date: string) => {
+  setNewWorkout(previous => {
+   const untouched = !previous.name && !previous.notes && !previous.from_plan
+    && JSON.stringify(previous.structure) === JSON.stringify(defaultStructure());
+   return {...previous, scheduled_date, page_stamp: untouched ? consentStamp : previous.page_stamp};
+  });
+  setShowAddModal(true);
+ };
+ // Opened before the profile had loaded.
+ useEffect(() => {
+  if (showAddModal) setNewWorkout(previous => previous.page_stamp === undefined ? {...previous, page_stamp: consentStamp} : previous);
+ }, [showAddModal, consentStamp]);
  useEffect(() => { setEditingStructure(null); setStructureError(''); }, [exportModalWorkout?.id]);
  const addEventDialogRef = useDialog(showAddEventModal, () => setShowAddEventModal(false));
  const closeWorkoutBuilder = () => {
@@ -405,6 +422,8 @@ export default function CalendarPage({
    target_intensity: saved.target_intensity,
    notes: saved.notes,
    structure: saved.structure,
+   from_plan: saved.from_plan,   // kept with the copy, so withdrawing consent clears its figures too
+   consent_stamp: saved.consent_stamp,
   }));
   setDraftFeedback(null);
   setShowLibrary(false);
@@ -459,7 +478,8 @@ export default function CalendarPage({
    const updated = await apiFetch(`${API_BASE}/workouts/${editingStructure.workout.id}/`, {
     method: 'PATCH',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({structure: editingStructure.structure}),
+    body: JSON.stringify({structure: editingStructure.structure,
+     ...(editingStructure.workout.content_version ? {content_version: editingStructure.workout.content_version} : {})}),
    }).then(r => r.json());
    setWorkouts(previous => previous.map(w => w.id === updated.id ? updated : w));
    setExportModalWorkout(updated);
@@ -488,8 +508,7 @@ export default function CalendarPage({
       <Sliders size={16}/> Apply Training Plan
      </button>
      <button type="button" className="outline" onClick={() => {
-      setNewWorkout(previous => ({...previous, scheduled_date: dateKey(calendarDate)}));
-      setShowAddModal(true);
+      openWorkoutForm(dateKey(calendarDate));
       setShowLibrary(true);
      }}>
       <BookOpen size={16}/> Workout library
@@ -505,7 +524,7 @@ export default function CalendarPage({
      {EVENTS_ENABLED && <button onClick={() => setShowAddEventModal(true)} style={{background:'#171e2c', border:'1px solid #252e3e', color:'#f5f7fb', padding:'10px 14px', borderRadius:'10px', fontWeight:600, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
       <CalendarPlus size={16}/> Add Event
      </button>}
-     <button onClick={() => {setNewWorkout(prev => ({...prev, scheduled_date: dateKey(calendarDate)})); setShowAddModal(true);}} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
+     <button onClick={() => openWorkoutForm(dateKey(calendarDate))} style={{background:'#9cff78', color:'#0c1017', border:'none', padding:'10px 16px', borderRadius:'10px', fontWeight:700, cursor:'pointer', display:'flex', alignItems:'center', gap:'6px'}}>
       <Plus size={18}/> Schedule Workout
      </button>
     </div>
@@ -529,7 +548,7 @@ export default function CalendarPage({
    {ridesStatus === 'error' && <LoadError onRetry={loadDashboard}
     message={ridesLoaded ? 'Your rides couldn’t be refreshed, so this calendar may be out of date.' : 'Your rides couldn’t be loaded, so they’re missing from this calendar.'}/>}
    <TrainingCalendar workoutsKnown={workoutsLoaded} openDaysKnown={workoutsLoaded && ridesLoaded} date={calendarDate} onDateChange={setCalendarDate} workouts={workouts} events={events}
-    onAdd={date => {setNewWorkout(prev => ({...prev, scheduled_date: date})); setShowAddModal(true);}}
+    onAdd={openWorkoutForm}
     onOpen={setExportModalWorkout} onToggle={handleToggleWorkoutStatus} onReschedule={handleRescheduleWorkout}
     onOpenEvent={setViewEvent} rides={ridesLoaded ? rides : undefined} onOpenRide={setViewRide} availability={availability}/>
 
@@ -659,6 +678,8 @@ export default function CalendarPage({
            target_intensity: tmpl.target_intensity,
            notes: tmpl.notes,
            structure: tmpl.structure || prev.structure || defaultStructure(),
+           from_plan: tmpl.structure ? false : prev.from_plan,
+           consent_stamp: tmpl.structure ? null : prev.consent_stamp,
           }));
          }
         }}

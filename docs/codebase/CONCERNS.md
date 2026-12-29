@@ -7,7 +7,9 @@
   `views/coach.py:visible_to`.
 - **Consent.** Ride data and analysis need `Athlete.has_health_consent`
   (`health_data_consent_at`). Withdrawing consent also clears
-  `coach_route_sharing_at` (`views/account.py`). Coaches get GPS routes only
+  `coach_route_sharing_at` (`views/account.py`), and FTP, weight and every saved
+  figure taken from rides (`services/health_withdrawal.py`: a new field that
+  stores such a figure must be cleared there too). Coaches get GPS routes only
   with route sharing on (`views/coach_rides.py`).
 - **Strava rate limits are app-wide.** Webhook syncs use cache cooldowns
   (`views/__init__.py:_strava_check_allowed`); `backfill_best_efforts` runs one at

@@ -89,7 +89,9 @@ def recommendation(state, athlete, has_load=True):
     else:
         tag = 'default'
         reasons.append('Current load supports productive endurance without adding excessive fatigue.')
-    reasons.append(f'Current FTP is {athlete.ftp} W and weekly availability is about {athlete.weekly_hours:g} hours.')
+    # Without training data consent there's only a placeholder FTP, and a calendar copy may not name one.
+    reasons.append(f'Current FTP is {athlete.ftp} W and weekly availability is about {athlete.weekly_hours:g} hours.'
+                   if athlete.has_health_consent else f'Weekly availability is about {athlete.weekly_hours:g} hours.')
 
     # Which structured plan backs each scenario is a DB row (tagged via
     # WorkoutTemplate.recommendation_tag) rather than hardcoded here, so a
@@ -111,4 +113,9 @@ def recommendation(state, athlete, has_load=True):
             name=fallback['name'], workout_type=fallback['workout_type'], notes=fallback['notes'],
             duration_minutes=fallback['duration_minutes']))}
 
+    # Without notes of its own the calendar copy gets the reasons, which name the rider's FTP.
+    workout['from_plan'] = athlete.has_health_consent and not workout['notes']
+    if workout['from_plan']:
+        from .health_withdrawal import consent_stamp
+        workout['consent_stamp'] = consent_stamp(athlete)
     return {'workout': workout, 'reasons': reasons}

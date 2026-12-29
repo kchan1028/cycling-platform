@@ -34,7 +34,7 @@ test('the policy covers check-ins, coaching, emails, alerts and browser storage'
  for (const render of [await launch, await full]) {
   const privacy = text(render('/privacy/'));
   for (const fact of [/Daily check-ins:/, /private notes about you/, /Emails and browser alerts/, /Coaches also get a daily email unless they turn it off/,
-   /\(local storage\)/, /Weekly summaries: eight weeks/, /except the note/, /Your FTP and weight, with their history/]) assert.match(privacy, fact);
+   /\(local storage\)/, /Weekly summaries: eight weeks/, /except the note/, /FTP, weight and their\s+history/]) assert.match(privacy, fact);
   assert.doesNotMatch(privacy, /We don\u2019t use local storage|everything we store about you/);
   assert.match(text(render('/health-data-privacy/')), /sick or injured/);
  }
@@ -78,7 +78,7 @@ test('the Garmin calendar guide says each workout is sent by hand and may need s
 
 test('the policies say what outlasts a withdrawal, a disconnect and a coach, and what Garmin and Wahoo receive', async () => {
  for (const render of [await launch, await full]) {
-  for (const path of ['/privacy/', '/health-data-privacy/']) assert.match(text(render(path)), /Weekly plans already made, power test results and how closely you hit a workout\u2019s targets also stay/, path);
+  for (const path of ['/privacy/', '/health-data-privacy/']) assert.match(text(render(path)), /plans and workouts stay until you delete your account, but without the targets, reasons and results we worked out from that data/, path);
   assert.match(text(render('/privacy/')), /Their feedback on your rides, and your replies, stay as long as the ride does\. Notes they wrote on your goal or power profile also stay/);
  }
  const all = text((await full)('/privacy/'));
@@ -121,8 +121,9 @@ test('the policies agree that messages and private notes go when coaching ends',
 test('the policies say coach feedback goes with the rides a withdrawal deletes', async () => {
  for (const path of ['/privacy/', '/health-data-privacy/']) {
   const policy = text((await launch)(path));
-  assert.match(policy, /deletes\s+your rides with any coach feedback on them, heart-rate zones/, path);
+  assert.match(policy, /deletes\s+your rides with any coach feedback on them, FTP, weight and their\s+history,\s+heart-rate zones, power test results/, path);
   assert.doesNotMatch(policy, /notes and feedback stay/, path);
  }
+ assert.match(text((await launch)('/privacy/')), /FTP, weight and heart-rate zones, with their history, power test results and check-ins: until you withdraw consent/);
  assert.match(text((await launch)('/privacy/')), /A coach\u2019s feedback on a ride, and your replies: until the ride is deleted/);
 });

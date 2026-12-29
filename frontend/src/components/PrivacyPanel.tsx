@@ -2,6 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {apiFetch, API_BASE} from '../api';
 import PersonalAccessPanel from './PersonalAccessPanel';
 import {STRAVA_ENABLED} from '../features';
+import type {Athlete} from '../types/types';
 
 type Account = {email: string; email_verified?: boolean; health_consent?: boolean; coach_route_sharing?: boolean} | null;
 
@@ -11,7 +12,7 @@ const post = (path: string, body: object = {}) => apiFetch(API_BASE + path, {
 
 // Data rights in one place: email confirmation, health-data consent,
 // a download of everything stored, and permanent account deletion.
-export default function PrivacyPanel({account, onChanged}: {account: Account; onChanged: () => void}) {
+export default function PrivacyPanel({account, consentStamp, onChanged}: {account: Account; consentStamp?: string | null; onChanged: (consent?: boolean, athlete?: Athlete) => void}) {
  const [busy, setBusy] = useState(false);
  const [message, setMessage] = useState('');
  const [error, setError] = useState('');
@@ -38,10 +39,10 @@ export default function PrivacyPanel({account, onChanged}: {account: Account; on
  const resend = () => run(async () => (await post('/auth/verify-email/resend/')).detail);
 
  const setConsent = (consent: boolean) => run(async () => {
-  if (!consent && !window.confirm(`Withdrawing consent ${STRAVA_ENABLED ? 'disconnects Strava and ' : ''}permanently deletes your imported activities and readiness history. Continue?`)) return;
-  await post('/account/health-consent/', {consent});
+  if (!consent && !window.confirm(`Withdrawing consent ${STRAVA_ENABLED ? 'disconnects Strava and ' : ''}permanently deletes your rides, FTP, weight, heart-rate zones, readiness history, weekly summaries and check-ins, and the figures your plans took from them. On planned workouts and copies of them, lines of notes and sentences of instructions with a number in them are deleted too, even ones you typed, such as “Meet at 9”. Continue?`)) return;
+  const {athlete} = await post('/account/health-consent/', {consent, ...(consentStamp ? {consent_stamp: consentStamp} : {})});   // so a late request can't undo a newer change
   if (!consent) setSavedSharing(false);   // withdrawing consent also stops route sharing
-  onChanged();
+  onChanged(consent, athlete);
   return consent ? 'Consent recorded.' : 'Consent withdrawn and the related data deleted.';
  });
 

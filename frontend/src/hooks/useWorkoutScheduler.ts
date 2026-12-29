@@ -1,5 +1,6 @@
 import {useState} from 'react';
 import {dateKey} from '../utils/calendarDates';
+import type {NewWorkoutDraft} from '../pages/Calendar';
 import {defaultStructure} from '../components/workout/StructuredWorkoutEditor';
 
 // Local UI state for scheduling a workout onto the calendar: the "Schedule
@@ -10,7 +11,7 @@ export function useWorkoutScheduler() {
  const [calendarDate, setCalendarDate] = useState(new Date());
  const [showAddModal, setShowAddModal] = useState(false);
  const [deviceSyncStatus, setDeviceSyncStatus] = useState('');
- const [newWorkout, setNewWorkout] = useState({
+ const [newWorkout, setNewWorkout] = useState<NewWorkoutDraft>({
   name: '',
   scheduled_date: dateKey(new Date()),
   workout_type: 'Endurance',

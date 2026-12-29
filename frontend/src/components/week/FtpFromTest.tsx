@@ -31,7 +31,7 @@ export default function FtpFromTest({data, disabled, onBusy, onSaved}: {
  const use = async () => {
   setBusy(true); onBusy(true); setError('');
   try {
-   const result = coached ? await proposePlanFtp(data.week_start) : await setPlanFtp(data.week_start, test.watts);
+   const result = coached ? await proposePlanFtp(data.week_start) : await setPlanFtp(data.week_start, test.watts, data.consent_stamp);
    if (!coached) setSaved(test.watts);
    onSaved(result);
   }

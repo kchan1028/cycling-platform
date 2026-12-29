@@ -3,12 +3,19 @@ from rest_framework import serializers
 
 from training.models import SavedWorkout, WorkoutTemplate, WorkoutTemplateGroup, WorkoutTemplateGroupItem
 from training.serializers import apply_structure_summary, clean_structure
+from training.services.health_withdrawal import consent_stamp
 
 
 class SavedWorkoutSerializer(serializers.ModelSerializer):
+    # Sent back with a copy of a plan's entry, so one from before a withdrawal of consent is told apart.
+    consent_stamp = serializers.SerializerMethodField()
+
+    def get_consent_stamp(self, saved):
+        return consent_stamp(saved.athlete) if saved.from_plan else None
+
     class Meta:
         model = SavedWorkout
-        fields = ['id', 'name', 'workout_type', 'duration_minutes', 'target_intensity', 'notes', 'structure']
+        fields = ['id', 'name', 'workout_type', 'duration_minutes', 'target_intensity', 'notes', 'structure', 'from_plan', 'consent_stamp']
 
     def validate_structure(self, value):
         return clean_structure(value)
