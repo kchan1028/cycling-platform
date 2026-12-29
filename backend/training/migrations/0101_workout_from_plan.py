@@ -63,7 +63,7 @@ def mark_existing_copies(apps, schema_editor):
                 continue   # known by its plan
             versions = [{'notes': row.notes, 'structure': row.structure}, *(getattr(row, field) or {} for field in kept)]
             # Copying a pacing plan to another day left an empty plan; a workout someone built has none at all.
-            pacing_copy = getattr(row, 'plan', None) == {} and row.name.startswith('Race pacing: ')
+            pacing_copy = getattr(row, 'plan', None) == {}   # whatever its name and notes are now
             if pacing_copy or any(_written_by_app(version) for version in versions):
                 found.append(row.pk)
         for start in range(0, len(found), 500):

@@ -107,7 +107,7 @@ class HealthWithdrawalTests(TestCase):
             kept = json.dumps([workout.plan, workout.structure, workout.notes])
             for figure in ('hr_bpm', ' bpm', '293', ' W)'):
                 self.assertNotIn(figure, kept, workout.name)
-            self.assertEqual(workout.plan['why'], '')
+            self.assertFalse(_reasons_from_rides(workout.plan), workout.plan['why'])
         ridden.refresh_from_db()
         self.assertIn('My own note', ridden.notes)
         ahead.refresh_from_db()
@@ -220,6 +220,8 @@ class HealthWithdrawalTests(TestCase):
                      for field, notes, structure in (('assigned_snapshot', '', steps), ('wahoo_sent_snapshot', rows[0][1], None))]
         rewritten.append(Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Race pacing: Copied',
                                                 workout_type='Race', notes='Start easy', plan={}))
+        rewritten.append(Workout.objects.create(athlete=self.athlete, scheduled_date=self.today, name='Hill race', workout_type='Race',
+                                                notes='CP 281 W, W′ 19.4 kJ', plan={}))
         rows += [(w.name, None, None, True) for w in rewritten]
         import_module('training.migrations.0101_workout_from_plan').mark_existing_copies(apps, None)
         for model in (Workout, SavedWorkout):
@@ -708,6 +710,23 @@ class HealthWithdrawalTests(TestCase):
                 self.assertIn(self.post('/api/workouts/', {**other, **day, **stamp}).status_code, (400, 409))
         self.withdraw()
         self.assertEqual({w.notes for w in self.athlete.workouts.all()}, {old['notes']})
+
+    def test_plans_made_without_the_riders_data_stay_as_they_are(self):
+        Athlete.objects.filter(pk=self.athlete.pk).update(health_data_consent_at=None, training_zones=None, ftp=250, performance_data_confirmed=False)
+        self.athlete.activities.all().delete()
+        self.athlete.refresh_from_db()
+        generate(self.athlete, self.start + timedelta(days=7))
+        week = self.athlete.training_weeks.get()
+        session = self.athlete.workouts.exclude(structure=None).first()
+        Workout.objects.filter(pk=session.pk).update(notes=f'{session.notes}\nMeet at 9', name='With Sam')
+        read = lambda: (list(self.athlete.workouts.order_by('pk').values('name', 'notes', 'plan', 'structure', 'figures_removed')),
+                        list(self.athlete.training_weeks.values('analysis', 'coach_notes')))
+        before = read()
+        self.assertTrue(week.coach_notes['objective'])
+        self.assertEqual(self.athlete.weight_kg, Athlete.objects.get(pk=self.athlete.pk).weight_kg)
+        call_command('clean_accounts_without_consent', '--execute', stdout=StringIO())   # only a weight to delete
+        self.assertEqual(Athlete.objects.get(pk=self.athlete.pk).weight_kg, 75)
+        self.assertEqual(read(), before)
 
     def test_a_heart_rate_limit_is_known_however_its_put(self):
         plan = {'session_type': 'recovery', 'params': {}, 'guidance': {'summary': 'Easy · <121 bpm', 'hr': '<121 bpm (from your heart-rate zones)'}}

@@ -107,9 +107,10 @@ def forget_performance(athlete):
     athlete.past_goals.update(last_value=None)
     athlete.workouts.update(interval_result=None, race_pacing_snapshot=None)
     # Read before the targets are rebuilt, which writes a session's notes and steps afresh.
-    held = {w.pk: (w, _notes_without_figures(w.notes or '', w.plan or {})) for w in athlete.workouts.all()}
+    held = {w.pk: (w, _notes_without_figures(w.notes or '', w.plan or {}), _workout_holds_any(w)) for w in athlete.workouts.all()}
+    weeks = [week.pk for week in athlete.training_weeks.all() if _week_holds_any(athlete, week)]
     refresh_targets(athlete)   # sessions still to ride go by feel, and their Garmin copies follow
-    for week in athlete.training_weeks.all():
+    for week in athlete.training_weeks.filter(pk__in=weeks):
         _forget_week(athlete, week)
     _forget_sessions(athlete, held)
     for saved in athlete.saved_workouts.filter(from_plan=True):
@@ -128,21 +129,21 @@ def holds_performance(athlete):
     if (athlete.settings_history.exists() or athlete.past_goals.filter(last_value__isnull=False).exists()
             or athlete.saved_workouts.filter(from_plan=True).exists()):
         return True
-    for workout in athlete.workouts.all():
-        # A session rebuilt by feel can still have them as a coach published it or as it went to Wahoo.
-        if any(any(_held_by_version(workout, version)) for version in (workout.assigned_snapshot, workout.wahoo_sent_snapshot)):
-            return True
-        if workout.interval_result or workout.race_pacing_snapshot:
-            return True
-        if _workout_holds_figures(workout) or (not workout.figures_removed and _reasons_from_rides(workout.plan or {})):
-            return True
-    for week in athlete.training_weeks.all():
-        targets, facts = week.analysis.get('targets') or {}, week.analysis.get('facts') or {}
-        if targets.get('ftp') or targets.get('hr_zones') or facts.get('last7_hours') or facts.get('avg8_hours'):
-            return True
-        if not _planned_without_rides(athlete, week):
-            return True
-    return False
+    if any(workout.interval_result or workout.race_pacing_snapshot or _workout_holds_any(workout) for workout in athlete.workouts.all()):
+        return True
+    return any(_week_holds_any(athlete, week) for week in athlete.training_weeks.all())
+
+
+def _workout_holds_any(workout):
+    """Whether a workout, as it is now, as a coach published it or as it went to Wahoo, has anything to clear."""
+    return _workout_holds_figures(workout) or (not workout.figures_removed and _reasons_from_rides(workout.plan or {})) or any(
+        any(_held_by_version(workout, version)) for version in (workout.assigned_snapshot, workout.wahoo_sent_snapshot))
+
+
+def _week_holds_any(athlete, week):
+    targets, facts = week.analysis.get('targets') or {}, week.analysis.get('facts') or {}
+    return bool(targets.get('ftp') or targets.get('hr_zones') or facts.get('last7_hours') or facts.get('avg8_hours')
+                or not _planned_without_rides(athlete, week))
 
 
 def _workout_holds_figures(workout):
@@ -182,7 +183,7 @@ def _holds_any(session):
     """Whether a planned session's own notes or steps hold figures, whatever its guidance says."""
     notes = session.notes or ''
     return bool(_holds_figures(notes, session.structure) or _notes_without_figures(notes, session.plan) != notes
-                or any(target.get('type') in OWN_NUMBERS for target in _targets(session.structure)))
+                or _without_own_numbers(session.structure) != session.structure)
 
 
 def _planned_without_rides(athlete, week):
@@ -221,13 +222,15 @@ def _forget_sessions(athlete, held):
     for workout in athlete.workouts.select_for_update():
         plan = dict(workout.plan or {})
         before = (workout.structure, workout.notes)
-        old, cleaned_notes = held[workout.pk]
+        old, cleaned_notes, holds = held[workout.pk]
         renamed, workout.name = workout.name != old.name, old.name   # the rebuild gave it the planner's name again
-        if old.figures_removed:   # what was typed since is theirs; putting the figures back clears this (on_edit, _rebuild)
-            if renamed or not workout.figures_removed or before != (old.structure, old.notes) or workout.plan != old.plan:   # rebuilt above
+        # Without any figures, and with those typed since they were removed (putting them back clears that: on_edit, _rebuild),
+        # it stays as it was.
+        if not holds:
+            if renamed or workout.figures_removed != old.figures_removed or before != (old.structure, old.notes) or workout.plan != old.plan:   # rebuilt above
                 for field in (*STEP_FIELDS, 'notes', 'plan'):
                     setattr(workout, field, getattr(old, field))
-                workout.figures_removed = True
+                workout.figures_removed = old.figures_removed
                 workout.save(update_fields=['name', *STEP_FIELDS, 'notes', 'plan', 'figures_removed'])
             continue
         if plan.get('session_type'):
