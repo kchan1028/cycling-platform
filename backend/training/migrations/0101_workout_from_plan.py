@@ -51,6 +51,7 @@ def _written_by_app(version):
     if ends == PLANNER_ENDS and _target_types(steps) & {'hr_bpm', 'power_watts'}:
         return True   # by feel or share of FTP they hold nothing of the rider's
     text = f"{version.get('notes') or ''}\n{json.dumps(structure, ensure_ascii=False)}"   # either may be pasted into the other
+    text = ' '.join(re.sub(r'\\[nrt]', ' ', text).split())   # however it's spaced or wrapped, also in the JSON
     return bool(NOTE_WORDING.search(text) or STEP_WORDING.search(text))
 
 

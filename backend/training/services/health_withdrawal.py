@@ -50,7 +50,7 @@ PLAN_SUMMARY = re.compile(f'{SUMMARY_FIGURE.pattern}|{RANGE_ALONE.pattern}', re.
 LOAD_REASONS = ('Readiness and fatigue suggest reducing intensity today.',
                 'Readiness is high and fatigue is controlled, making today suitable for quality intensity.',
                 'Current load supports productive endurance without adding excessive fatigue.')
-LOAD_REASON = re.compile('|'.join(r'[^\S\r\n]+'.join(map(re.escape, reason.split())) for reason in LOAD_REASONS))   # however it's spaced
+LOAD_REASON = re.compile('|'.join(r'\s+'.join(map(re.escape, reason.split())) for reason in LOAD_REASONS))   # however it's spaced or wrapped
 # The rider's figures as the app words them in a session's or pacing plan's notes, and in a step's instruction.
 NOTE_FIGURES = re.compile(r'bpm \(from your (?:heart-rate|Strava HR) zones\)|from your (?:Profile|This Week|Strava) FTP of \d+ W|'
                           r'Current FTP is \d+ W and weekly availability is about|'
@@ -397,7 +397,7 @@ def _only(item, *keys):
 
 
 def _plain(text):
-    """The text to look for the app's wording in: one kind of line ending, single spaces, and lines without the
+    """The text to look for a summary's line in: one kind of line ending, single spaces, and lines without the
     indent or list mark someone may have put before them."""
     return '\n'.join(re.sub(r'^[^\w<]+', '', ' '.join(line.split())) for line in re.split(r'\r\n?|\n', text))
 
@@ -408,7 +408,8 @@ def _holds_figures(notes, structure):
     steps = _objects(_object(structure).get('steps'))
     planned = [(step.get('kind'), step.get('label'), step.get('instruction')) for step in steps[:1] + steps[-1:]] == PLANNER_ENDS
     own = any(target.get('type') in OWN_NUMBERS for target in _targets(structure))
-    text = f'{_plain(notes)}\n{_plain(json.dumps(structure, ensure_ascii=False))}'   # a step's text may be pasted into the notes, and the other way round
+    text = f'{notes}\n{json.dumps(structure, ensure_ascii=False)}'   # a step's text may be pasted into the notes, and the other way round
+    text = ' '.join(re.sub(r'\\[nrt]', ' ', text).split())   # however it's spaced or wrapped, also in the JSON
     return bool(NOTE_FIGURES.search(text) or STEP_FIGURES.search(text) or (planned and own))
 
 
@@ -537,7 +538,7 @@ def _without_own_numbers(structure):
         step = {**({'cadence': None} if 'cadence' in step else {}), **({'ramp': bool(step['ramp'])} if 'ramp' in step else {}),
                 **({'kind': step['kind'] if step['kind'] in STEP_KINDS else 'work'} if 'kind' in step else {}), **_only(step, 'label'), **nested}
         if step.get('label'):
-            label = PACING_STEP.sub(r'\1', _without_load_reasons(step['label']))
+            label = PACING_STEP.sub(r'\1', _without_load_reasons(' '.join(step['label'].split())))
             by_letter = LABEL_WATTS.sub(lambda found: found[0] if found[1] else '', LABEL_FIGURE.sub('', label))
             step['label'] = ' '.join(LABEL_NUMBER.sub(lambda found: found['kept'] or '', by_letter).split())
         return {**step, 'instruction': _by_feel(instruction) if isinstance(instruction, str) else '',

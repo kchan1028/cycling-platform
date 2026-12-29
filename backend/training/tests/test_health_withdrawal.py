@@ -18,7 +18,7 @@ from training.models import Activity, Athlete, PastGoal, SavedWorkout, WeeklySum
 from training.services.challenges import athlete_today
 from training.services.coaching.persist import generate, week_start_for
 from training.services.coaching.sessions import RPE, SESSION_TYPES, _instruction, build, strength_session
-from training.services.health_withdrawal import LOAD_REASONS, STEP_FIGURES, SUMMARY_FIGURE, _workout_holds_figures, _by_feel, _guidance, _lines_without_numbers, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, _without_own_numbers, consent_stamp, content_version, holds_performance
+from training.services.health_withdrawal import LOAD_REASONS, STEP_FIGURES, SUMMARY_FIGURE, _workout_holds_figures, _holds_figures, _by_feel, _guidance, _lines_without_numbers, _notes_without_figures, _reasons_from_rides, _summary_beside_its_target, _without_own_numbers, consent_stamp, content_version, holds_performance
 from training.services.training import recommendation
 from training.services.workout_block import copy_fields
 
@@ -338,7 +338,7 @@ class HealthWithdrawalTests(TestCase):
     def test_the_load_of_recent_rides_goes_from_steps_too(self):
         steps = lambda text, label: {'version': 1, 'steps': [{'kind': 'work', 'label': label, 'instruction': text, 'target': {'type': 'none'}}]}
         for reason in LOAD_REASONS:
-            for spaced in (reason, reason.replace(' ', '  '), reason.replace(' ', '\u00a0', 2)):
+            for spaced in (reason, reason.replace(' ', '  '), reason.replace(' ', '\u00a0', 2), reason.replace(' fatigue ', ' fatigue\n').replace(' endurance ', '\r\nendurance ')):
                 cleaned = _without_own_numbers(steps(f'{spaced} Bring a jacket.', f'Easy {spaced}'))
                 self.assertEqual((cleaned['steps'][0]['instruction'], cleaned['steps'][0]['label']), ('Bring a jacket.', 'Easy'))
                 self.assertEqual(_lines_without_numbers(f'{spaced}\nWith Sam'), 'With Sam')
@@ -410,6 +410,16 @@ class HealthWithdrawalTests(TestCase):
                 copy = {'name': 'Copy', 'workout_type': 'Tempo', 'from_plan': True, 'consent_stamp': consent_stamp(Athlete.objects.get(pk=self.athlete.pk)), 'structure': structure}
                 for path in ('/api/workouts/', '/api/workout-library/'):
                     self.assertEqual(self.post(path, {**copy, 'scheduled_date': self.today.isoformat()}).status_code, 201 if status == 200 else status, (path, words))
+
+    def test_the_apps_words_are_known_however_they_are_spaced_or_wrapped(self):
+        written = import_module('training.migrations.0101_workout_from_plan')._written_by_app
+        step = lambda text: {'version': 1, 'steps': [{'kind': 'work', 'label': 'Climb', 'instruction': text, 'target': {'type': 'none'}}]}
+        for text in ('Current FTP  is 293 W and weekly availability is about 8 hours.', 'Current FTP is\n293 W and weekly\r\navailability is about 8 hours.',
+                     *(reason.replace(' and ', '\n and ').replace(' productive ', '\tproductive ') for reason in LOAD_REASONS), '275 W on +4.0% for 0.9 km,\nabout 3 min'):
+            for notes, structure in ((text, None), ('', step(text))):
+                self.assertTrue(written({'notes': notes, 'structure': structure}), text)
+                self.assertTrue(_holds_figures(notes, structure), text)
+        self.assertFalse(written({'notes': 'Current FTP is\nfine', 'structure': step('Meet at 9')}) or _holds_figures('Current FTP is\nfine', step('Meet at 9')))
 
     def test_giving_consent_twice_keeps_open_pages_current(self):
         stamp = consent_stamp(self.athlete)
