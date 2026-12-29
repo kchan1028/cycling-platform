@@ -79,11 +79,13 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
  // stands, applied at once: a withdrawal deletes FTP, weight and zones, and the form mustn't keep or resend them even
  // if a re-read below fails.
  const accountChanges = useRef(0);   // replies asked for before the latest change are out of date
+ const replacedProfiles = useRef(0);   // sharing changes don't replace the profile
  const refreshAccount = (consent?: boolean, athlete?: Athlete) => {
   const change = ++accountChanges.current;
   if (consent !== undefined) setAccount(current => current && {...current, health_consent: consent});
   if (consent === false) setConnection({connected: false, strava_athlete_id: null});
   if (athlete) {
+   replacedProfiles.current++;
    setProfile(athlete);
    loadWeight(athlete);
    onSaved(athlete);
@@ -122,7 +124,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
   setBusy(true);
   setError('');
   setMessage('');
-  const change = accountChanges.current;
+  const replaced = replacedProfiles.current;
   const fields = new FormData(event.currentTarget);
   const thresholdHr = fields.get('threshold_hr') ? Number(fields.get('threshold_hr')) : null;
   const payload = {
@@ -158,7 +160,7 @@ export default function Profile({onSaved, onActivities}: {onSaved: (athlete: Ath
     updated.timezone = (await ensureTimeZone(String(fields.get('timezone')))).timezone;
    }
    setZoneTouched(false);
-   if (change === accountChanges.current) {   // else consent changed meanwhile, and its reply is the newer profile
+   if (replaced === replacedProfiles.current) {   // else consent changed meanwhile, and its reply is the newer profile
     setProfile(updated);
     loadWeight(updated);
     onSaved(updated);

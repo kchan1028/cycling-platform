@@ -501,7 +501,8 @@ def _without_own_numbers(structure):
                   if isinstance(step.get(key), dict)}
         step = {**({'cadence': None} if 'cadence' in step else {}), **_only(step, 'kind', 'label', 'ramp'), **nested}
         if step.get('label'):
-            by_letter = LABEL_WATTS.sub(lambda found: found[0] if found[1] else '', LABEL_FIGURE.sub('', _without_load_reasons(step['label'])))
+            label = PACING_STEP.sub(r'\1', _without_load_reasons(step['label']))
+            by_letter = LABEL_WATTS.sub(lambda found: found[0] if found[1] else '', LABEL_FIGURE.sub('', label))
             step['label'] = ' '.join(by_letter.split())
         return {**step, 'instruction': _by_feel(instruction) if isinstance(instruction, str) else '',
                 'target': {'type': 'none'} if target.get('type', 'none') in (*OWN_NUMBERS, 'none') else target}
@@ -517,5 +518,5 @@ def _by_feel(instruction):
         return road[1]
     if ROAD.fullmatch(instruction) or not re.search(r'\d', instruction):
         return instruction
-    return ' '.join(part for part in re.split(r'(?<=[.!?])\s+|\n', instruction)
+    return ' '.join(part for part in re.split(r'(?<=[.!?])\s+|\r\n?|\n', instruction)
                     if part in BY_FEEL_SENTENCES or not re.search(r'\d', part))

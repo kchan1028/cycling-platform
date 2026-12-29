@@ -348,6 +348,11 @@ class HealthWithdrawalTests(TestCase):
         for kept in (workout.structure, workout.assigned_snapshot['structure'], self.athlete.saved_workouts.get().structure):
             self.assertEqual(kept['steps'][0]['instruction'], '')
 
+    def test_a_step_keeps_the_lines_without_a_number_whatever_the_line_endings(self):
+        for end in ('\n', '\r\n', '\r'):
+            steps = {'version': 1, 'steps': [{'kind': 'work', 'label': 'Climb', 'instruction': f'Bring a jacket{end}Hold 293', 'target': {'type': 'none'}}]}
+            self.assertEqual(_without_own_numbers(steps)['steps'][0]['instruction'], 'Bring a jacket', repr(end))
+
     def test_a_step_named_with_a_figure_after_a_comma_loses_it(self):
         for name, left in (('Tempo,155 bpm', 'Tempo,'), ('Climb,293 W', 'Climb,'), ('Climb.293W', 'Climb.'), ('Climb 1,293 W', 'Climb'), ('Hold 293.5 W', 'Hold')):
             steps = {'version': 1, 'steps': [{'kind': 'work', 'label': name, 'target': {'type': 'none'}}]}
@@ -691,7 +696,7 @@ class HealthWithdrawalTests(TestCase):
             {'kind': 'recovery', 'label': 'Easy 5', 'instruction': '', 'target': {'type': 'none'}}]}])
 
     def test_a_steps_name_loses_only_the_figure(self):
-        for label, kept in (('Route 101 W', 'Route 101 W'), ('Hwy 9 W climb', 'Hwy 9 W climb'), ('US-50 W', 'US-50 W'), ('Climb 293 w', 'Climb'), ('Climb 281.5 W', 'Climb'), ('Climb 281,5–290,5 w', 'Climb'), ('Tempo 147.5 bpm', 'Tempo'), ('Climb 293 W', 'Climb'), ('Climb 285-300 W', 'Climb'), (f"{'9' * 5000} W", f"{'9' * 5000} W"), ('Tempo 147–163 bpm hard', 'Tempo hard'), ('Hold 95 watts', 'Hold'), ('20 min', '20 min')):
+        for label, kept in (('Climb 275 W on +4.0% for 0.9 km, about 3 min', 'Climb +4.0% for 0.9 km'), ('Route 101 W', 'Route 101 W'), ('Hwy 9 W climb', 'Hwy 9 W climb'), ('US-50 W', 'US-50 W'), ('Climb 293 w', 'Climb'), ('Climb 281.5 W', 'Climb'), ('Climb 281,5–290,5 w', 'Climb'), ('Tempo 147.5 bpm', 'Tempo'), ('Climb 293 W', 'Climb'), ('Climb 285-300 W', 'Climb'), (f"{'9' * 5000} W", f"{'9' * 5000} W"), ('Tempo 147–163 bpm hard', 'Tempo hard'), ('Hold 95 watts', 'Hold'), ('20 min', '20 min')):
             steps = {'version': 1, 'steps': [{'kind': 'work', 'label': label, 'target': {'type': 'power_watts', 'low': 285, 'high': 300}}]}
             self.assertEqual(_without_own_numbers(steps)['steps'][0]['label'], kept)
             steps['steps'][0]['target'] = {'type': 'none'}   # as someone may have changed it since

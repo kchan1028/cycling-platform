@@ -59,6 +59,7 @@ async function stubApp(page: Page, ftp = 262, confirmedBefore = true) {
  const failRereads = {on: false};
  const created: Record<string, unknown>[] = [];
  const held: {next: boolean; release?: () => void} = {next: false};   // holds back one answer about the session
+ const heldSave: {next: boolean; release?: () => void} = {next: false};
  let consent = true, given = 1;
  let athlete: Record<string, unknown> = {...dashboard.athlete, ftp, weight_kg: 64, consent_stamp: 'given-1', performance_data_confirmed: confirmedBefore, timezone: 'UTC',
   heart_rate_zones: {source: null, threshold_hr: null, zones: [], confirmed: false}};
@@ -78,8 +79,11 @@ async function stubApp(page: Page, ftp = 262, confirmedBefore = true) {
    saves.push(change);
    if ('ftp' in change && change.consent_stamp !== athlete.consent_stamp) return reply({detail: 'Your consent for training data changed since you opened this page. Reload it and make your change again.'}, 409);
    athlete = {...athlete, ...change};
-   return reply(athlete);
+   if (!heldSave.next) return reply(athlete);
+   heldSave.release = () => reply({...athlete, category_estimate: {status: 'estimated', category: 'Cat 1', watts_per_kg: '5.00'}});
+   return;
   }
+  if (pathname.endsWith('/account/coach-route-sharing/')) return reply({coach_route_sharing: route.request().postDataJSON().share});
   if (failRereads.on) return reply({detail: 'Unavailable'}, 503);
   if (pathname.endsWith('/auth/session/')) {
    const session = {authenticated: true, csrf_token: 'token',
@@ -100,7 +104,7 @@ async function stubApp(page: Page, ftp = 262, confirmedBefore = true) {
   return reply({detail: 'Not stubbed'}, 404);
  });
  const changeElsewhere = () => { athlete = {...athlete, ftp: 250, weight_kg: 75, performance_data_confirmed: false, consent_stamp: `given-${++given}`}; };
- return {saves, created, failRereads, held, changeElsewhere};
+ return {saves, created, failRereads, held, heldSave, changeElsewhere};
 }
 
 // 250 W is also a new account's placeholder, so the number doesn't change when it's reset.
@@ -209,6 +213,21 @@ test('a late answer from giving consent does not undo the withdrawal after it', 
  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)));   // let the page act on it
  await expect(ftpField).toBeDisabled();
  await expect(page.getByRole('button', {name: 'Give consent'})).toBeVisible();
+});
+
+test('sharing route maps while a save is on its way does not lose what was saved', async ({page}) => {
+ const {heldSave} = await stubApp(page);
+ await page.goto(`${baseURL}/profile`);
+ const summary = page.locator('.profile-summary');
+ heldSave.next = true;
+ await page.getByLabel('FTP (watts)').fill('320');
+ await page.getByRole('button', {name: 'Save changes'}).click();
+ await expect.poll(() => heldSave.release).toBeTruthy();
+ await page.getByRole('button', {name: 'Share my route maps with my coach'}).click();
+ await expect(page.getByText('Your coaches can now see your route maps.')).toBeVisible();
+ heldSave.release!();
+ await expect(page.getByText('Your profile has been saved.')).toBeVisible();
+ await expect(summary.getByText('5.00 W/kg · 320 W FTP')).toBeVisible();
 });
 
 test('a new workout names the consent its form was opened under', async ({page}) => {
