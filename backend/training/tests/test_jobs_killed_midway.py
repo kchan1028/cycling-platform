@@ -11,7 +11,7 @@ from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
 from django.core.mail import send_mail
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
@@ -189,3 +189,32 @@ class KilledJobTests(TestCase):
         self.assertIsNone(rider.retention_notice_sent_at)
         self.run_job('purge_inactive_accounts')
         self.assertEqual([message.to for message in mail.outbox], [['quiet@example.test']])
+
+    def test_a_warning_that_fails_to_send_does_not_start_the_countdown(self):
+        """Not a kill, but the same promise: no account is deleted without its warning having been sent."""
+        def inactive(name, warned=None):
+            rider = person(name, retention_notice_sent_at=warned)
+            get_user_model().objects.filter(pk=rider.user_id).update(last_login=NOW - timedelta(days=800))
+            return rider
+        refused, reached = inactive('refused'), inactive('reached')
+        due = inactive('due', NOW - timedelta(days=40))
+
+        def flaky(subject, body, sender, to, **kwargs):
+            if to == [refused.user.email]:
+                raise OSError('mail server down')
+            return send_mail(subject, body, sender, to, **kwargs)
+
+        with patch('training.management.commands.purge_inactive_accounts.send_mail', flaky):
+            for day in (0, 31):   # still failing a month later: the account stays
+                with self.assertRaisesMessage(CommandError, '1 deletion warning(s) could not be sent'):
+                    self.run_job('purge_inactive_accounts', NOW + timedelta(days=day))
+        # The failure stopped neither the other warning nor the deletions that were due.
+        self.assertEqual(list(Athlete.objects.values_list('pk', flat=True)), [refused.pk])
+        self.assertFalse(Athlete.objects.filter(pk__in=[reached.pk, due.pk]).exists())
+        self.assertEqual([message.to for message in mail.outbox], [['reached@example.test']])
+        # Once it gets through, the full 30 days are given.
+        self.run_job('purge_inactive_accounts', NOW + timedelta(days=32))
+        self.run_job('purge_inactive_accounts', NOW + timedelta(days=61))
+        self.assertTrue(Athlete.objects.filter(pk=refused.pk).exists())
+        self.run_job('purge_inactive_accounts', NOW + timedelta(days=62))
+        self.assertFalse(Athlete.objects.exists())
