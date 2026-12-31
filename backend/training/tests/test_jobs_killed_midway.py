@@ -198,6 +198,8 @@ class KilledJobTests(TestCase):
             return rider
         refused, reached = inactive('refused'), inactive('reached')
         due = inactive('due', NOW - timedelta(days=40))
+        no_address = inactive('no-address')
+        get_user_model().objects.filter(pk=no_address.user_id).update(email='')
 
         def flaky(subject, body, sender, to, **kwargs):
             if to == [refused.user.email]:
@@ -206,15 +208,15 @@ class KilledJobTests(TestCase):
 
         with patch('training.management.commands.purge_inactive_accounts.send_mail', flaky):
             for day in (0, 31):   # still failing a month later: the account stays
-                with self.assertRaisesMessage(CommandError, '1 deletion warning(s) could not be sent'):
+                with self.assertRaisesMessage(CommandError, '2 deletion warning(s) could not be sent'):
                     self.run_job('purge_inactive_accounts', NOW + timedelta(days=day))
         # The failure stopped neither the other warning nor the deletions that were due.
-        self.assertEqual(list(Athlete.objects.values_list('pk', flat=True)), [refused.pk])
+        self.assertEqual(set(Athlete.objects.values_list('pk', flat=True)), {refused.pk, no_address.pk})
         self.assertFalse(Athlete.objects.filter(pk__in=[reached.pk, due.pk]).exists())
         self.assertEqual([message.to for message in mail.outbox], [['reached@example.test']])
         # Once it gets through, the full 30 days are given.
-        self.run_job('purge_inactive_accounts', NOW + timedelta(days=32))
-        self.run_job('purge_inactive_accounts', NOW + timedelta(days=61))
-        self.assertTrue(Athlete.objects.filter(pk=refused.pk).exists())
-        self.run_job('purge_inactive_accounts', NOW + timedelta(days=62))
-        self.assertFalse(Athlete.objects.exists())
+        for day, kept in ((32, True), (61, True), (62, False)):
+            with self.assertRaisesMessage(CommandError, '1 deletion warning(s)'):   # the one with no address
+                self.run_job('purge_inactive_accounts', NOW + timedelta(days=day))
+            self.assertEqual(Athlete.objects.filter(pk=refused.pk).exists(), kept)
+        self.assertTrue(Athlete.objects.filter(pk=no_address.pk).exists())

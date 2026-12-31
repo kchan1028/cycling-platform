@@ -50,8 +50,8 @@ class Command(BaseCommand):
         failed = 0
         for user in to_warn:
             # The 30 days start only once the warning has been sent; a failed one is tried again next run. An account
-            # without an email address can't be warned.
-            if user.email and not self.warn(user):
+            # with no email address can't be warned, so it counts as failed and is left for the owner to deal with.
+            if not (user.email and self.warn(user)):
                 failed += 1
                 continue
             if hasattr(user, 'athlete'):
