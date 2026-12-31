@@ -299,7 +299,10 @@ test('only one of two racing creates becomes the admin', async () => {
   const detail = runs.map(output).join('\n---\n');
   const won = runs.filter(run => run.status === 0);
   expect(won, detail).toHaveLength(1);
-  expect(runs.filter(run => run.status !== 0), detail).toHaveLength(1);
+  // The loser must be turned away by the first one's admin or by the database lock, not by a timeout or a crash.
+  const [lost] = runs.filter(run => run.status !== 0);
+  expect(lost.status, detail).toBe(1);
+  expect(output(lost), detail).toMatch(/An admin account already exists|database is locked/);
   for (const run of runs) expect(output(run)).not.toContain(PASSWORD);
   const created = won[0].stdout.match(/Admin account created for (\S+)\./);
   expect(created?.[1], detail).toMatch(/^(one|two)@example\.com$/);
