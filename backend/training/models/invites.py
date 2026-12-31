@@ -24,7 +24,7 @@ class AccountInvite(models.Model):
 
 class InviteRequest(models.Model):
     """A rider asking for an invite from the public site. No account is made. Deleted when the owner invites the
-    rider (the invite replaces it) or dismisses the request."""
+    rider (the invite replaces it) or dismisses the request, or after invites.REQUEST_KEPT_DAYS."""
     email = models.EmailField(max_length=150, unique=True)   # normalised, as above
     note = models.CharField(max_length=500, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

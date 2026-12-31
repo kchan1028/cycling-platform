@@ -2,11 +2,12 @@ import React, {useEffect, useState} from 'react';
 import {Link, useNavigate} from 'react-router-dom';
 import {apiFetch, API_BASE, ApiRequestError, setCsrfToken} from '../api';
 import {CHALLENGES_ENABLED, STRAVA_ENABLED} from '../features';
-import RequestInvite from '../public/RequestInvite';
+import RequestInvite, {WHO_CAN_JOIN} from '../public/RequestInvite';
 import {applyAppHead} from '../public/seo';
 import AccountLinks, {isAccountLinkPath} from './AccountLinks';
 
 const THIS_YEAR = new Date().getFullYear();
+const MIN_AGE = 18;  // the server's rule (training/auth.py)
 // Sign-in and sign-up have no page of their own in the app, so after either one these go to Today.
 const AUTH_PATHS = ['/login', '/signup', '/register'];
 
@@ -62,7 +63,7 @@ export function AuthGate({children}: {children: React.ReactNode}) {
    password: fields.get('password'),
    ...(register ? {
     name: fields.get('name'), role: fields.get('role'), birth_year: Number(fields.get('birth_year')),
-    health_consent: fields.get('health_consent') === 'on', guardian_consent: fields.get('guardian_consent') === 'on',
+    health_consent: fields.get('health_consent') === 'on', age_confirmed: fields.get('age_confirmed') === 'on',
     invite_token: inviteToken,
    } : {}),
   });
@@ -108,7 +109,7 @@ export function AuthGate({children}: {children: React.ReactNode}) {
   <section className="auth-card">
    <a href="/" style={{color:'#8ecbff', fontSize:'13px'}}>← SurgeIQ Lab home</a>
    <h1>Accounts are invite-only for now.</h1>
-   <p>Signing up needs the link from your invite email. If you were invited, open that link and sign up with the address it went to. If not, ask for an invite below.</p>
+   <p>Signing up needs the link from your invite email. If you were invited, open that link and sign up with the address it went to. If not, ask for an invite below. {WHO_CAN_JOIN}</p>
    <RequestInvite email={notInvited} submitClass="auth-submit"/>
    <button className="auth-switch" onClick={() => switchForm(true)}>Back to sign up</button>
    <button className="auth-switch" onClick={() => switchForm(false)}>Already have an account? Log in</button>
@@ -136,9 +137,9 @@ export function AuthGate({children}: {children: React.ReactNode}) {
     {register && <small>Use at least 8 characters and avoid common passwords.</small>}
     {register && <>
      <label htmlFor="birth_year">Year of birth</label>
-     <input id="birth_year" name="birth_year" type="number" inputMode="numeric" autoComplete="bday-year" required min={THIS_YEAR - 120} max={THIS_YEAR - 13} value={birthYear} onChange={e => setBirthYear(e.target.value)} aria-describedby="birth_year_help" />
-     <small id="birth_year_help">You must be 13 or older. Only the year is stored.</small>
-     {age !== null && age < 16 && <label className="auth-check"><input type="checkbox" name="guardian_consent" required/> My parent or guardian has agreed to me creating this account.</label>}
+     <input id="birth_year" name="birth_year" type="number" inputMode="numeric" autoComplete="bday-year" required min={THIS_YEAR - 120} max={THIS_YEAR - MIN_AGE} value={birthYear} onChange={e => setBirthYear(e.target.value)} aria-describedby="birth_year_help" />
+     <small id="birth_year_help">You must be {MIN_AGE} or older. Only the year is stored.</small>
+     {age === MIN_AGE && <label className="auth-check"><input type="checkbox" name="age_confirmed" required/> I have already turned {MIN_AGE}.</label>}
      <label className="auth-check"><input type="checkbox" name="health_consent" required/> I agree to SurgeIQ Lab processing my training data, including heart rate and power, to plan and analyse my training, and showing it to coaches I accept. I can withdraw this in My profile. <a href="/privacy/" target="_blank" rel="noopener">Privacy policy</a> · <a href="/health-data-privacy/" target="_blank" rel="noopener">Health data policy</a></label>
     </>}
     {register && <fieldset className="auth-role">

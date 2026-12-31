@@ -195,7 +195,7 @@ The background jobs run from a scheduler process beside the app: `python manage.
 | `send_coach_email --execute` | Daily at 13:00 | The daily coach email (early morning in the Americas) |
 | `send_bike_service_reminders --execute` | Daily at 15:00 | Bike service reminders |
 | `send_goal_notices --execute` | Daily at 15:00 | Goal progress notices |
-| `purge_inactive_accounts --execute` | Daily at 10:00 | Retention ([retention](docs/compliance/retention.md)) |
+| `purge_inactive_accounts --execute` | Daily at 10:00 | Retention: old accounts, sessions and invite requests ([retention](docs/compliance/retention.md)) |
 
 Each run is saved with its start, end, outcome, the command's report (its counts) and any error, and kept for
 30 days. Each command runs in its own process and is stopped after 20 minutes, so a hung job can't hold up the

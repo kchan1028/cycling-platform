@@ -62,19 +62,19 @@ public.
 
 ## Eight decisions are yours
 
-The first is settled. The second and third hold up the hosting work, and the rest can wait until the step that needs
-them.
+The first, sixth and eighth are settled. The second and third hold up the hosting work, and the rest can wait until
+the step that needs them.
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
 | 1 | Launch without Strava first, or wait for its answer? | **Decided 28 December 2026: launch without it.** Send the questions now. |
 | 2 | Where does the backend run? | Render for the web service and the scheduler, Supabase Pro for the database. |
 | 3 | Which address does the API use? | `api.getsurgeiq.com`. The main address serves files from S3, so putting `/api` there needs extra routing. |
-| 4 | Which email provider sends sign-up and reset mail? | Any SMTP provider that supports your domain. Pick one before step 2 below. |
-| 5 | Which address do riders write to for help and privacy requests? | One on your domain that you read daily. The public site has no contact address today. |
-| 6 | Which countries and ages at first? | US only, 18 and over, until a lawyer has read the points below. The app allows 13 and over now, so the age needs a code change. Keep to the US by inviting only people who tell you they live there. The app doesn't check. |
+| 4 | Which email provider sends sign-up and reset mail? | Resend: free up to [3,000 emails a month and 100 a day](https://resend.com/pricing), then $20 a month, and it supports SMTP. Decide before step 2 below. |
+| 5 | Which address do riders write to for help and privacy requests? | `support@getsurgeiq.com`, forwarded to an inbox you read daily with [Cloudflare Email Routing](https://developers.cloudflare.com/email-routing/). The public site has no contact address today. |
+| 6 | Which countries and ages at first? | **Decided 31 December 2026: US only, 18 and over,** until a lawyer has read the points below. Sign-up enforces the age. Keep to the US by inviting only people who tell you they live there. The app doesn't check. |
 | 7 | Bring your local data across? | Start fresh. The local database holds demo accounts and Strava data. Upload your own FIT files instead. |
-| 8 | How long are unanswered invite requests kept? | 90 days, then deleted automatically. No limit is set today. |
+| 8 | How long are unanswered invite requests kept? | **Decided 31 December 2026: 90 days,** then deleted automatically. |
 
 **Ask a lawyer** about the FTC Health Breach Notification Rule, Connecticut's privacy act and Nevada SB 370.
 `docs/compliance/regulatory-baseline.json` marks those three as needing legal review because the app holds heart
@@ -110,7 +110,7 @@ Each is a small pull request:
 - A command that creates the first admin. Sign-up needs an invite, invites need an admin, and the only existing command
   (`seed_demo_admin`) uses a public password.
 - A test for each scheduled job that kills it partway and runs it again, checking that nothing is lost or emailed twice.
-- The outcome of decisions 6 and 8: the minimum age and the invite request limit.
+- The outcome of decisions 6 and 8: sign-up for people 18 and over, and invite requests deleted after 90 days.
 - README corrections: the API address in the callback examples, and the note that the compose scheduler suits
   production. `docker-compose.yml` is for local use only: it runs in debug mode with a known database password.
 

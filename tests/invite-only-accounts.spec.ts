@@ -5,6 +5,8 @@
 // @covers frontend/src/public/pages/Accounts.tsx
 // @covers frontend/src/pages/AdminInvites.tsx
 // @covers frontend/src/api/invites.ts
+// @covers frontend/src/public/pages/Trust.tsx
+// @covers frontend/src/public/site.ts
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -132,9 +134,10 @@ test('someone without an invite who tries to sign up gets the request form, not 
  await page.getByRole('button', {name: 'Create account'}).click();
 
  await expect(page.getByRole('heading', {name: 'Accounts are invite-only for now.'})).toBeVisible();
+ await expect(page.getByText('For now we’re inviting riders who live in the United States and are 18 or older.')).toBeVisible();
  await expect(page.getByRole('alert')).toHaveCount(0);
  await expect(page.getByLabel('Email address')).toHaveValue('new.rider@example.com');
- await page.getByLabel('What you ride or train for (optional)').fill('Gravel races in spring.');
+ await page.getByLabel('Where you live and what you ride for (optional)').fill('Gravel races in spring.');
  await page.getByRole('button', {name: 'Request an invite'}).click();
  await expect(page.getByRole('status')).toHaveText(RECEIVED);
  expect(calls.find(call => call.path.endsWith('/public/invite-request/'))?.body)
@@ -153,6 +156,41 @@ test('the sign-up link from an invite email sends its token with the sign-up', a
  await page.getByRole('checkbox', {name: /I agree to SurgeIQ Lab processing/}).check();
  await page.getByRole('button', {name: 'Create account'}).click();
  await expect.poll(() => calls.find(call => call.body?.action === 'register')?.body?.invite_token).toBe('signed-token');
+ const registered = calls.find(call => call.body?.action === 'register')?.body;
+ expect(registered).toMatchObject({birth_year: 1990, age_confirmed: false});
+ expect(registered).not.toHaveProperty('guardian_consent');
+});
+
+test('someone turning 18 this year confirms it, and nobody younger can sign up @smoke', async ({page}) => {
+ const calls: Recorded[] = [];
+ await stubApi(page, calls);
+ await page.goto(baseURL + '/signup?invite=signed-token');
+ const year = new Date().getFullYear();
+ await page.getByLabel('Email address').fill('friend@example.com');
+ await page.getByLabel('Your name').fill('Friend');
+ await page.getByLabel('Password').fill('Unique-Ride-734!');
+ await page.getByRole('checkbox', {name: /I agree to SurgeIQ Lab processing/}).check();
+ const confirm = page.getByRole('checkbox', {name: 'I have already turned 18.'});
+ const birthYear = page.getByLabel('Year of birth');
+ const registered = () => calls.filter(call => call.body?.action === 'register');
+ await expect(page.getByText('You must be 18 or older. Only the year is stored.')).toBeVisible();
+ await expect(birthYear).toHaveAttribute('max', String(year - 18));
+ await expect(page.getByRole('checkbox', {name: /parent or guardian/})).toHaveCount(0);
+
+ await birthYear.fill(String(year - 19));
+ await expect(confirm).toHaveCount(0);
+ await birthYear.fill(String(year - 17));
+ await expect(confirm).toHaveCount(0);
+ await page.getByRole('button', {name: 'Create account'}).click();
+ expect(await birthYear.evaluate((input: HTMLInputElement) => input.validity.rangeOverflow)).toBe(true);
+
+ await birthYear.fill(String(year - 18));
+ await page.getByRole('button', {name: 'Create account'}).click();
+ expect(await confirm.evaluate((input: HTMLInputElement) => input.validity.valueMissing)).toBe(true);
+ expect(registered()).toHaveLength(0);
+ await confirm.check();
+ await page.getByRole('button', {name: 'Create account'}).click();
+ await expect.poll(() => registered()[0]?.body).toMatchObject({birth_year: year - 18, age_confirmed: true});
 });
 
 test('the accounts page takes an invite request', async ({page}) => {
@@ -160,6 +198,7 @@ test('the accounts page takes an invite request', async ({page}) => {
  await stubApi(page, calls);
  await page.goto(baseURL + '/accounts/');
  await expect(page.getByRole('heading', {level: 1})).toHaveText('Free accounts, invite-only for now');
+ await expect(page.getByText('For now we’re inviting riders who live in the United States and are 18 or older.')).toBeVisible();
  await expect(page.getByLabel('Website')).not.toBeInViewport();
  await page.getByLabel('Email address').fill('reader@example.com');
  await page.getByRole('button', {name: 'Request an invite'}).click();
@@ -174,6 +213,7 @@ test('the owner invites a rider from the request list and emails the sign-up lin
  await expect(page.getByRole('heading', {name: 'Invites', level: 1})).toBeVisible();
  const requests = page.getByRole('region', {name: /Requests waiting/});
  await expect(requests.getByRole('row', {name: /asker@example.com/})).toContainText('Racing crits next season.');
+ await expect(requests).toContainText('One left unanswered is deleted after 90 days.');
  await requests.getByRole('button', {name: 'Invite'}).click();
  await expect(page.getByRole('status')).toHaveText('Invited asker@example.com.');
  await expect(page.getByText('No requests waiting.')).toBeVisible();
@@ -187,4 +227,21 @@ test('the owner invites a rider from the request list and emails the sign-up lin
  await invited.getByRole('button', {name: 'Email sign-up link'}).click();
  await expect(page.getByRole('status')).toHaveText('Emailed the sign-up link to asker@example.com.');
  await expect(invited.getByRole('button', {name: 'Email the link again'})).toBeVisible();
+});
+
+test('the privacy policy and terms limit accounts to adults and delete old invite requests @smoke', async ({page}) => {
+ const calls: Recorded[] = [];
+ await stubApi(page, calls);
+ await page.goto(baseURL + '/privacy/');
+ await expect(page.getByRole('heading', {name: 'People under 18'})).toBeVisible();
+ await expect(page.getByRole('heading', {name: 'Children and junior riders'})).toHaveCount(0);
+ await expect(page.getByText('your year of birth, so we can keep accounts to people 18 and older. We don’t store your full date of birth.')).toBeVisible();
+ await expect(page.getByText('You must be 18 or older to create an account. If you believe someone under 18 has one, contact')).toBeVisible();
+ await expect(page.getByText('If we do neither, a daily clean-up deletes it once it’s 90 days old.')).toBeVisible();
+ await expect(page.locator('time[datetime="2026-12-31"]')).toHaveText('31 December 2026');
+
+ await page.goto(baseURL + '/terms/');
+ await expect(page.getByRole('heading', {name: 'Accounts'})).toBeVisible();
+ await expect(page.getByText('You must be 18 or older to create an account, and for now accounts are only for people who live in the United States.')).toBeVisible();
+ await expect(page.locator('time[datetime="2026-12-31"]')).toHaveText('31 December 2026');
 });

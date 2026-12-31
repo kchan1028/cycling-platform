@@ -60,7 +60,7 @@
       "effective_date": "2025-06-23",
       "compliance_deadline": "2026-04-22",
       "applicability": "Not applicable",
-      "applicability_basis": "Sign-up gated at 13+; applies if actual knowledge of under-13 users.",
+      "applicability_basis": "Sign-up gated at 18+; applies if actual knowledge of under-13 users.",
       "summary": "Verifiable parental consent for under-13s.",
       "confidence": "High",
       "checked_at": "2026-10-12"
@@ -120,7 +120,7 @@
       "effective_date": "2025-10-01",
       "compliance_deadline": null,
       "applicability": "Potentially applicable",
-      "applicability_basis": "No threshold; users aged 13-17 possible.",
+      "applicability_basis": "No threshold; sign-up gated at 18+, so it applies only to a known minor who signed up anyway.",
       "summary": "Heightened-risk duty; no targeted ads, sale, profiling or precise geolocation for known minors without consent.",
       "confidence": "Medium",
       "checked_at": "2026-10-12"
@@ -375,7 +375,7 @@
       "effective_date": null,
       "compliance_deadline": null,
       "applicability": "Applicable",
-      "applicability_basis": "Likely accessed by 13-17 year-olds.",
+      "applicability_basis": "Accounts are 18+ and US only for now, but the public site is open to 13-17 year-olds in the UK.",
       "summary": "High-privacy defaults, no profiling/nudges, minimisation for under-18s.",
       "confidence": "High",
       "checked_at": "2026-10-12"

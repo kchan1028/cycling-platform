@@ -3,7 +3,7 @@ import {Link} from 'react-router-dom';
 import {accountsEnabled, STRAVA_ENABLED} from '../../features';
 import {PublicLayout} from '../components';
 import LoadChart from '../LoadChart';
-import RequestInvite from '../RequestInvite';
+import RequestInvite, {WHO_CAN_JOIN} from '../RequestInvite';
 import {ADD_RIDES, pageMeta} from '../site';
 
 const meta = pageMeta('/accounts/');
@@ -42,6 +42,7 @@ export default function AccountsPage() {
      them a few riders at a time, so for now you need an invite to sign up. The tools stay free and keep working without one.
     </p>
     <h2 id="request" style={{marginTop: 28}}>Request an invite</h2>
+    <p>{WHO_CAN_JOIN}</p>
     {accountsEnabled()
      ? <><p className="muted">Asking doesn’t create an account. If we invite you, we’ll email you a link to sign up.</p><RequestInvite/></>
      : <p>Invite requests open on this page soon. Until then, <Link to="/contact/">contact us</Link> to ask for one.</p>}

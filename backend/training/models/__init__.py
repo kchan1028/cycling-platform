@@ -72,9 +72,9 @@ class Athlete(models.Model):
     # (services/rider_heart_rate_zones.py).
     # Read by the weekly planner; never invented when Strava has no value.
     training_zones=models.JSONField(null=True,blank=True)
-    # Year only (data minimisation): sign-up requires 13+, and riders under 16
-    # confirm a parent or guardian agreed (GDPR Art. 8's highest default age).
+    # Year only (data minimisation): sign-up requires 18+ (training.auth.MIN_AGE).
     birth_year=models.PositiveSmallIntegerField(null=True,blank=True)
+    # Set only on accounts from when sign-up was open to riders under 16 with a parent's agreement; no longer written.
     guardian_consent_at=models.DateTimeField(null=True,blank=True)
     # Explicit consent to process heart-rate, power and other training data
     # (GDPR Art. 9, WA MHMDA); null means not given or withdrawn.

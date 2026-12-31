@@ -17,10 +17,9 @@ from django.views.decorators.http import require_http_methods
 from .models import Athlete
 from .services import account, invites
 
-# Sign-up requires 13+ (COPPA); under-16s confirm a parent or guardian agreed
-# (GDPR Art. 8's highest default age of digital consent).
-MIN_AGE = 13
-GUARDIAN_CONSENT_UNDER = 16
+# Accounts are for adults (owner's decision, docs/production-launch.md). Only the year of birth is asked, so someone
+# turning MIN_AGE this year also confirms they already have.
+MIN_AGE = 18
 # Failed logins allowed per email, and auth attempts per client IP, per 15 minutes.
 LOGIN_FAILURES_PER_EMAIL = 5
 AUTH_ATTEMPTS_PER_IP = 30
@@ -35,7 +34,7 @@ class NotInvited(Exception):
 
 
 def clean_birth_year(value):
-    """Returns (birth_year, age), raising ValidationError when missing, implausible or under MIN_AGE."""
+    """Returns (birth_year, age reached this year), raising ValidationError when missing, implausible or under MIN_AGE."""
     try:
         year = int(value)
     except (TypeError, ValueError):
@@ -45,7 +44,7 @@ def clean_birth_year(value):
         raise ValidationError('Enter a valid year of birth.')
     age = this_year - year
     if age < MIN_AGE:
-        raise ValidationError(f'You must be at least {MIN_AGE} to create an account.')
+        raise ValidationError(f'You must be {MIN_AGE} or older to create an account.')
     return year, age
 
 
@@ -160,8 +159,8 @@ def session(request):
                     return JsonResponse({'detail': 'Agree to the processing of your training and heart-rate data to create an account.'}, status=400)
                 try:
                     birth_year, age = clean_birth_year(data.get('birth_year'))
-                    if age < GUARDIAN_CONSENT_UNDER and data.get('guardian_consent') is not True:
-                        raise ValidationError('Riders under 16 need a parent or guardian to agree before signing up.')
+                    if age == MIN_AGE and data.get('age_confirmed') is not True:
+                        raise ValidationError(f'Confirm that you have already turned {MIN_AGE}.')
                     email = clean_login_email(identifier)
                     if _email_taken(email):
                         raise IntegrityError
@@ -179,7 +178,6 @@ def session(request):
                         user.save()
                         Athlete.objects.create(
                             user=user, name=name, role=role, birth_year=birth_year,
-                            guardian_consent_at=now if age < GUARDIAN_CONSENT_UNDER else None,
                             health_data_consent_at=now, health_data_consent_version=settings.HEALTH_CONSENT_VERSION,
                         )
                         if not invites.claim(email, invite_id, user, now):

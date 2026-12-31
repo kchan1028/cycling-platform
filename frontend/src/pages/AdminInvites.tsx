@@ -69,7 +69,7 @@ export default function AdminInvites() {
         </table>
        </div>
       )}
-      <p style={{color: '#828d9d', fontSize: '12px'}}>Inviting or dismissing a request deletes it, with its note.</p>
+      <p style={{color: '#828d9d', fontSize: '12px'}}>Inviting or dismissing a request deletes it, with its note. One left unanswered is deleted after 90 days.</p>
      </section>
 
      <section aria-labelledby="invites-heading">

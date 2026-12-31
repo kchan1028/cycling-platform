@@ -32,13 +32,22 @@ class SignUpTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(get_user_model().objects.exists())
 
-    def test_blocks_under_13_and_requires_guardian_under_16(self):
-        self.assertIn('at least 13', register(self.client, birth_year=YEAR - 12).json()['detail'])
-        self.assertIn('parent or guardian', register(self.client, birth_year=YEAR - 14).json()['detail'])
-        self.assertEqual(register(self.client, birth_year=YEAR - 14, guardian_consent=True).status_code, 200)
-        athlete = Athlete.objects.get()
-        self.assertIsNotNone(athlete.guardian_consent_at)
-        self.assertTrue(athlete.is_minor)
+    def test_blocks_under_18_whatever_they_confirm(self):
+        response = register(self.client, birth_year=YEAR - 17, age_confirmed=True, guardian_consent=True)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('18 or older', response.json()['detail'])
+        self.assertFalse(get_user_model().objects.exists())
+
+    def test_someone_turning_18_this_year_confirms_they_already_have(self):
+        for confirmed in ({}, {'age_confirmed': False}, {'age_confirmed': 'true'}):
+            response = register(self.client, birth_year=YEAR - 18, **confirmed)
+            self.assertEqual(response.status_code, 400)
+            self.assertIn('already turned 18', response.json()['detail'])
+        self.assertFalse(get_user_model().objects.exists())
+        self.assertEqual(register(self.client, birth_year=YEAR - 18, age_confirmed=True).status_code, 200)
+
+    def test_someone_who_turned_18_last_year_or_before_is_not_asked(self):
+        self.assertEqual(register(self.client, birth_year=YEAR - 19).status_code, 200)
 
     def test_records_consent_and_sends_verification(self):
         response = register(self.client)

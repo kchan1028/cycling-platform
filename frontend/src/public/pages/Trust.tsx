@@ -112,7 +112,7 @@ export function PrivacyPage() {
    <h2>Your account</h2>
    <ul>
     <li><strong>Sign-in details:</strong> your email address, the display name you choose, a hashed password (we never store the password itself), whether you signed up as an athlete or coach, and whether you’ve confirmed your email.</li>
-    <li><strong>Age:</strong> your year of birth, so we can keep under-13s out and ask for a parent or guardian’s agreement for riders under 16. We don’t store your full date of birth.</li>
+    <li><strong>Age:</strong> your year of birth, so we can keep accounts to people 18 and older. We don’t store your full date of birth.</li>
     <li><strong>Profile:</strong> details you choose to add: gender, FTP, weight, heart-rate zones, weekly training hours, goal, target race date, home location, time zone and units. We keep a dated history of your FTP, weight and zones, so past rides are judged by the values you had then.</li>
     <li><strong>Training data:</strong> your workouts and plans, completion status, and daily figures such as load, form and readiness.</li>
     <li><strong>Daily check-ins:</strong> on days you fill one in, your resting heart rate, heart-rate variability, sleep, muscle soreness, weight, whether you’re well, sick or injured, and any note you write.</li>
@@ -309,16 +309,14 @@ export function PrivacyPage() {
     <li>Messages with a coach and a coach’s private notes about you: until either of you ends the coaching or deletes their account.</li>
     <li>A coach’s feedback on a ride, and your replies: until the ride is deleted, or either of you deletes their account. Each of you can delete your own messages sooner.</li>
     <li>Share links: until you remove them, withdraw consent or delete your account.</li>
-    <li>Invite requests: until we invite you (the request is then replaced by your invite) or turn the request down. An invite you haven’t used stays until we remove it; once you sign up, it’s deleted with your account.</li>
+    <li>Invite requests: until we invite you (the request is then replaced by your invite) or turn the request down. If we do neither, a daily clean-up deletes it once it’s 90 days old. An invite you haven’t used stays until we remove it; once you sign up, it’s deleted with your account.</li>
     <li>Sign-in sessions expire after two weeks.</li>
     <li>Database backups kept by our hosting provider expire on their own schedule; deleted data disappears from them as they expire.</li>
    </ul>
 
-   <h2>Children and junior riders</h2>
+   <h2>People under 18</h2>
    <p>
-    You must be 13 or older to create an account. Riders under 16 must confirm that a parent or guardian agreed. Junior riders get the same
-    protections as everyone else: no ads in the app, no data sales, and coaches see their training only after they accept an invitation.
-    If you believe a child under 13 has an account, contact us and we will delete it.
+    You must be 18 or older to create an account. If you believe someone under 18 has one, contact <ContactLink/> and we will delete it.
    </p>
 
    <h2>Security</h2>
@@ -441,6 +439,7 @@ export function TermsPage() {
     and obeying traffic laws; don’t interact with a bike computer in a way that distracts you on the road.
    </p>
    <h2>Accounts</h2>
+   <p>You must be 18 or older to create an account, and for now accounts are only for people who live in the United States.</p>
    <p>Keep your password secure and your account details accurate. You are responsible for activity under your account. Coaches get access to an athlete’s training only after the athlete accepts their invitation.</p>
    <h2>Your content</h2>
    <p>You keep ownership of the workouts, plans and data you create. You allow us to store and process them to provide the service, including building files you download and showing assigned plans to the athletes you coach.</p>

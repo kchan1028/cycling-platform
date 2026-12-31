@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import {requestInvite} from './publicApi';
 
 const NOTE_MAX = 500;
+export const WHO_CAN_JOIN = 'For now we’re inviting riders who live in the United States and are 18 or older.';
 
 // Asks the owner for an invite (accounts are invite-only). Used on the
 // accounts page and in place of an error when someone without an invite tries
@@ -35,7 +36,7 @@ export default function RequestInvite({email = '', submitClass = 'btn btn-primar
     <small>We use it only for your invite.</small>
    </div>
    <div className="field">
-    <label htmlFor="invite-note">What you ride or train for (optional)</label>
+    <label htmlFor="invite-note">Where you live and what you ride for (optional)</label>
     <textarea id="invite-note" name="note" rows={3} maxLength={NOTE_MAX}/>
    </div>
    {/* Left empty by people, who never see it; filled in by form-filling bots. */}
