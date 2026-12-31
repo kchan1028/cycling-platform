@@ -626,6 +626,7 @@ frontend/src/pages/monthlyRecap.css=tests/monthly-recap.spec.ts
 frontend/src/pages/performanceTrends.css=tests/calendar-rides.spec.ts
 frontend/src/pages/performanceTrends.css=tests/performance-trends.spec.ts
 frontend/src/pages/rideAnalysis.css=tests/calendar-rides.spec.ts
+frontend/src/pages/rideAnalysis.css=tests/race-types.spec.ts
 frontend/src/pages/rideAnalysis.css=tests/repeat-ride-comparison.spec.ts
 frontend/src/pages/rideAnalysis.css=tests/ride-timeline-compare.spec.ts
 frontend/src/pages/today.css=tests/distance-units.spec.ts
