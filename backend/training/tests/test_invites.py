@@ -1,8 +1,13 @@
 """Invite-only accounts: the sign-up gate, the public request form and the owner's invite list."""
+from datetime import timedelta
+from io import StringIO
+
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.cache import cache
+from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
+from django.utils import timezone
 
 from training.models import AccountInvite, Athlete, InviteRequest
 from training.services.invites import invite_token
@@ -147,6 +152,31 @@ class InviteRequestTests(TestCase):
         statuses = [self.ask(email=f'rider{i}@example.com').status_code for i in range(6)]
         self.assertEqual(statuses, [200] * 5 + [429])
         self.assertEqual(InviteRequest.objects.count(), 5)
+
+
+class OldInviteRequestTests(TestCase):
+    def setUp(self):
+        now = timezone.now()
+        for email, days in (('old@example.com', 91), ('waiting@example.com', 89)):
+            InviteRequest.objects.create(email=email)
+            InviteRequest.objects.filter(email=email).update(created_at=now - timedelta(days=days))
+        # An invite isn't a request: it stays until the owner removes it.
+        AccountInvite.objects.create(email='invited@example.com')
+        AccountInvite.objects.update(created_at=now - timedelta(days=200))
+
+    def purge(self, *args):
+        out = StringIO()
+        call_command('purge_inactive_accounts', *args, stdout=out)
+        return out.getvalue()
+
+    def test_a_dry_run_counts_them_and_deletes_nothing(self):
+        self.assertIn('1 old invite requests to delete (dry run)', self.purge())
+        self.assertEqual(InviteRequest.objects.count(), 2)
+
+    def test_requests_unanswered_for_90_days_are_deleted(self):
+        self.purge('--execute')
+        self.assertEqual(list(InviteRequest.objects.values_list('email', flat=True)), ['waiting@example.com'])
+        self.assertTrue(AccountInvite.objects.filter(email='invited@example.com').exists())
 
 
 class OwnerInviteListTests(TestCase):

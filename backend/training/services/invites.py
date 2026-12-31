@@ -3,6 +3,8 @@
 While settings.ACCOUNTS_INVITE_ONLY is on, sign-up (training.auth.session, the only place accounts are made)
 needs an unused AccountInvite for the email and the signed token from the sign-up link the owner emailed, so
 knowing an invited address isn't enough to take its invite. Existing accounts sign in as before."""
+from datetime import timedelta
+
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core import signing
@@ -15,6 +17,7 @@ from training.models import AccountInvite, InviteRequest
 NOTE_MAX = InviteRequest._meta.get_field('note').max_length
 TOKEN_SALT = 'training.account-invite'
 TOKEN_MAX_AGE = 30 * 24 * 3600   # the owner can email a fresh link from the invite list
+REQUEST_KEPT_DAYS = 90   # an unanswered request is deleted after this; the privacy policy states it
 
 
 def invite_token(account_invite):
@@ -82,6 +85,11 @@ def request_invite(email, note):
         AccountInvite.objects.filter(email=email, used_at=None).update(asked_again_at=timezone.now())
         return
     InviteRequest.objects.get_or_create(email=email, defaults={'note': note[:NOTE_MAX]})
+
+
+def expired_requests(now):
+    """Requests the owner hasn't answered in REQUEST_KEPT_DAYS. Asking again doesn't restart the time."""
+    return InviteRequest.objects.filter(created_at__lte=now - timedelta(days=REQUEST_KEPT_DAYS))
 
 
 def send_invite_email(account_invite):

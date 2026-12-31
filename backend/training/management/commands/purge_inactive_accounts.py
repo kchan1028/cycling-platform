@@ -7,7 +7,7 @@ from django.core.management.base import BaseCommand
 from django.db.models import Q
 from django.utils import timezone
 
-from training.services import garmin, wahoo
+from training.services import garmin, invites, wahoo
 from training.services.strava import deauthorize
 
 INACTIVE_AFTER_DAYS = 730   # 24 months without signing in
@@ -15,7 +15,7 @@ NOTICE_DAYS = 30            # warned this long before deletion
 
 
 class Command(BaseCommand):
-    help = ('Retention: clears expired sessions, emails accounts inactive for 23 months, and deletes '
+    help = ('Retention: clears expired sessions, deletes invite requests unanswered for 90 days, emails accounts inactive for 23 months, and deletes '
             'accounts inactive for 24 months that were warned at least 30 days ago. '
             'Dry run unless --execute. Schedule daily (see docs/compliance/retention.md).')
 
@@ -39,11 +39,14 @@ class Command(BaseCommand):
             elif not notice or notice <= seen:
                 to_warn.append(user)
 
-        self.stdout.write(f'{len(to_warn)} to warn, {len(to_delete)} to delete' + ('' if execute else ' (dry run)'))
+        old_requests = invites.expired_requests(now)
+        self.stdout.write(f'{len(to_warn)} to warn, {len(to_delete)} to delete, '
+                          f'{old_requests.count()} old invite requests to delete' + ('' if execute else ' (dry run)'))
         if not execute:
             return
 
         call_command('clearsessions')
+        old_requests.delete()
         for user in to_warn:
             if user.email:
                 send_mail(

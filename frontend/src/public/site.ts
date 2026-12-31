@@ -605,7 +605,7 @@ export const PAGES: PageMeta[] = [
  {path: '/contact/', kind: 'trust', sitemap: true, crumbs: [crumb('Contact', '/contact/')],
   title: 'Contact SurgeIQ Lab', description: 'How to reach SurgeIQ Lab with questions, bug reports, data requests or corrections to our guides.'},
  {path: '/privacy/', kind: 'trust', sitemap: true, crumbs: [crumb('Privacy', '/privacy/')],
-  published: PUBLISHED, updated: '2026-12-28',
+  published: PUBLISHED, updated: '2026-12-31',
   title: 'Privacy Policy', description: 'What data SurgeIQ Lab stores, why, who can see it, how long it is kept, the cookies it uses, and your privacy rights.'},
  {path: '/health-data-privacy/', kind: 'trust', sitemap: true, crumbs: [crumb('Health data privacy', '/health-data-privacy/')],
   published: '2026-10-12', updated: '2026-12-28',
@@ -614,7 +614,7 @@ export const PAGES: PageMeta[] = [
   published: '2026-10-12', updated: '2026-10-12',
   title: 'Accessibility Statement', description: 'How accessible SurgeIQ Lab is, its known limitations, and how to report an accessibility problem.'},
  {path: '/terms/', kind: 'trust', sitemap: true, crumbs: [crumb('Terms', '/terms/')],
-  published: PUBLISHED, updated: '2026-12-28',
+  published: PUBLISHED, updated: '2026-12-31',
   title: 'Terms of Use', description: 'The terms for using SurgeIQ Lab, including the fitness disclaimer, accounts, your content and third-party services.'},
 ];
 

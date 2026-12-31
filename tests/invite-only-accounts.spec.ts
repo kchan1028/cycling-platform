@@ -134,7 +134,7 @@ test('someone without an invite who tries to sign up gets the request form, not 
  await expect(page.getByRole('heading', {name: 'Accounts are invite-only for now.'})).toBeVisible();
  await expect(page.getByRole('alert')).toHaveCount(0);
  await expect(page.getByLabel('Email address')).toHaveValue('new.rider@example.com');
- await page.getByLabel('What you ride or train for (optional)').fill('Gravel races in spring.');
+ await page.getByLabel('Where you live and what you ride for (optional)').fill('Gravel races in spring.');
  await page.getByRole('button', {name: 'Request an invite'}).click();
  await expect(page.getByRole('status')).toHaveText(RECEIVED);
  expect(calls.find(call => call.path.endsWith('/public/invite-request/'))?.body)
@@ -155,11 +155,41 @@ test('the sign-up link from an invite email sends its token with the sign-up', a
  await expect.poll(() => calls.find(call => call.body?.action === 'register')?.body?.invite_token).toBe('signed-token');
 });
 
+test('someone turning 18 this year confirms it, and nobody younger can sign up', async ({page}) => {
+ const calls: Recorded[] = [];
+ await stubApi(page, calls);
+ await page.goto(baseURL + '/signup?invite=signed-token');
+ const year = new Date().getFullYear();
+ await page.getByLabel('Email address').fill('friend@example.com');
+ await page.getByLabel('Your name').fill('Friend');
+ await page.getByLabel('Password').fill('Unique-Ride-734!');
+ await page.getByRole('checkbox', {name: /I agree to SurgeIQ Lab processing/}).check();
+ const confirm = page.getByRole('checkbox', {name: 'I have already turned 18.'});
+ const birthYear = page.getByLabel('Year of birth');
+ const registered = () => calls.filter(call => call.body?.action === 'register');
+
+ await birthYear.fill(String(year - 19));
+ await expect(confirm).toHaveCount(0);
+ await birthYear.fill(String(year - 17));
+ await expect(confirm).toHaveCount(0);
+ await page.getByRole('button', {name: 'Create account'}).click();
+ expect(await birthYear.evaluate((input: HTMLInputElement) => input.validity.rangeOverflow)).toBe(true);
+
+ await birthYear.fill(String(year - 18));
+ await page.getByRole('button', {name: 'Create account'}).click();
+ expect(await confirm.evaluate((input: HTMLInputElement) => input.validity.valueMissing)).toBe(true);
+ expect(registered()).toHaveLength(0);
+ await confirm.check();
+ await page.getByRole('button', {name: 'Create account'}).click();
+ await expect.poll(() => registered()[0]?.body).toMatchObject({birth_year: year - 18, age_confirmed: true});
+});
+
 test('the accounts page takes an invite request', async ({page}) => {
  const calls: Recorded[] = [];
  await stubApi(page, calls);
  await page.goto(baseURL + '/accounts/');
  await expect(page.getByRole('heading', {level: 1})).toHaveText('Free accounts, invite-only for now');
+ await expect(page.getByText('For now we’re inviting riders who live in the United States and are 18 or older.')).toBeVisible();
  await expect(page.getByLabel('Website')).not.toBeInViewport();
  await page.getByLabel('Email address').fill('reader@example.com');
  await page.getByRole('button', {name: 'Request an invite'}).click();
