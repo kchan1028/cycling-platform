@@ -191,14 +191,165 @@ test('the roster links a completed session to its ride and back to the roster', 
  await expect(page).toHaveURL(/\/coaching$/);
 });
 
-test('a ride without Strava tells the coach only Strava rides have a timeline', async ({page}) => {
- const calls = await installCoach(page, {24: rideDetail(24, 'Uploaded ride', {source: 'fit', strava_id: null, coach_feedback: []})});
+test('a FIT ride whose file wasn’t kept says how the athlete can offer its timeline', async ({page}) => {
+ const calls = await installCoach(page, {24: rideDetail(24, 'Uploaded ride', {source: 'fit', strava_id: null, coach_feedback: [], has_recording: false})});
  await page.goto(baseURL + '/coaching/11/rides/24');
  await expect(page.getByRole('heading', {name: 'Uploaded ride', level: 1})).toBeVisible();
- await expect(page.getByText(/Only rides imported from Strava have a timeline you can open/)).toBeVisible();
+ await expect(page.getByText(/This ride has no recording you can open\. The athlete can load its FIT file .* and keep it with the ride/)).toBeVisible();
  await expect(page.getByLabel('Original FIT recording')).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Load Strava timeline'})).toHaveCount(0);
  expect(calls.some(call => call.endsWith('/timeline/'))).toBe(false);
+});
+
+test('a coach opens the timeline of a FIT ride whose file the athlete kept', async ({page}) => {
+ const calls = await installCoach(page, {24: rideDetail(24, 'Uploaded ride', {source: 'fit', strava_id: null, coach_feedback: [], has_recording: true})},
+  true, {24: {...timeline, elapsed_seconds: 60, bucket_seconds: 1, series: {power: [{average: 200, low: 180, high: 220}]}}});
+ await page.goto(baseURL + '/coaching/11/rides/24');
+ await expect(page.getByRole('slider', {name: 'Elapsed time'})).toHaveAttribute('max', '60');
+ await expect(page.getByText('Analysis from the athlete’s FIT file')).toBeVisible();
+ await expect(page.getByText('This ride has no recording you can open.')).toHaveCount(0);
+ // Read-only: the file itself, its name and a way to load another stay with the athlete.
+ for (const name of ['Download', 'Remove', 'Keep this FIT file with the ride', 'Load Strava timeline', 'Use Strava instead']) {
+  await expect(page.getByRole('button', {name})).toHaveCount(0);
+ }
+ await expect(page.getByLabel('Original FIT recording')).toHaveCount(0);
+ expect(calls).toContain('POST /api/coach/athletes/11/rides/24/timeline/');
+ expect(calls.filter(call => call.includes('/api/activities/24'))).toEqual([]);
+});
+
+test('a kept FIT file opens before Strava, and the coach can switch @smoke', async ({page}) => {
+ const calls = await installCoach(page, {24: rideDetail(24, 'Tempo with file', {
+  has_recording: true,
+  saved_recording: {filename: 'secret-home-loop.fit', sha256: 'abc', size_bytes: 4096, created_at: MON},
+ })});
+ const bodies: string[] = [];
+ const fit = {...timeline, elapsed_seconds: 60, bucket_seconds: 1, series: {power: [{average: 200, low: 180, high: 220}]}};
+ const streams = {...timeline, elapsed_seconds: 90, bucket_seconds: 1, series: {power: [{average: 300, low: 280, high: 320}]}};
+ await page.route('http://localhost:8000/api/coach/athletes/11/rides/24/timeline/', async route => {
+  const body = route.request().postData() ?? '';
+  bodies.push(body);
+  await json(route, 200, body.includes('strava') ? streams : fit);
+ });
+ await page.goto(baseURL + '/coaching/11/rides/24');
+ await expect(page.getByRole('slider', {name: 'Elapsed time'})).toHaveAttribute('max', '60');
+ await expect(page.getByText('Analysis from the athlete’s FIT file')).toBeVisible();
+ await expect(page.getByText('secret-home-loop.fit')).toHaveCount(0);
+ await expect(page.getByText('Saved FIT file:')).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Use Strava instead'})).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Use saved FIT file'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Load FIT timeline'})).toHaveCount(0);
+ for (const name of ['Download', 'Remove', 'Keep this FIT file with the ride']) {
+  await expect(page.getByRole('button', {name})).toHaveCount(0);
+ }
+ await expect(page.getByLabel('Original FIT recording')).toHaveCount(0);
+ expect(bodies).toHaveLength(1);
+ expect(bodies[0]).toMatch(/name="source"\r\n\r\nsaved\r\n/);
+ expect(bodies[0]).not.toContain('filename=');
+
+ await page.getByRole('button', {name: 'Use Strava instead'}).click();
+ await expect(page.getByRole('slider', {name: 'Elapsed time'})).toHaveAttribute('max', '90');
+ await expect(page.getByText('Analysis from Strava streams')).toBeVisible();
+ await expect(page.getByText('Analysis from the athlete’s FIT file')).toHaveCount(0);
+ expect(bodies[1]).toContain('name="source"');
+ expect(bodies[1]).toContain('strava');
+ expect(bodies[1]).not.toContain('filename=');
+
+ await page.getByRole('button', {name: 'Use saved FIT file'}).click();
+ await expect(page.getByRole('slider', {name: 'Elapsed time'})).toHaveAttribute('max', '60');
+ await expect(page.getByText('Analysis from the athlete’s FIT file')).toBeVisible();
+ expect(bodies).toHaveLength(3);
+ expect(bodies[2]).toMatch(/name="source"\r\n\r\nsaved\r\n/);
+ expect(bodies[2]).not.toContain('filename=');
+ expect(calls.filter(call => call.includes('/api/activities/24'))).toEqual([]);
+});
+
+test('a Strava ride without a kept file still asks Strava for the timeline', async ({page}) => {
+ await installCoach(page, {21: rideDetail(21, 'Tempo', {has_recording: false})});
+ const bodies: string[] = [];
+ await page.route('http://localhost:8000/api/coach/athletes/11/rides/21/timeline/', async route => {
+  bodies.push(route.request().postData() ?? '');
+  await json(route, 200, {...timeline, elapsed_seconds: 60, bucket_seconds: 1, series: {power: [{average: 180, low: 100, high: 200}]}});
+ });
+ await page.goto(baseURL + '/coaching/11/rides/21');
+ await expect(page.getByText('Analysis from Strava streams')).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Load FIT timeline'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Use saved FIT file'})).toHaveCount(0);
+ await expect(page.getByRole('button', {name: 'Use Strava instead'})).toHaveCount(0);
+ await expect(page.getByText('This ride has no recording you can open.')).toHaveCount(0);
+ expect(bodies).toHaveLength(1);
+ expect(bodies[0]).toContain('name="source"');
+ expect(bodies[0]).toContain('strava');
+ expect(bodies[0]).not.toContain('filename=');
+});
+
+test('a failed kept-file timeline can be opened again', async ({page}) => {
+ await installCoach(page, {24: rideDetail(24, 'Uploaded ride', {source: 'fit', strava_id: null, coach_feedback: [], has_recording: true})});
+ let attempts = 0;
+ await page.route('http://localhost:8000/api/coach/athletes/11/rides/24/timeline/', async route => {
+  const body = route.request().postData() ?? '';
+  expect(body).toMatch(/name="source"\r\n\r\nsaved\r\n/);
+  expect(body).not.toContain('filename=');
+  attempts += 1;
+  if (attempts === 1) {
+   return json(route, 400, {detail: 'This ride has no recording you can open. The athlete can keep its FIT file with the ride.'});
+  }
+  return json(route, 200, {...timeline, elapsed_seconds: 60, bucket_seconds: 1, series: {power: [{average: 200, low: 180, high: 220}]}});
+ });
+ await page.goto(baseURL + '/coaching/11/rides/24');
+ await expect(page.getByRole('alert')).toHaveText('This ride has no recording you can open. The athlete can keep its FIT file with the ride.');
+ await expect(page.getByRole('button', {name: 'Load FIT timeline'})).toBeVisible();
+ await expect(page.getByLabel('Original FIT recording')).toHaveCount(0);
+ await page.getByRole('button', {name: 'Load FIT timeline'}).click();
+ await expect(page.getByRole('slider', {name: 'Elapsed time'})).toHaveAttribute('max', '60');
+ await expect(page.getByText('Analysis from the athlete’s FIT file')).toBeVisible();
+ await expect(page.getByRole('button', {name: 'Load FIT timeline'})).toHaveCount(0);
+ expect(attempts).toBe(2);
+});
+
+test('a kept file removed after the page opened shows an error, not Strava under its name', async ({page}) => {
+ await installCoach(page, {24: rideDetail(24, 'Linked ride', {source: 'fit', strava_id: 77, coach_feedback: [], has_recording: true})});
+ const sources: string[] = [];
+ await page.route('http://localhost:8000/api/coach/athletes/11/rides/24/timeline/', async route => {
+  const strava = route.request().postData()?.includes('strava');
+  sources.push(strava ? 'strava' : route.request().postData()?.includes('saved') ? 'saved' : 'none');
+  await (strava ? json(route, 200, timeline) : json(route, 400, {detail: 'The athlete no longer keeps a FIT file with this ride.'}));
+ });
+ await page.goto(baseURL + '/coaching/11/rides/24');
+ await expect(page.getByRole('alert').filter({hasText: 'The athlete no longer keeps a FIT file with this ride.'})).toBeVisible();
+ await expect(page.getByText('Analysis from')).toHaveCount(0);
+ await page.getByRole('button', {name: 'Load Strava timeline'}).click();
+ await expect(page.getByText('Analysis from Strava streams')).toBeVisible();
+ expect(sources).toEqual(['saved', 'strava']);
+});
+
+test('a Strava request after the ride is unlinked keeps the athlete’s file under its own name', async ({page}) => {
+ await installCoach(page, {24: rideDetail(24, 'Linked ride', {source: 'fit', strava_id: 77, coach_feedback: [], has_recording: true})});
+ const fit = {...timeline, elapsed_seconds: 60, bucket_seconds: 1, series: {power: [{average: 200, low: 180, high: 220}]}};
+ const bodies: string[] = [];
+ await page.route('http://localhost:8000/api/coach/athletes/11/rides/24/timeline/', async route => {
+  const body = route.request().postData() ?? '';
+  bodies.push(body);
+  if (/name="source"\r\n\r\nstrava\r\n/.test(body)) {
+   return json(route, 400, {detail: 'This ride is no longer linked to Strava.'});
+  }
+  expect(body).toMatch(/name="source"\r\n\r\nsaved\r\n/);
+  expect(body).not.toContain('filename=');
+  return json(route, 200, fit);
+ });
+ await page.goto(baseURL + '/coaching/11/rides/24');
+ await expect(page.getByRole('slider', {name: 'Elapsed time'})).toHaveAttribute('max', '60');
+ await expect(page.getByText('Analysis from the athlete’s FIT file')).toBeVisible();
+
+ await page.getByRole('button', {name: 'Use Strava instead'}).click();
+ await expect(page.getByRole('alert').filter({hasText: 'This ride is no longer linked to Strava.'})).toBeVisible();
+ await expect(page.getByText('Analysis from the athlete’s FIT file')).toBeVisible();
+ await expect(page.getByText('Analysis from Strava streams')).toHaveCount(0);
+ await expect(page.getByRole('slider', {name: 'Elapsed time'})).toHaveAttribute('max', '60');
+ await expect(page.getByRole('button', {name: 'Use Strava instead'})).toBeVisible();
+ expect(bodies).toHaveLength(2);
+ expect(bodies[1]).toMatch(/name="source"\r\n\r\nstrava\r\n/);
+ expect(bodies[1]).not.toContain('filename=');
+ expect(bodies[1]).not.toContain('saved');
 });
 
 test('points a coach at the athlete profile when power was recorded without zones', async ({page}) => {

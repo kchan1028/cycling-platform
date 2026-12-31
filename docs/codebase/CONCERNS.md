@@ -10,7 +10,8 @@
   `coach_route_sharing_at` (`views/account.py`), and FTP, weight and every saved
   figure taken from rides (`services/health_withdrawal.py`: a new field that
   stores such a figure must be cleared there too). Coaches get GPS routes only
-  with route sharing on (`views/coach_rides.py`).
+  with route sharing on (`views/coach_rides.py`), whether the timeline comes from
+  Strava or the FIT file the rider kept.
 - **Strava rate limits are app-wide.** Webhook syncs use cache cooldowns
   (`views/__init__.py:_strava_check_allowed`); `backfill_best_efforts` runs one at
   a time and stops on a rate limit; `analyse_new_rides` waits while it runs and also stops on a rate limit. Ride analysis and backfill share one athlete

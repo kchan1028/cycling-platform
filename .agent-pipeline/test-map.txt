@@ -340,6 +340,7 @@ frontend/src/components/EnvironmentComparison.tsx=tests/environment.spec.ts
 frontend/src/components/EstimatedCategory.tsx=tests/calendar-rides.spec.ts
 frontend/src/components/EventDetailModal.tsx=tests/ranked-races.spec.ts
 frontend/src/components/EventForm.tsx=tests/ranked-races.spec.ts
+frontend/src/components/FitArchiveImport.tsx=tests/strava-off.spec.ts
 frontend/src/components/FollowUpQueue.tsx=tests/coach-follow-up.spec.ts
 frontend/src/components/FuelingFade.tsx=tests/lab-real-numbers.spec.ts
 frontend/src/components/GoalProgress.tsx=tests/coach-goal-notes.spec.ts

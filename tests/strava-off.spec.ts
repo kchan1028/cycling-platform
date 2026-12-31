@@ -3,6 +3,7 @@
 // @covers frontend/src/features.ts
 // @covers frontend/src/pages/Today.tsx
 // @covers frontend/src/pages/Activities.tsx
+// @covers frontend/src/components/FitArchiveImport.tsx
 // @covers frontend/src/pages/Profile.tsx
 // @covers frontend/src/pages/learn/guideContent.ts
 // @covers frontend/src/auth/auth.tsx
@@ -139,6 +140,7 @@ test('Activities shows FIT import, no Strava buttons and no Strava filter @smoke
  await stubApp(page);
  await page.goto(`${baseURL}/activities`);
  await expect(page.getByRole('heading', {name: 'Import ride history from FIT files'})).toBeVisible();
+ await expect(page.getByRole('checkbox', {name: /Keep the original files with their rides, so you and any coach you’ve accepted can open their timelines later/})).not.toBeChecked();
  await expect(page.getByText('fit ride')).toBeVisible();
  await expect(page.getByRole('main')).not.toContainText('Strava');
 });

@@ -178,6 +178,8 @@ export function getRide(rideId: string, signal: AbortSignal, athleteId?: string)
 export function getRideTimeline(rideId: string, source: RecordingInput, signal: AbortSignal, athleteId?: string, workoutStart?: number): Promise<RideTimelineData> {
  const body = new FormData();
  appendRecording(body, source);
+ // Named here so a coach never gets Strava's samples in place of a file the athlete has just removed.
+ if (source === 'saved') body.append('source', source);
  if (workoutStart !== undefined) body.append('workout_start_seconds', String(workoutStart));
  return apiFetch(`${rideUrl(rideId, athleteId)}timeline/`, {method: 'POST', body, signal})
   .then(response => response.json());

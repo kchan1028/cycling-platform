@@ -1,5 +1,6 @@
 """A coach opens an active athlete's ride page, read-only: the ride, its
-Strava timeline, and a roster link from the session the ride completed."""
+Strava or kept FIT timeline, and a roster link from the session the ride completed."""
+import hashlib
 from datetime import datetime, timezone as dt_timezone
 from unittest.mock import patch
 
@@ -9,6 +10,9 @@ from django.test import Client, TestCase
 from django.utils import timezone
 
 from training.models import Activity, Athlete, CoachAthlete, RideFeedback, Workout
+from training.services import saved_recordings
+from training.tests.test_interval_analysis import recording
+from training.views import timeline_response
 
 
 class CoachRidePageTests(TestCase):
@@ -135,9 +139,81 @@ class CoachRidePageTests(TestCase):
         response = self.client.post(self.url(timeline=True))
         self.assertNotIn('route', response.json())
 
-    def test_a_ride_without_strava_has_no_coach_timeline(self):
+    def kept_fit_ride(self, **fields):
+        """An uploaded ride whose FIT file, with a GPS route, the athlete kept."""
+        data = recording(*((second, {'power': 200, 'position_lat': 451_000_000 + second * 1000, 'position_long': -1_458_000_000})
+                           for second in range(4)), start=datetime(2026, 12, 7, 8, tzinfo=dt_timezone.utc))
+        ride = self.make_ride(self.ath, **{'strava_id': None, 'source': 'fit',
+                                           'source_file_sha256': hashlib.sha256(data).hexdigest(), **fields})
+        saved_recordings.keep(ride, data, 'home-to-work.fit')
+        return ride
+
+    def test_a_ride_without_strava_or_a_kept_file_has_no_coach_timeline(self):
         fit_ride = self.make_ride(self.ath, strava_id=None, source='fit')
+        self.assertIs(self.client.get(self.url(ride=fit_ride)).json()['has_recording'], False)
         self.assertEqual(self.client.post(self.url(ride=fit_ride, timeline=True)).status_code, 400)
+        # The coach's own upload is never read.
+        response = self.client.post(self.url(ride=fit_ride, timeline=True),
+                                    {'file': SimpleUploadedFile('ride.fit', recording((0, {'power': 200}), (1, {'power': 200})))})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('no recording', response.json()['detail'])
+
+    def test_the_coach_opens_the_timeline_of_a_kept_fit_file_but_not_the_file(self):
+        ride = self.kept_fit_ride()
+        page = self.client.get(self.url(ride=ride))
+        self.assertIs(page.json()['has_recording'], True)
+        self.assertNotContains(page, 'home-to-work')
+        response = self.client.post(self.url(ride=ride, timeline=True))
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response.json()['series']['power'][0]['average'], 200)
+        self.assertFalse({'route', 'race_pacing_review', 'drag_analysis', 'drag_waiting'} & set(response.json()))
+        self.assertNotContains(response, 'home-to-work')
+        self.assertEqual(self.client.get(f'/api/activities/{ride.id}/recording/').status_code, 404)
+        Athlete.objects.filter(pk=self.ath.pk).update(coach_route_sharing_at=timezone.now())
+        self.assertTrue(self.client.post(self.url(ride=ride, timeline=True)).json()['route'])
+
+    @patch('training.services.interval_analysis.get_activity_streams')
+    def test_a_kept_file_opens_first_and_strava_when_asked(self, streams):
+        streams.return_value = {'time': {'data': [0, 1, 2]}, 'watts': {'data': [300, 300, 300]}}
+        ride = self.kept_fit_ride(strava_id=507)
+        power = lambda **body: self.client.post(self.url(ride=ride, timeline=True), body).json()['series']['power'][0]['average']
+        self.assertEqual(power(), 200)
+        streams.assert_not_called()
+        self.assertEqual(power(source='strava'), 300)
+        # Strava disconnected while the page was open: the kept file never stands in for it either.
+        Activity.objects.filter(pk=ride.pk).update(strava_id=None)
+        unlinked = self.client.post(self.url(ride=ride, timeline=True), {'source': 'strava'})
+        self.assertEqual((unlinked.status_code, unlinked.json()), (400, {'detail': 'This ride is no longer linked to Strava.'}))
+        Activity.objects.filter(pk=ride.pk).update(strava_id=507)
+        # Asked for the kept file after the athlete removed it, Strava never stands in for it.
+        self.assertEqual(power(source='saved'), 200)
+        saved_recordings.remove(ride)
+        gone = self.client.post(self.url(ride=ride, timeline=True), {'source': 'saved'})
+        self.assertEqual((gone.status_code, gone.json()), (400, {'detail': 'The athlete no longer keeps a FIT file with this ride.'}))
+        self.assertEqual(power(), 300)
+
+    def test_access_or_a_file_removed_while_it_is_read_returns_nothing(self):
+        changes = {
+            'file': lambda ride: saved_recordings.remove(ride),
+            'consent': lambda ride: Athlete.objects.filter(pk=self.ath.pk).update(health_data_consent_at=None),
+            'coach': lambda ride: CoachAthlete.objects.filter(coach=self.coach, athlete=self.ath).delete(),
+        }
+        ride = self.kept_fit_ride()
+        for name, change in changes.items():
+            def then_changed(*args, **kwargs):
+                response = timeline_response(*args, **kwargs)
+                self.assertEqual(response.status_code, 200)
+                change(ride)
+                return response
+            with self.subTest(name), patch('training.views.coach_rides.timeline_response', then_changed):
+                response = self.client.post(self.url(ride=ride, timeline=True))
+                self.assertEqual(response.status_code, 403)
+                self.assertNotIn('series', response.json())
+            if name == 'file':
+                ride.delete()
+                ride = self.kept_fit_ride()
+            if name == 'consent':
+                Athlete.objects.filter(pk=self.ath.pk).update(health_data_consent_at=timezone.now())
 
     def test_roster_links_a_completed_session_to_its_ride(self):
         Workout.objects.create(athlete=self.ath, completed_activity=self.ride, scheduled_date=self.ride.started_at.date(),

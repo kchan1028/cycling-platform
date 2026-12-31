@@ -201,6 +201,8 @@ export interface Ride extends RepeatRide {
  bike?: number | null;   // the bike the rider chose for this ride; null: by Strava gear, else the default bike
  duplicate_of?: number | null;   // the record this ride counts as, when the rider confirmed a duplicate
  // The original FIT file the rider kept with the ride (their own ride page only), or null.
+ // On a coach's view: whether the athlete kept the ride's FIT file, so its timeline opens.
+ has_recording?: boolean;
  saved_recording?: {filename: string; sha256: string; size_bytes: number; created_at: string} | null;
  import_context?: {
   device_name?: string;

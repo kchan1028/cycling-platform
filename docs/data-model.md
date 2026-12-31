@@ -130,7 +130,7 @@ Migration `0068_saved_recording` adds `training_savedrecording`, with at most on
 
 The rider keeps a file only when they ask, either when importing it or by attaching it to an existing ride. An attached file must be that ride's own import (same SHA-256), or a recording that starts within two minutes of the ride or overlaps half of it.
 
-Each rider can store up to 100 MB of compressed files. Ride analysis reads the kept copy when no file is sent. Only the rider can download or remove it. Keeping a file needs training data consent. Withdrawing consent or deleting the account deletes the rides, and with them their files. The account export lists each file's details but not its contents, which the rider downloads from the ride.
+Each rider can store up to 100 MB of compressed files. Ride analysis reads the kept copy when no file is sent. Only the rider can download or remove it. While it is kept, the rider's active coaches can open the ride's timeline worked out from it (`views/coach_rides.py`): they learn only that a file exists, not its name, and get the GPS route only with route sharing on. The choice to keep a file says so. Coaches gained this on 31 December 2026, before the backend was deployed and when the only database (local) held no kept files, so no file was kept under the earlier wording and none needs separate permission. Keeping a file needs training data consent. Withdrawing consent or deleting the account deletes the rides, and with them their files. The account export lists each file's details but not its contents, which the rider downloads from the ride.
 
 ## Bikes and component wear
 

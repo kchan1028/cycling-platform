@@ -50,7 +50,7 @@ export default function FitArchiveImport({controls}: {controls: FitArchiveContro
        Choose zip file</BusyButton>
       <label className="fit-archive-keep">
        <input type="checkbox" checked={keepFiles} disabled={busy} onChange={event => setKeepFiles(event.target.checked)}/>
-       Keep the original files with their rides
+       Keep the original files with their rides, so you and any coach you’ve accepted can open their timelines later
       </label>
      </div>
     </>

@@ -193,8 +193,10 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
  const zones = analysis?.data.time_in_zones;
  const fromStrava = ride?.source === 'strava' || !!ride?.strava_id;
  const kept = coachView ? null : ride?.saved_recording ?? null;
+ // A coach learns only that the athlete kept a file, and opens its timeline.
+ const hasKept = coachView ? ride?.has_recording === true : !!kept;
  // The FIT file the rider kept opens first (their own recording); otherwise Strava's streams.
- const opening: RecordingInput | null = kept ? 'saved' : fromStrava ? 'strava' : null;
+ const opening: RecordingInput | null = hasKept ? 'saved' : fromStrava ? 'strava' : null;
  // Opened once, when the ride first loads: keeping or removing a file later doesn't replace what the
  // rider is looking at (removing the file in use is handled where it's removed).
  const opened = useRef(false);
@@ -232,7 +234,7 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
  }
 
  const recordingLabel = !recording ? null : recording.input === 'strava' ? 'Strava streams'
-  : recording.input === 'saved' ? `Your saved FIT file${kept ? ` (${kept.filename})` : ''}` : `FIT file ${recording.input.name}`;
+  : recording.input === 'saved' ? coachView ? 'the athlete’s FIT file' : `Your saved FIT file${kept ? ` (${kept.filename})` : ''}` : `FIT file ${recording.input.name}`;
 
  const formatNumber = (value: number | null | undefined, unitLabel: string) =>
   value == null ? '—' : `${Math.round(value).toLocaleString()} ${unitLabel}`;
@@ -332,8 +334,8 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
     {timelineError && <p className="ride-analysis-error" role="alert">{timelineError}</p>}
     {!pending && fromStrava && recording?.input !== 'strava' && <button type="button" className="outline" onClick={() => void loadTimeline('strava')}>
      {recording ? 'Use Strava instead' : 'Load Strava timeline'}</button>}
-    {!pending && kept && recording?.input !== 'saved' && <button type="button" className="outline" onClick={() => void loadTimeline('saved')}>
-     Use saved FIT file</button>}
+    {!pending && hasKept && recording?.input !== 'saved' && <button type="button" className="outline" onClick={() => void loadTimeline('saved')}>
+     {coachView && !recording ? 'Load FIT timeline' : 'Use saved FIT file'}</button>}
     {!coachView && (kept ? (
      <p className="ride-saved-recording">Saved FIT file: <strong>{kept.filename}</strong> ({Math.max(1, Math.round(kept.size_bytes / 1024))} KB).{' '}
       <button type="button" className="link-button" disabled={keepState.busy || pending}
@@ -342,10 +344,10 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
     ) : recording?.input instanceof File && (
      <p className="ride-saved-recording">
       <button type="button" className="outline" disabled={keepState.busy || pending} onClick={() => void keepFile(recording.input as File)}>
-       Keep this FIT file with the ride</button> It’s stored privately, so analysis reopens from it without uploading it again.</p>
+       Keep this FIT file with the ride</button> Its timeline then opens without uploading it again, for you and any coach you’ve accepted. Only you can download the file.</p>
     ))}
     {keepState.msg && <p role={keepState.ok ? 'status' : 'alert'} className={keepState.ok ? 'ride-saved-recording' : 'ride-analysis-error'}>{keepState.msg}</p>}
-    {coachView ? !fromStrava && <p>{STRAVA_ENABLED ? 'Only rides imported from Strava have a timeline you can open.' : 'You can’t open this ride’s timeline.'} The athlete can load a FIT file on their own ride page.</p> :
+    {coachView ? !opening && <p>This ride has no recording you can open. The athlete can load its FIT file on their own ride page and keep it with the ride.</p> :
     <details className="ride-timeline-fit" open={askedForFit || (!fromStrava && !recording)}>
      <summary>Load route and timeline from a FIT file</summary>
      <form onSubmit={event => {event.preventDefault(); if (file) void loadTimeline(file);}}>
