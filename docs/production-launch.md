@@ -62,16 +62,15 @@ public.
 
 ## Eight decisions are yours
 
-The first, sixth and eighth are settled. The second and third hold up the hosting work, and the rest can wait until
-the step that needs them.
+All but the seventh are settled. It can wait until step 4.
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
 | 1 | Launch without Strava first, or wait for its answer? | **Decided 28 December 2026: launch without it.** Send the questions now. |
-| 2 | Where does the backend run? | Render for the web service and the scheduler, Supabase Pro for the database. |
-| 3 | Which address does the API use? | `api.getsurgeiq.com`. The main address serves files from S3, so putting `/api` there needs extra routing. |
-| 4 | Which email provider sends sign-up and reset mail? | Resend: free up to [3,000 emails a month and 100 a day](https://resend.com/pricing), then $20 a month, and it supports SMTP. Decide before step 2 below. |
-| 5 | Which address do riders write to for help and privacy requests? | `support@getsurgeiq.com`, forwarded to an inbox you read daily with [Cloudflare Email Routing](https://developers.cloudflare.com/email-routing/). The public site has no contact address today. |
+| 2 | Where does the backend run? | **Decided 31 December 2026: Render** for the web service and the scheduler, **Supabase Pro** for the database. |
+| 3 | Which address does the API use? | **Decided 31 December 2026: `api.getsurgeiq.com`.** The main address serves files from S3, so putting `/api` there needs extra routing. |
+| 4 | Which email provider sends sign-up and reset mail? | **Decided 31 December 2026: Resend.** Free up to [3,000 emails a month and 100 a day](https://resend.com/pricing), then $20 a month, and it supports SMTP. |
+| 5 | Which address do riders write to for help and privacy requests? | **Decided 31 December 2026: `support@getsurgeiq.com`,** forwarded to an inbox you read daily with [Cloudflare Email Routing](https://developers.cloudflare.com/email-routing/). The public site has no contact address today. |
 | 6 | Which countries and ages at first? | **Decided 31 December 2026: US only, 18 and over,** until a lawyer has read the points below. Sign-up enforces the age. Keep to the US by inviting only people who tell you they live there. The app doesn't check. |
 | 7 | Bring your local data across? | Start fresh. The local database holds demo accounts and Strava data. Upload your own FIT files instead. |
 | 8 | How long are unanswered invite requests kept? | **Decided 31 December 2026: 90 days,** then deleted automatically. |
@@ -98,9 +97,9 @@ checks that for each job killed partway. One email that was leaving at that mome
 "Agent" means a coding agent working in this repository. Anything that needs your accounts, money or signature is
 yours.
 
-### 1. Close the gaps in the code (agent)
+### 1. Close the gaps in the code (agent): done 31 December 2026
 
-Each is a small pull request:
+Each was a small pull request:
 
 - A setting that turns Strava off: `VITE_STRAVA_ENABLED`, off in deployed builds unless set to `true`. The signed-in app
   follows it, and so do the public pages, the privacy and health data policies and the terms.
@@ -118,21 +117,69 @@ Each is a small pull request:
 
 ### 2. Open the accounts (you)
 
-- Supabase: a Pro project in a US region. Turn off its Data API, as the README's security section describes.
-- Render: a workspace connected to this GitHub repository, in the region nearest the database.
-- The email provider: verify the domain and add the SPF, DKIM and DMARC records it gives you in Cloudflare.
-- Sentry for errors, an uptime monitor, and a heartbeat monitor for the scheduler.
+Work down the list. Resend comes first because its DNS records can take a while to be confirmed. Put every password and
+key straight into your password manager. Don't paste one into a chat or a file here.
 
-Put every secret straight into Render's settings or your password manager. Don't paste one into a chat or a file here.
+**Resend, for sending**
 
-**Done when** a test message from the provider reaches a Gmail inbox, not spam.
+- [ ] Add `getsurgeiq.com` as a domain and choose **Sign in to Cloudflare**, which
+  [adds the records for you](https://resend.com/docs/dashboard/domains/cloudflare). They are an MX and an SPF record on
+  `send` and a DKIM record on `resend._domainkey`, so they don't clash with the forwarding below.
+- [ ] In Cloudflare, add a TXT record named `_dmarc` with the value `v=DMARC1; p=none;`. It asks for no blocking yet, so a
+  mistake in the setup can't lose mail.
+- [ ] Leave open and click tracking off, which is the default. The privacy policy doesn't mention it.
+- [ ] Create an API key that can only send, and save it. It is the SMTP password in step 3.
+
+**Cloudflare, for receiving**
+
+- [ ] Under Compute > Email Service > Email Routing,
+  [onboard the domain](https://developers.cloudflare.com/email-service/get-started/route-emails/). It adds its own
+  records to the main domain, which had no mail records on 31 December.
+- [ ] Add the inbox you read daily as a destination and click the link Cloudflare emails to it.
+- [ ] Create a rule that sends `support` to that inbox, then write to `support@getsurgeiq.com` from another account.
+
+Forwarding only receives. A reply from your inbox shows your own address unless you set the inbox up to send as
+`support@getsurgeiq.com`, so do that before inviting riders.
+
+**Supabase, for the database**
+
+- [ ] Create an organization on Pro and leave its spend cap on, which is the default.
+- [ ] Create a project in the region that pairs with Render's and is nearer to most of your first riders: West US (Oregon)
+  or East US (North Virginia). [It can't be moved later](https://supabase.com/docs/guides/platform/regions). Save the
+  database password.
+- [ ] Turn off **Enable Data API** in the project's
+  [Data API settings](https://supabase.com/docs/guides/api/securing-your-api). The app doesn't use it, and it could expose
+  the tables.
+- [ ] Under **Connect**, copy the **Session pooler** address (port 5432) into your password manager for step 3.
+
+**Render, for the backend**
+
+- [ ] Create a workspace on the free Hobby plan and add a card. You pay only for the two services.
+- [ ] [Connect GitHub](https://render.com/docs/github) and give Render access to this repository only. Don't create a
+  service yet: step 3 does that, in the same region as the database.
+
+**Monitoring**
+
+- [ ] Sentry: one Python (Django) project and one React project. Save both DSNs.
+- [ ] A heartbeat monitor for the scheduler. Save its ping address. The README's Monitoring section says how to set it.
+- [ ] An account with an uptime monitor. It has nothing to watch until step 3.
+
+**Done when** you can send yourself a test and it reaches a Gmail inbox, not spam. This asks for the API key instead of
+putting it in the command:
+
+```bash
+printf 'From: SurgeIQ Lab <no-reply@getsurgeiq.com>\nTo: you@gmail.com\nSubject: Test\n\nIt works.\n' |
+  curl --crlf --ssl-reqd smtp://smtp.resend.com:587 --user resend \
+    --mail-from no-reply@getsurgeiq.com --mail-rcpt you@gmail.com --upload-file -
+```
 
 ### 3. Start the backend (you, with an agent)
 
 Create two Render services from `backend/Dockerfile`:
 
 - **Web service**, with the image's own start command. It also applies database migrations. Point
-  `api.getsurgeiq.com` at it.
+  `api.getsurgeiq.com` at it with a CNAME record in Cloudflare, set to
+  [DNS only](https://render.com/docs/configure-cloudflare-dns) until Render has issued the certificate.
 - **Background worker**, one instance, running `python manage.py run_scheduler`, with the shutdown delay at 300 seconds.
 
 Turn off automatic deploys on both, so a merge can't reach riders before you choose to release it. Leave the health
@@ -150,7 +197,10 @@ Give both services the same settings:
 | `DJANGO_DEBUG` | Leave unset |
 | `ACCOUNTS_INVITE_ONLY` | `true` |
 | `DJANGO_NUM_PROXIES` | The number of proxies in front of the app. Measure it on the running service. A wrong number makes the rate limits count the wrong address. |
-| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`, `DEFAULT_FROM_EMAIL`, `OWNER_EMAIL` | From the email provider |
+| `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_USE_TLS` | `smtp.resend.com`, `587`, `true` |
+| `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD` | `resend`, and the Resend API key |
+| `DEFAULT_FROM_EMAIL` | `SurgeIQ Lab <no-reply@getsurgeiq.com>` |
+| `OWNER_EMAIL` | The inbox you read daily |
 | `MESSAGE_PUSH_PUBLIC_KEY`, `MESSAGE_PUSH_PRIVATE_KEY`, `MESSAGE_PUSH_SUBJECT` | New keys for phone and browser notifications |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `HEARTBEAT_URL` | From the monitoring accounts |
 | Strava, Wahoo and Garmin settings | Leave unset |
@@ -177,7 +227,7 @@ stays well under the limit while a long ride uploads.
 
 Add `VITE_API_BASE_URL=https://api.getsurgeiq.com/api`, `VITE_CONTACT_EMAIL` and `VITE_SENTRY_DSN` to the build command
 in `frontend/aws-static-deploy.config`, and remove `ALLOW_NO_CONTACT_EMAIL=1`. Do a dry run and read its plan. Then
-approve the deploy, and change the S3 error document from `404.html` to `app.html` so that signed-in pages survive a
+approve the deploy, and change the S3 error document from `index.html` to `app.html` so that signed-in pages survive a
 refresh. The deploy doesn't make that last change.
 
 **Done when** you can sign up from an emailed invite on your phone, verify the address, upload a FIT file, see its
@@ -217,7 +267,7 @@ for this plan. Both are waiting on the roadmap (items 2 and 3).
   `DJANGO_SECRET_KEY`, which signs everyone out and cancels unused invite and password links. Stored tokens survive,
   because they use `FIELD_ENCRYPTION_KEY`.
 - **You want to stop offering accounts, with no risk to data:** rebuild the site without `VITE_API_BASE_URL`, deploy,
-  and set the S3 error document back to `404.html`. This only hides sign-in. The backend still answers anyone who calls
+  and set the S3 error document back to `index.html`. This only hides sign-in. The backend still answers anyone who calls
   it, so never use this step to contain an incident. Riders can't reach their data until it is back, so email them.
 - **A backend release is bad:** redeploy the previous one in Render. Database migrations aren't undone by that, so check
   whether the release had any before choosing this.
@@ -233,4 +283,5 @@ for this plan. Both are waiting on the roadmap (items 2 and 3).
 
 ## Start here
 
-Send Strava the four questions, and answer decisions 2 and 3. An agent can begin turning Strava off (step 1) now.
+Step 1 is done and the decisions that held up hosting are made. Work through the checklist in step 2, and send Strava the
+four questions.
