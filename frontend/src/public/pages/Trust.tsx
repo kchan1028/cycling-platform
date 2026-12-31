@@ -148,7 +148,8 @@ export function PrivacyPage() {
    </p>
    <p>
     We keep the FIT file itself, including its GPS route and second-by-second data, only if you choose to keep it with the ride. You can
-    remove a kept file at any time. If you import a zip of FIT files, each file waits on our server until it has been read.
+    remove a kept file at any time. While you keep it, a coach you’ve accepted can open the ride’s timeline from it, second by second, but
+    can’t download the file, and sees the route only if you’ve turned on route maps. If you import a zip of FIT files, each file waits on our server until it has been read.
    </p>
    <p>
     If you turn on the street map under a route, your browser loads map images for that area from OpenStreetMap.
@@ -372,7 +373,7 @@ export function HealthDataPage() {
    </p>
    <h2>Who we share it with</h2>
    <ul>
-    <li>Coaches you have accepted. They see your check-in answers but not the note you write with them.</li>
+    <li>Coaches you have accepted. They see your check-in answers but not the note you write with them. If you keep a ride’s FIT file, they can open its heart rate and power timeline, but can’t download the file.</li>
     <li>Anyone you give a link to a shared ride or monthly recap.</li>
     {DEVICES_OFFERED && <li>{DEVICES_OFFERED}, if you connect it, for each workout you send: its power and heart-rate targets and any notes on it{WAHOO_ENABLED && ', and for Wahoo your FTP if you’ve confirmed it'}.</li>}
     {!GARMIN_ENABLED && <li>Garmin, only if you connected an account while that was on offer: updates to workouts you’ve already sent, with their targets and notes, until you disconnect it.</li>}

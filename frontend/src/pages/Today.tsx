@@ -285,7 +285,7 @@ export default function Today({
      </div>
      <label style={{display:'flex', gap:'8px', alignItems:'center', fontSize:'13px', color:'#a2adbd', marginTop:'8px'}}>
       <input type="checkbox" checked={keepFit} disabled={fitUpload.busy} onChange={event => setKeepFit(event.target.checked)}/>
-      Keep the original file privately with the ride (reopen its timeline later; download or remove it from the ride page)
+      Keep the original file with the ride, so you and any coach you’ve accepted can open its timeline later. Only you can download it, and you can remove it from the ride page.
      </label>
      {fitUpload.msg && <p role={fitUpload.ok ? 'status' : 'alert'} style={{color: fitUpload.ok ? '#9cff78' : '#ff9090', fontSize:'13px', margin:'8px 0 0'}}>{fitUpload.msg}</p>}
      {fitUpload.duplicateOf && !fitUpload.busy && (

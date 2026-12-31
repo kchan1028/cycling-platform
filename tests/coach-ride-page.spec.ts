@@ -191,14 +191,30 @@ test('the roster links a completed session to its ride and back to the roster', 
  await expect(page).toHaveURL(/\/coaching$/);
 });
 
-test('a ride without Strava tells the coach only Strava rides have a timeline', async ({page}) => {
- const calls = await installCoach(page, {24: rideDetail(24, 'Uploaded ride', {source: 'fit', strava_id: null, coach_feedback: []})});
+test('a FIT ride whose file wasn’t kept says how the athlete can offer its timeline', async ({page}) => {
+ const calls = await installCoach(page, {24: rideDetail(24, 'Uploaded ride', {source: 'fit', strava_id: null, coach_feedback: [], has_recording: false})});
  await page.goto(baseURL + '/coaching/11/rides/24');
  await expect(page.getByRole('heading', {name: 'Uploaded ride', level: 1})).toBeVisible();
- await expect(page.getByText(/Only rides imported from Strava have a timeline you can open/)).toBeVisible();
+ await expect(page.getByText(/This ride has no recording you can open\. The athlete can load its FIT file .* and keep it with the ride/)).toBeVisible();
  await expect(page.getByLabel('Original FIT recording')).toHaveCount(0);
  await expect(page.getByRole('button', {name: 'Load Strava timeline'})).toHaveCount(0);
  expect(calls.some(call => call.endsWith('/timeline/'))).toBe(false);
+});
+
+test('a coach opens the timeline of a FIT ride whose file the athlete kept', async ({page}) => {
+ const calls = await installCoach(page, {24: rideDetail(24, 'Uploaded ride', {source: 'fit', strava_id: null, coach_feedback: [], has_recording: true})},
+  true, {24: {...timeline, elapsed_seconds: 60, bucket_seconds: 1, series: {power: [{average: 200, low: 180, high: 220}]}}});
+ await page.goto(baseURL + '/coaching/11/rides/24');
+ await expect(page.getByRole('slider', {name: 'Elapsed time'})).toHaveAttribute('max', '60');
+ await expect(page.getByText('Analysis from the athlete’s FIT file')).toBeVisible();
+ await expect(page.getByText('This ride has no recording you can open.')).toHaveCount(0);
+ // Read-only: the file itself, its name and a way to load another stay with the athlete.
+ for (const name of ['Download', 'Remove', 'Keep this FIT file with the ride', 'Load Strava timeline', 'Use Strava instead']) {
+  await expect(page.getByRole('button', {name})).toHaveCount(0);
+ }
+ await expect(page.getByLabel('Original FIT recording')).toHaveCount(0);
+ expect(calls).toContain('POST /api/coach/athletes/11/rides/24/timeline/');
+ expect(calls.filter(call => call.includes('/api/activities/24'))).toEqual([]);
 });
 
 test('points a coach at the athlete profile when power was recorded without zones', async ({page}) => {
