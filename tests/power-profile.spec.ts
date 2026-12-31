@@ -446,6 +446,8 @@ test('a coach reads the profile and adds its limiter to the private profile @smo
  await expect(panel.getByLabel('Limiters')).toHaveValue(`Sprint repeatability\n${limiterNote}`);
  await expect(panel.getByRole('button', {name: 'Add from power profile'})).toHaveCount(0);
  await panel.getByRole('button', {name: 'Save profile'}).click();
+ // The note is also in the form, so wait for the form to close: that happens once the save has gone through.
+ await expect(panel.getByRole('button', {name: 'Edit profile'})).toBeVisible();
  await expect(panel.getByText(limiterNote)).toBeVisible();
  expect(saves).toEqual([{
   goals: '', limiters: `Sprint repeatability\n${limiterNote}`, injury_history: '', notes: '', expected_updated_at: null,
