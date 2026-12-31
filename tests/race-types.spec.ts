@@ -3,6 +3,7 @@
 // @covers frontend/src/utils/raceTypes.ts
 // @covers frontend/src/api/rideAnalysis.ts
 // @covers frontend/src/pages/RideAnalysis.tsx
+// @covers frontend/src/pages/rideAnalysis.css
 import {expect, test, type Page} from '@playwright/test';
 import {spawn, type ChildProcess} from 'node:child_process';
 import net from 'node:net';
@@ -251,6 +252,102 @@ test('a recording opened while the race mark saves is the one read again', async
  await expect(page.getByText('Lowest balance 7 kJ')).toBeVisible();
  await expect(page.getByText('Strava streams')).toBeVisible();
  expect(loads).toEqual(['saved', 'strava', 'strava']);
+});
+
+test('unmarking a race reads the open analysis again, so W′ balance goes away @smoke', async ({page}) => {
+ await stubRider(page, {...race, source: 'fit', is_race: true, race_type: 'criterium', race_type_suggestion: null,
+  saved_recording: {filename: 'crit.fit', sha256: 'a', size_bytes: 2048, created_at: '2026-12-13T20:00:00Z'}} as Ride, []);
+ let marked = true;
+ let releaseReload = () => {};
+ const reloadGate = new Promise<void>(resolve => { releaseReload = resolve; });
+ const bodies: {is_race: boolean}[] = [];
+ let loads = 0;
+ await page.route('http://localhost:8000/api/activities/31/race/', async route => {
+  const body = route.request().postDataJSON() as {is_race: boolean};
+  bodies.push(body);
+  marked = body.is_race;
+  await route.fulfill({json: {is_race: body.is_race, race_type: '', race_type_suggestion: null}});
+ });
+ await page.route('http://localhost:8000/api/activities/31/timeline/', async route => {
+  loads += 1;
+  if (loads > 1) await reloadGate;
+  await route.fulfill({json: {
+   elapsed_seconds: 60, bucket_seconds: 1, series: {power: [{average: 200, min: 200, max: 200}]}, route: [],
+   intervals: [], lap_starts: [], lap_ranges: [], workout_name: null, best_efforts: {}, highlights: [],
+   w_prime_balance: marked ? {cp_watts: 250, capacity_kj: 20, minimum_kj: 8, buckets: [20, 8]} : null,
+  }});
+ });
+ await page.goto(baseURL + '/activities/31');
+ const mark = page.getByRole('checkbox', {name: 'This was a race'});
+ await expect(mark).toBeChecked();
+ await expect(mark).toBeEnabled();
+ await expect(page.getByText('Lowest balance 8 kJ')).toBeVisible();
+ await expect(page.getByLabel('Race type')).toHaveValue('criterium');
+ expect(loads).toBe(1);
+
+ await mark.click();
+ const loading = page.getByRole('status').filter({hasText: 'Loading ride samples'});
+ await expect(loading).toBeVisible();
+ await expect(mark).toBeDisabled();
+ await expect(mark).not.toBeChecked();
+ await expect(page.getByLabel('Race type')).toHaveCount(0);
+ releaseReload();
+ await expect(loading).toHaveCount(0);
+ await expect(mark).toBeEnabled();
+ await expect(page.getByLabel('Estimated W′ balance')).toHaveCount(0);
+ expect(bodies).toEqual([{is_race: false}]);
+ expect(loads).toBe(2);
+});
+
+test('a refused race mark leaves the open analysis alone', async ({page}) => {
+ await stubRider(page, {...race, source: 'fit', is_race: false, race_type_suggestion: null,
+  saved_recording: {filename: 'crit.fit', sha256: 'a', size_bytes: 2048, created_at: '2026-12-13T20:00:00Z'}} as Ride, []);
+ let loads = 0;
+ await page.route('http://localhost:8000/api/activities/31/race/', route => route.fulfill({
+  status: 400,
+  json: {detail: 'This ride came from Strava. Mark it as a race there and it updates here.'},
+ }));
+ await page.route('http://localhost:8000/api/activities/31/timeline/', route => {
+  loads += 1;
+  return route.fulfill({json: {
+   elapsed_seconds: 60, bucket_seconds: 1, series: {power: [{average: 200, min: 200, max: 200}]}, route: [],
+   intervals: [], lap_starts: [], lap_ranges: [], workout_name: null, best_efforts: {}, highlights: [],
+   w_prime_balance: null,
+  }});
+ });
+ await page.goto(baseURL + '/activities/31');
+ const mark = page.getByRole('checkbox', {name: 'This was a race'});
+ await expect(mark).toBeEnabled();
+ await expect(page.getByText('Analysis from')).toBeVisible();
+ const loaded = loads;
+ await mark.click();
+ await expect(page.getByRole('alert').filter({hasText: 'Mark it as a race there'})).toHaveText(
+  'This ride came from Strava. Mark it as a race there and it updates here.');
+ await expect(mark).not.toBeChecked();
+ await expect(mark).toBeEnabled();
+ await expect(page.getByLabel('Estimated W′ balance')).toHaveCount(0);
+ expect(loads).toBe(loaded);
+});
+
+test('an e-bike ride recorded in a FIT file can be marked as a race', async ({page}) => {
+ await stubRider(page, {...race, source: 'fit', sport_type: 'EBikeRide', is_race: false, race_type_suggestion: null}, []);
+ const bodies: {is_race: boolean}[] = [];
+ await page.route('http://localhost:8000/api/activities/31/race/', async route => {
+  bodies.push(route.request().postDataJSON());
+  await route.fulfill({json: {is_race: true, race_type: '', race_type_suggestion: null}});
+ });
+ await page.goto(baseURL + '/activities/31');
+ const mark = page.getByRole('checkbox', {name: 'This was a race'});
+ const label = page.locator('label.ride-race-mark');
+ await expect(mark).toBeEnabled();
+ await expect(mark).not.toBeChecked();
+ await expect(label).toBeVisible();
+ const box = await label.boundingBox();
+ expect(box?.height).toBeGreaterThanOrEqual(24);
+ await mark.click();
+ await expect(mark).toBeChecked();
+ await expect(page.getByLabel('Race type')).toHaveValue('');
+ expect(bodies).toEqual([{is_race: true}]);
 });
 
 test('a ride from Strava has no race checkbox, since Strava decides', async ({page}) => {
