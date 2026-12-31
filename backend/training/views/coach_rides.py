@@ -58,7 +58,8 @@ def coached_ride(request, athlete_id, activity_id):
 @api_view(['POST'])
 def coached_ride_timeline(request, athlete_id, activity_id):
     """The timeline from the FIT file the athlete kept with the ride, else (or with source=strava) from Strava, as on
-    the athlete's own page. A file sent by the coach is never read, so they can't load one onto the athlete's ride."""
+    the athlete's own page. A file sent by the coach is never read, so they can't load one onto the athlete's ride.
+    Every kept file was saved under wording that says coaches can open its timeline: none existed before it did."""
     ride, error = _coached_ride(request, athlete_id, activity_id)
     if error:
         return error

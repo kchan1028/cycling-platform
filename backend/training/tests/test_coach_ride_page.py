@@ -151,6 +151,7 @@ class CoachRidePageTests(TestCase):
     def test_a_ride_without_strava_or_a_kept_file_has_no_coach_timeline(self):
         fit_ride = self.make_ride(self.ath, strava_id=None, source='fit')
         self.assertIs(self.client.get(self.url(ride=fit_ride)).json()['has_recording'], False)
+        self.assertEqual(self.client.post(self.url(ride=fit_ride, timeline=True)).status_code, 400)
         # The coach's own upload is never read.
         response = self.client.post(self.url(ride=fit_ride, timeline=True),
                                     {'file': SimpleUploadedFile('ride.fit', recording((0, {'power': 200}), (1, {'power': 200})))})
