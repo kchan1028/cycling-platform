@@ -29,6 +29,6 @@
 - **Duplicate rides.** The same ride can arrive from Strava, FIT and Wahoo;
   matching is in `services/activity_matching.py` and `duplicate_rides.py`
   (`Activity.duplicate_of`). Load totals must skip duplicates.
-- Nothing runs in production yet except the public site. The proposed hosting,
-  scheduler included, is in `docs/production-launch.md`; its decisions are the
-  owner's and still open.
+- Nothing runs in production yet except the public site. The chosen hosting
+  (Render and Supabase Pro, API at `api.getsurgeiq.com`) and the setup steps,
+  scheduler included, are in `docs/production-launch.md`.
