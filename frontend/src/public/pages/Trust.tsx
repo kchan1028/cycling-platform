@@ -309,7 +309,7 @@ export function PrivacyPage() {
     <li>Messages with a coach and a coach’s private notes about you: until either of you ends the coaching or deletes their account.</li>
     <li>A coach’s feedback on a ride, and your replies: until the ride is deleted, or either of you deletes their account. Each of you can delete your own messages sooner.</li>
     <li>Share links: until you remove them, withdraw consent or delete your account.</li>
-    <li>Invite requests: until we invite you (the request is then replaced by your invite) or turn the request down, and for 90 days at most. An invite you haven’t used stays until we remove it; once you sign up, it’s deleted with your account.</li>
+    <li>Invite requests: until we invite you (the request is then replaced by your invite) or turn the request down. If we do neither, a daily clean-up deletes it once it’s 90 days old. An invite you haven’t used stays until we remove it; once you sign up, it’s deleted with your account.</li>
     <li>Sign-in sessions expire after two weeks.</li>
     <li>Database backups kept by our hosting provider expire on their own schedule; deleted data disappears from them as they expire.</li>
    </ul>
