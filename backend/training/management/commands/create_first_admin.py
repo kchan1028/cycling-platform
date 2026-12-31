@@ -24,6 +24,10 @@ class Command(BaseCommand):
         if Athlete.objects.filter(role='admin').exists():
             raise CommandError('An admin account already exists. This command only creates the first one.')
 
+    def refuse_if_registered(self, email):
+        if has_account(email):
+            raise CommandError('An account with this email address already exists.')
+
     def handle(self, *args, email, name, **options):
         self.refuse_if_taken()
         try:
@@ -33,8 +37,7 @@ class Command(BaseCommand):
         name = name.strip()
         if not name or len(name) > Athlete._meta.get_field('name').max_length:
             raise CommandError('Give a name of 1 to 120 characters.')
-        if has_account(email):
-            raise CommandError('An account with this email address already exists.')
+        self.refuse_if_registered(email)
         user = get_user_model()(username=email, email=email)
         password = getpass('Password: ')
         try:
@@ -45,10 +48,12 @@ class Command(BaseCommand):
             raise CommandError('The passwords don\'t match. Nothing was created.')
         user.set_password(password)
         with transaction.atomic():
-            # Two runs at once would both have passed the check above. This row exists in every migrated database, so
-            # locking it makes the second wait here and then see the first one's admin.
+            # Both checks run again because the password prompts take time. Two runs at once would both have passed them:
+            # this row exists in every migrated database, so locking it makes the second wait here and then see the
+            # first one's admin.
             ContentType.objects.select_for_update().get(app_label='training', model='athlete')
             self.refuse_if_taken()
+            self.refuse_if_registered(email)
             user.save()
             Athlete.objects.create(user=user, name=name, role='admin')
         self.stdout.write(self.style.SUCCESS(f'Admin account created for {email}.'))

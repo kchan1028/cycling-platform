@@ -55,6 +55,16 @@ class CreateFirstAdminTests(TestCase):
         self.assertEqual(Athlete.objects.get(role='admin').name, 'Other')
         self.assertFalse(get_user_model().objects.filter(email='owner@example.com').exists())
 
+    def test_an_account_made_with_the_address_while_the_password_was_typed_is_left_alone(self):
+        def typed(prompt):
+            if 'again' in prompt:
+                rider = get_user_model().objects.create_user('rider', email='owner@example.com')
+                Athlete.objects.create(user=rider, name='Rider')
+            return PASSWORD
+        self.refused('An account with this email address already exists', typed=typed)
+        self.assertEqual(get_user_model().objects.get().username, 'rider')
+        self.assertEqual(Athlete.objects.get().role, 'athlete')
+
     def test_an_existing_account_is_left_alone(self):
         user = get_user_model().objects.create_user('rider', email='owner@example.com', password='Another-Pass-91!')
         rider = Athlete.objects.create(user=user, name='Rider')
