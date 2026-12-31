@@ -168,6 +168,18 @@ function seedTakenAddress(env: NodeJS.ProcessEnv) {
  if (run.status !== 0 || !run.stdout.includes('SEEDED=rider')) throw new Error(`could not seed the taken address\n${output(run)}`);
 }
 
+function seedOtherAdmin(env: NodeJS.ProcessEnv) {
+ const run = manage(['shell', '-c', [
+  'import os',
+  'from django.contrib.auth import get_user_model',
+  'from training.models import Athlete',
+  'user = get_user_model().objects.create_user("other", email="other@example.com", password=os.environ["KEPT_PASSWORD"])',
+  'Athlete.objects.create(user=user, name="Other", role="admin")',
+  'print("SEEDED=" + user.username)',
+ ].join('\n')], {...env, KEPT_PASSWORD});
+ if (run.status !== 0 || !run.stdout.includes('SEEDED=other')) throw new Error(`could not seed the other admin\n${output(run)}`);
+}
+
 function takenAccount(env: NodeJS.ProcessEnv) {
  const run = manage(['shell', '-c', [
   'import os',
@@ -496,5 +508,80 @@ test('an account created with that address while the password is typed is left a
   site?.stop();
   pending?.stop();
   rmSync(takenDir, {recursive: true, force: true});
+ }
+});
+
+test('an admin created while the password is typed is the one that remains', async () => {
+ test.setTimeout(180_000);
+ const otherDir = mkdtempSync(path.join(os.tmpdir(), 'create-first-admin-other-'));
+ const env = {...serverEnv, DATABASE_URL: `sqlite:///${path.join(otherDir, 'db.sqlite3')}`};
+ let pending: ReturnType<typeof startFirstAdmin> | undefined;
+ let site: {url: string; stop: () => void} | undefined;
+ try {
+  const migrated = manage(['migrate', '--verbosity', '0'], env);
+  expect(migrated.status, output(migrated)).toBe(0);
+  const cache = manage(['createcachetable'], env);
+  expect(cache.status, output(cache)).toBe(0);
+  pending = startFirstAdmin(env, 'Owner@Example.com', 'Owner');
+  // The other admin appears after the early checks, while the command waits to confirm the password.
+  await untilPrompt(pending, 'Password:');
+  pending.send(PASSWORD);
+  await untilPrompt(pending, 'again');
+  seedOtherAdmin(env);
+  pending.send(PASSWORD);
+  pending.close();
+  const run = await pending.result;
+  expectRefused(run, 'An admin account already exists');
+  expect(output(run)).not.toContain('An account with this email address already exists');
+  expect(run.stdout).not.toContain('Admin account created');
+  expect(takenAccount(env)).toEqual({
+   username: 'other',
+   email: 'other@example.com',
+   kept: true,
+   typed: false,
+   role: 'admin',
+   name: 'Other',
+   users: 1,
+   admins: 1,
+  });
+
+  site = await boot(env);
+  const ctx = await request.newContext({baseURL: site.url});
+  contexts.push(ctx);
+  async function send(pathname: string, data: unknown): Promise<Read> {
+   const session = await read(await ctx.get('/api/auth/session/'));
+   expect(session.status, session.text).toBe(200);
+   const headers = {Origin: site!.url, Referer: `${site!.url}/`, 'X-CSRFToken': session.body.csrf_token};
+   return read(await ctx.post(pathname, {data, headers}));
+  }
+  const kept = await send('/api/auth/session/', {action: 'login', email: 'other@example.com', password: KEPT_PASSWORD});
+  expect(kept.status, kept.text).toBe(200);
+  expect(kept.body.user).toMatchObject({email: 'other@example.com', email_verified: false, health_consent: false});
+  const profile = await read(await ctx.get('/api/athletes/'));
+  expect(profile.status, profile.text).toBe(200);
+  expect(profile.body).toEqual([expect.objectContaining({name: 'Other', role: 'admin'})]);
+  const invite = await send('/api/admin/invites/', {email: 'friend@example.com'});
+  expect(invite.status, invite.text).toBe(201);
+  expect(invite.body).toMatchObject({email: 'friend@example.com', status: 'unused'});
+
+  const other = await request.newContext({baseURL: site.url});
+  contexts.push(other);
+  const otherSession = await read(await other.get('/api/auth/session/'));
+  expect(otherSession.status, otherSession.text).toBe(200);
+  const stolen = await read(await other.post('/api/auth/session/', {
+   data: {action: 'login', email: 'owner@example.com', password: PASSWORD},
+   headers: {Origin: site.url, Referer: `${site.url}/`, 'X-CSRFToken': otherSession.body.csrf_token},
+  }));
+  expect(stolen.status, stolen.text).toBe(400);
+  const replaced = await read(await other.post('/api/auth/session/', {
+   data: {action: 'login', email: 'other@example.com', password: PASSWORD},
+   headers: {Origin: site.url, Referer: `${site.url}/`, 'X-CSRFToken': otherSession.body.csrf_token},
+  }));
+  expect(replaced.status, replaced.text).toBe(400);
+  expect(takenAccount(env)).toMatchObject({users: 1, admins: 1, role: 'admin', name: 'Other', kept: true, typed: false});
+ } finally {
+  site?.stop();
+  pending?.stop();
+  rmSync(otherDir, {recursive: true, force: true});
  }
 });
