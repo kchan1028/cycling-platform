@@ -107,8 +107,8 @@ Each is a small pull request:
 - The Strava webhook ignores every event while `STRAVA_WEBHOOK_SUBSCRIPTION_ID` is empty, except on a local machine.
   A fake event could never remove a ride, but it could use up the app's Strava requests. Strava's address check still
   works, because it comes before the number exists.
-- A command that creates the first admin. Sign-up needs an invite, invites need an admin, and the only existing command
-  (`seed_demo_admin`) uses a public password.
+- A command that creates the first admin, `create_first_admin`. Sign-up needs an invite, invites need an admin, and
+  `seed_demo_admin` uses a public password.
 - A test for each scheduled job that kills it partway and runs it again, checking that nothing is lost or emailed twice.
 - The outcome of decisions 6 and 8: sign-up for people 18 and over, and invite requests deleted after 90 days.
 - README corrections: the API address in the callback examples, and the note that the compose scheduler suits
@@ -162,7 +162,7 @@ stays well under the limit while a long ride uploads.
 
 ### 4. Rehearse before anyone is invited (agent, then you)
 
-- Create your admin account with the new command.
+- Create your admin account: `python manage.py create_first_admin --email <address> --name <name>`. It asks for a password.
 - Restore a copy of the production database into an empty one and sign in against it, while the only data in it is yours.
   An untested backup may not work when you need it.
 - Stop the scheduler and confirm that the heartbeat alert reaches you. Do the same for the uptime alert.

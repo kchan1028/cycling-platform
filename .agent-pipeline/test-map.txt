@@ -3,8 +3,10 @@
 # or add it under test_map in AGENTS.md.
 .github/workflows/ci.yml=tests/browser-test-shards.spec.ts
 backend/core/settings.py=tests/strava-webhook-subscription.spec.ts
+backend/training/auth.py=tests/create-first-admin.spec.ts
 backend/training/management/commands/backfill_best_efforts.py=tests/ride-conditions.spec.ts
 backend/training/management/commands/backfill_best_efforts.py=tests/season-zone-backfill.spec.ts
+backend/training/management/commands/create_first_admin.py=tests/create-first-admin.spec.ts
 backend/training/management/commands/import_strava_activities.py=tests/rider-heart-rate-plan.spec.ts
 backend/training/management/commands/plan_week.py=tests/standing-plan-choices.spec.ts
 backend/training/management/commands/purge_inactive_accounts.py=tests/jobs-killed-midway.spec.ts
@@ -96,6 +98,7 @@ backend/training/services/goals.py=tests/power-profile-goals-api.spec.ts
 backend/training/services/goals.py=tests/team-report-api.spec.ts
 backend/training/services/health_withdrawal.py=tests/health-withdrawal-profile.spec.ts
 backend/training/services/interval_execution.py=tests/interval-execution.spec.ts
+backend/training/services/invites.py=tests/create-first-admin.spec.ts
 backend/training/services/message_email.py=tests/jobs-killed-midway.spec.ts
 backend/training/services/message_email.py=tests/message-unread-api.spec.ts
 backend/training/services/messaging.py=tests/message-unread-api.spec.ts
@@ -192,6 +195,7 @@ backend/training/views/drag_test.py=tests/drag-test.spec.ts
 backend/training/views/events.py=tests/ranked-race-rules.spec.ts
 backend/training/views/goals.py=tests/power-profile-goals-api.spec.ts
 backend/training/views/interval_execution.py=tests/interval-execution.spec.ts
+backend/training/views/invites.py=tests/create-first-admin.spec.ts
 backend/training/views/messaging.py=tests/message-unread-api.spec.ts
 backend/training/views/messaging.py=tests/notification-settings-api.spec.ts
 backend/training/views/notifications.py=tests/message-unread-api.spec.ts

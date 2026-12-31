@@ -25,15 +25,15 @@ SurgeIQ Lab includes Strava OAuth 2.0 integration and activity synchronization.
 Configure the following environment variables in `.env` or Docker environment to connect your Strava API Application:
 - `STRAVA_CLIENT_ID`: Your Strava Application Client ID
 - `STRAVA_CLIENT_SECRET`: Your Strava Application Client Secret
-- `STRAVA_REDIRECT_URI`: OAuth callback URL (default: `http://localhost:8000/api/strava/callback/`)
+- `STRAVA_REDIRECT_URI`: OAuth callback URL (default: `http://localhost:8000/api/strava/callback/`; production: `https://api.getsurgeiq.com/api/strava/callback/`). The production callbacks here use the API address [the launch plan](docs/production-launch.md) recommends; use your API host if it differs
 - `STRAVA_WEBHOOK_VERIFY_TOKEN`: Verification token for Strava webhooks
 - `STRAVA_WEBHOOK_SUBSCRIPTION_ID`: The number Strava returns when the webhook is registered. Until it is set, a deployed backend ignores every webhook event; a local one (`DJANGO_DEBUG=true`) reads them. Strava's address check works either way.
 - `VITE_STRAVA_ENABLED` (frontend, at build time): whether the app offers Strava connect and import. A deployed build leaves it off unless it is `true`; local development has it on unless it is `false`. With it off, rides already imported stay readable and a connected rider can still disconnect. On the server, leave the Strava client id and secret unset as well, which refuses new connections. The public pages and policies follow it too.
 - `VITE_GARMIN_ENABLED` / `VITE_WAHOO_ENABLED` (frontend, at build time): whether the app offers each connection and the public pages and policies describe it, by the same rule as `VITE_STRAVA_ENABLED`. With one off it is "not available yet", whatever keys the backend has; a rider already connected can still disconnect.
 - `GARMIN_CLIENT_ID` / `GARMIN_CLIENT_SECRET`: Garmin Connect Developer Program consumer key and secret. "Send to Garmin Connect" stays hidden until both are set.
 - `WAHOO_CLIENT_ID` / `WAHOO_CLIENT_SECRET`: Wahoo Cloud API app client id and secret. "Send to Wahoo" stays hidden until both are set.
-- `WAHOO_REDIRECT_URI`: Wahoo OAuth callback, registered on the app in the Wahoo developer portal (default: `http://localhost:8000/api/wahoo/callback/`; production: `https://getsurgeiq.com/api/wahoo/callback/`)
-- `GARMIN_REDIRECT_URI`: Garmin OAuth callback, registered in the Garmin developer portal (default: `http://localhost:8000/api/garmin/callback/`; production: `https://getsurgeiq.com/api/garmin/callback/` or your API host)
+- `WAHOO_REDIRECT_URI`: Wahoo OAuth callback, registered on the app in the Wahoo developer portal (default: `http://localhost:8000/api/wahoo/callback/`; production: `https://api.getsurgeiq.com/api/wahoo/callback/`)
+- `GARMIN_REDIRECT_URI`: Garmin OAuth callback, registered in the Garmin developer portal (default: `http://localhost:8000/api/garmin/callback/`; production: `https://api.getsurgeiq.com/api/garmin/callback/`)
 
 ### Import your full Strava history
 
@@ -116,7 +116,8 @@ demo seed command below.
 - `DELETE /api/admin/announcements/<id>/`: admin-only — remove an announcement
 
 ### Demo admin login
-Run `python manage.py seed_demo_admin` to create a `demo_admin` account
+For local use only: the password is public. In production use `create_first_admin`
+([Initializing a new environment](#initializing-a-new-environment)). Run `python manage.py seed_demo_admin` to create a `demo_admin` account
 (password `DemoAdmin2024!`) for trying the announcement flow without manually
 promoting an account in Django admin.
 
@@ -167,8 +168,10 @@ doesn't need them.
 ### Initializing a new environment
 ```bash
 DATABASE_URL=... python manage.py migrate          # creates schema + seeded workout templates
-DATABASE_URL=... python manage.py seed_demo_coach  # optional demo accounts (not for production)
-DATABASE_URL=... python manage.py seed_demo_admin
+DATABASE_URL=... python manage.py create_first_admin --email you@example.com --name "Your name"  # asks for a password
+# Local only: demo accounts with public passwords
+DATABASE_URL=... DJANGO_DEBUG=true python manage.py seed_demo_coach
+DATABASE_URL=... DJANGO_DEBUG=true python manage.py seed_demo_admin
 DATABASE_URL=... DJANGO_DEBUG=true python manage.py seed_test_users  # test_coach_N / test_athlete_N; --coaches 2 --athletes 6
 ```
 
@@ -215,13 +218,16 @@ Admin accounts confirm the analysis rules under **Analysis rules** (`/admin/rule
 
 Every job sends real email and browser alerts, so the service only starts when asked:
 ```bash
-docker compose --profile scheduler up -d     # local or production, beside the backend
+docker compose --profile scheduler up -d     # local only, beside the backend
 docker compose logs -f scheduler
 python manage.py run_scheduler --once        # one pass of the due jobs, then exit
 ```
-Locally (`DJANGO_DEBUG=true`) emails print to the scheduler's log. In production set the email settings and
-`OWNER_EMAIL` in `.env`, run only one scheduler per database (a second is safe, but does nothing useful), and
-stop it with `docker compose stop scheduler`, which lets a running job finish first.
+`docker-compose.yml` is for local use: it runs in debug mode with a known database password. Locally emails print to the
+scheduler's log, and `docker compose stop scheduler` lets a running job finish first.
+
+In production run `python manage.py run_scheduler` as its own process from the backend image, with the backend's settings
+plus `OWNER_EMAIL` ([launch plan](docs/production-launch.md), step 3). Run one per database (a second is safe, but does
+nothing useful) and give it as long as the host allows to stop, so a running job can finish.
 
 ### Monitoring
 Three things tell the owner when the app or its jobs stop working. Each is off until its setting is set, so local
