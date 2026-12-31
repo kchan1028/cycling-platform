@@ -249,6 +249,17 @@ export function saveRideCarbs(rideId: string, carbsG: number | null): Promise<Ri
  }).then(response => response.json());
 }
 
+// The rider says whether a ride that didn't come from Strava was a race. Unmarking it clears the race type.
+export function saveRideIsRace(rideId: string, isRace: boolean): Promise<{
+ is_race: boolean; race_type: RaceType | ''; race_type_suggestion: RaceTypeSuggestion | null;
+}> {
+ return apiFetch(`${API_BASE}/activities/${rideId}/race/`, {
+  method: 'PUT',
+  headers: {'Content-Type': 'application/json'},
+  body: JSON.stringify({is_race: isRace}),
+ }).then(response => response.json());
+}
+
 // The rider sets the kind of race a ride marked as a race was, or clears it with ''.
 export function saveRideRaceType(rideId: string, raceType: RaceType | ''): Promise<{
  race_type: RaceType | ''; race_type_suggestion: RaceTypeSuggestion | null;

@@ -249,6 +249,13 @@
  overflow-wrap: anywhere;
 }
 
+.ride-race-mark {
+ display: inline-flex;
+ align-items: center;
+ gap: 8px;
+ min-height: 24px;
+}
+
 .ride-import-laps {
  margin-top: 12px;
 }

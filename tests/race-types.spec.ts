@@ -1,3 +1,4 @@
+// @covers frontend/src/components/RideRaceMark.tsx
 // @covers frontend/src/components/RideRaceType.tsx
 // @covers frontend/src/utils/raceTypes.ts
 // @covers frontend/src/api/rideAnalysis.ts
@@ -153,6 +154,70 @@ test('a ride that is not a race has no race type', async ({page}) => {
  await expect(page.getByLabel('Race type')).toHaveCount(0);
 });
 
+test('the rider marks a FIT ride as a race, which offers a race type, and unmarks it', async ({page}) => {
+ await page.setViewportSize({width: 320, height: 800});
+ await stubRider(page, {...race, source: 'fit', is_race: false, race_type_suggestion: null}, []);
+ const marks: boolean[] = [];
+ let fail = false;
+ await page.route('http://localhost:8000/api/activities/31/race/', async route => {
+  if (fail) {
+   await route.fulfill({status: 400, json: {detail: 'Only rides can be marked as a race.'}});
+   return;
+  }
+  const {is_race: isRace} = route.request().postDataJSON() as {is_race: boolean};
+  marks.push(isRace);
+  await route.fulfill({json: {is_race: isRace, race_type: '', race_type_suggestion: isRace ? race.race_type_suggestion : null}});
+ });
+ await page.goto(baseURL + '/activities/31');
+ const mark = page.getByRole('checkbox', {name: 'This was a race'});
+ await expect(mark).not.toBeChecked();
+ await expect(page.getByLabel('Race type')).toHaveCount(0);
+
+ await mark.click();
+ await expect(mark).toBeChecked();
+ await expect(page.getByRole('button', {name: 'Use Gravel'})).toBeVisible();
+ expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+
+ await mark.click();
+ await expect(mark).not.toBeChecked();
+ await expect(page.getByLabel('Race type')).toHaveCount(0);
+ expect(marks).toEqual([true, false]);
+
+ fail = true;
+ await mark.click();
+ await expect(page.getByRole('alert').filter({hasText: 'marked as a race'})).toBeVisible();
+ await expect(mark).not.toBeChecked();
+});
+
+test('marking a race reads the open analysis again, so W′ balance appears', async ({page}) => {
+ await stubRider(page, {...race, source: 'fit', is_race: false, race_type_suggestion: null,
+  saved_recording: {filename: 'crit.fit', sha256: 'a', size_bytes: 2048, created_at: '2026-12-13T20:00:00Z'}} as Ride, []);
+ let marked = false;
+ await page.route('http://localhost:8000/api/activities/31/race/', async route => {
+  marked = true;
+  await route.fulfill({json: {is_race: true, race_type: '', race_type_suggestion: null}});
+ });
+ await page.route('http://localhost:8000/api/activities/31/timeline/', route => route.fulfill({json: {
+  elapsed_seconds: 60, bucket_seconds: 1, series: {power: [{average: 200, min: 200, max: 200}]}, route: [],
+  intervals: [], lap_starts: [], lap_ranges: [], workout_name: null, best_efforts: {}, highlights: [],
+  w_prime_balance: marked ? {cp_watts: 250, capacity_kj: 20, minimum_kj: 8, buckets: [20, 8]} : null,
+ }}));
+ await page.goto(baseURL + '/activities/31');
+ const mark = page.getByRole('checkbox', {name: 'This was a race'});
+ await expect(mark).toBeEnabled();
+ await expect(page.getByText('Analysis from')).toBeVisible();
+ await expect(page.getByLabel('Estimated W′ balance')).toHaveCount(0);
+ await mark.click();
+ await expect(page.getByText('Lowest balance 8 kJ')).toBeVisible();
+});
+
+test('a ride from Strava has no race checkbox, since Strava decides', async ({page}) => {
+ await stubRider(page, race, []);
+ await page.goto(baseURL + '/activities/31');
+ await expect(page.getByLabel('Race type')).toBeVisible();
+ await expect(page.getByRole('checkbox', {name: 'This was a race'})).toHaveCount(0);
+});
+
 test('a coach reads the race type and cannot change it', async ({page}) => {
  await page.route('http://localhost:8000/**', async route => {
   const pathname = new URL(route.request().url()).pathname;
@@ -161,7 +226,7 @@ test('a coach reads the race type and cannot change it', async ({page}) => {
    return;
   }
   if (/^\/api\/coach\/athletes\/11\/rides\/31\/?$/.test(pathname)) {
-   await route.fulfill({json: {...race, race_type: 'criterium', race_type_suggestion: undefined}});
+   await route.fulfill({json: {...race, source: 'fit', race_type: 'criterium', race_type_suggestion: undefined}});
    return;
   }
   if (pathname.endsWith('/timeline/')) {
@@ -177,4 +242,5 @@ test('a coach reads the race type and cannot change it', async ({page}) => {
  await page.goto(baseURL + '/coaching/11/rides/31');
  await expect(page.getByText('Race type Criterium')).toBeVisible();
  await expect(page.getByRole('combobox', {name: 'Race type'})).toHaveCount(0);
+ await expect(page.getByRole('checkbox', {name: 'This was a race'})).toHaveCount(0);
 });

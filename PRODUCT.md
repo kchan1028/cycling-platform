@@ -480,6 +480,8 @@ Work out a ride's interval results (time below, within and above each target) wh
 
 ### Races have a type
 
+Riders can mark a ride as a race on its page when it came from a FIT file or Wahoo. Strava says which of its own rides were races.
+
 Riders can give a ride marked as a race, and an event, a race type: road race, criterium, time trial, gravel, mountain bike, track or other. The race type is suggested from the Strava ride type and the event where the app can tell, and the rider can change it. Lab's race demands comparison filters by race type, and pacing and event pages show it. Rides marked as races before this have no type until the rider sets one, and comparisons say how many races are untyped.
 
 ### Riders can see how heat and altitude affect them

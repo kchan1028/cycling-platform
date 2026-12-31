@@ -481,6 +481,27 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         # Null once a cleared ride no longer takes a log, as when the ride is read.
         return JsonResponse(ride_fueling(ride), safe=False)
 
+    @action(detail=True, methods=['put'], url_path='race')
+    def race(self, request, pk=None):
+        """The rider says whether a ride was a race. Strava says it for the rides imported from there, and each sync
+        would overwrite the rider's answer, so those are refused. Unmarking a race clears its race type."""
+        ride = self.get_object()
+        if ride.sport_type not in RIDE_SPORTS | {'EBikeRide'}:
+            return Response({'detail': 'Only rides can be marked as a race.'}, status=400)
+        if not isinstance(request.data, dict) or set(request.data) != {'is_race'} \
+                or not isinstance(request.data['is_race'], bool):
+            return Response({'detail': 'Send is_race as true or false.'}, status=400)
+        ride.is_race = request.data['is_race']
+        if not ride.is_race:
+            ride.race_type = ''
+        # The source is checked as it saves, so a sync that has just replaced a Wahoo ride isn't overwritten.
+        if not Activity.objects.filter(pk=ride.pk).exclude(source='strava').update(
+                is_race=ride.is_race, race_type=ride.race_type):
+            return Response({'detail': 'This ride came from Strava. Mark it as a race there and it updates here.'},
+                            status=400)
+        return Response({'is_race': ride.is_race, 'race_type': ride.race_type,
+                         'race_type_suggestion': suggested_race_type(ride)})
+
     @action(detail=True, methods=['put'], url_path='race-type')
     def race_type(self, request, pk=None):
         """The rider sets the kind of race a ride marked as a race was, or clears it with an empty string."""

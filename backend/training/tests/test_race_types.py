@@ -67,6 +67,51 @@ class RideRaceTypeTests(TestCase):
                          'sport_type')
 
 
+class MarkRaceTests(TestCase):
+    def setUp(self):
+        users = get_user_model().objects
+        self.rider = Athlete.objects.create(user=users.create_user('mark-race-rider'), name='Rider')
+        self.other = Athlete.objects.create(user=users.create_user('mark-race-other'), name='Other')
+        self.client.force_login(self.rider.user)
+
+    def ride(self, athlete=None, **fields):
+        return Activity.objects.create(**{'athlete': athlete or self.rider, 'name': 'Crit', 'sport_type': 'GravelRide',
+                                          'source': 'fit', 'started_at': STARTED, 'duration_seconds': 3600, **fields})
+
+    def put(self, ride, body):
+        return self.client.put(f'/api/activities/{ride.id}/race/', body, content_type='application/json')
+
+    def test_the_rider_marks_a_ride_as_a_race_and_unmarks_it(self):
+        for source in ('fit', 'wahoo'):
+            ride = self.ride(source=source)
+            response = self.put(ride, {'is_race': True})
+            self.assertEqual(response.status_code, 200, response.content)
+            self.assertEqual(response.json(), {'is_race': True, 'race_type': '', 'race_type_suggestion': {
+                'race_type': 'gravel', 'source': 'sport_type', 'event': None}})
+            self.assertEqual(self.client.put(f'/api/activities/{ride.id}/race-type/', {'race_type': 'criterium'},
+                                             content_type='application/json').status_code, 200)
+            self.assertEqual(self.put(ride, {'is_race': False}).json(),
+                             {'is_race': False, 'race_type': '', 'race_type_suggestion': None})
+            ride.refresh_from_db()
+            self.assertEqual((ride.is_race, ride.race_type), (False, ''))
+
+    def test_strava_decides_for_its_own_rides_only(self):
+        imported = self.ride(source='strava', strava_id=7, is_race=True, race_type='gravel')
+        self.assertEqual(self.put(imported, {'is_race': False}).status_code, 400)
+        imported.refresh_from_db()
+        self.assertEqual((imported.is_race, imported.race_type), (True, 'gravel'))
+        # A sync leaves a FIT ride linked to Strava alone, so the rider marks that one.
+        self.assertEqual(self.put(self.ride(strava_id=8), {'is_race': True}).status_code, 200)
+
+    def test_only_true_or_false_on_the_riders_own_rides(self):
+        ride = self.ride()
+        for body in ({'is_race': 'yes'}, {'is_race': 1}, {'is_race': None}, {}, {'is_race': True, 'race_type': 'gravel'}, [True]):
+            self.assertEqual(self.put(ride, body).status_code, 400, body)
+        self.assertEqual(self.put(self.ride(sport_type='Run'), {'is_race': True}).status_code, 400)
+        self.assertEqual(self.put(self.ride(athlete=self.other), {'is_race': True}).status_code, 404)
+        self.assertFalse(Activity.objects.filter(is_race=True).exists())
+
+
 class EventRaceTypeTests(TestCase):
     def setUp(self):
         users = get_user_model().objects
