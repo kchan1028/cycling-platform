@@ -211,6 +211,48 @@ test('marking a race reads the open analysis again, so W′ balance appears', as
  await expect(page.getByText('Lowest balance 8 kJ')).toBeVisible();
 });
 
+test('a recording opened while the race mark saves is the one read again', async ({page}) => {
+ // A FIT ride linked to Strava: it opens from the kept file, and Strava's recording is one click away.
+ await stubRider(page, {...race, source: 'fit', strava_id: 9, is_race: false, race_type_suggestion: null,
+  saved_recording: {filename: 'crit.fit', sha256: 'a', size_bytes: 2048, created_at: '2026-12-13T20:00:00Z'}} as Ride, []);
+ let marked = false;
+ let finishMark = () => {};
+ let finishStrava = () => {};
+ const markGate = new Promise<void>(resolve => { finishMark = resolve; });
+ const stravaGate = new Promise<void>(resolve => { finishStrava = resolve; });
+ const loads: string[] = [];
+ await page.route('http://localhost:8000/api/activities/31/race/', async route => {
+  await markGate;
+  marked = true;
+  await route.fulfill({json: {is_race: true, race_type: '', race_type_suggestion: null}});
+ });
+ await page.route('http://localhost:8000/api/activities/31/timeline/', async route => {
+  const source = route.request().postData()?.includes('strava') ? 'strava' : 'saved';
+  const race = marked;
+  loads.push(source);
+  // The first Strava read starts before the mark is saved and ends after it.
+  if (source === 'strava' && !race) await stravaGate;
+  await route.fulfill({json: {
+   elapsed_seconds: 60, bucket_seconds: 1, series: {power: [{average: 200, min: 200, max: 200}]}, route: [],
+   intervals: [], lap_starts: [], lap_ranges: [], workout_name: null, best_efforts: {}, highlights: [],
+   w_prime_balance: race ? {cp_watts: 250, capacity_kj: 20, minimum_kj: source === 'strava' ? 7 : 8, buckets: [20, 7]} : null,
+  }});
+ });
+ await page.goto(baseURL + '/activities/31');
+ const mark = page.getByRole('checkbox', {name: 'This was a race'});
+ await expect(page.getByText('Your saved FIT file')).toBeVisible();
+ await expect(mark).toBeEnabled();
+ await mark.click();
+ await page.getByRole('button', {name: 'Use Strava instead'}).click();
+ await expect.poll(() => loads).toEqual(['saved', 'strava']);
+ finishMark();
+ await expect(mark).toBeChecked();
+ finishStrava();
+ await expect(page.getByText('Lowest balance 7 kJ')).toBeVisible();
+ await expect(page.getByText('Strava streams')).toBeVisible();
+ expect(loads).toEqual(['saved', 'strava', 'strava']);
+});
+
 test('a ride from Strava has no race checkbox, since Strava decides', async ({page}) => {
  await stubRider(page, race, []);
  await page.goto(baseURL + '/activities/31');
