@@ -230,8 +230,13 @@ in `frontend/aws-static-deploy.config`, and remove `ALLOW_NO_CONTACT_EMAIL=1`. D
 approve the deploy, and change the S3 error document from `index.html` to `app.html` so that signed-in pages survive a
 refresh. The deploy doesn't make that last change.
 
-**Done when** you can sign up from an emailed invite on your phone, verify the address, upload a FIT file, see its
-analysis, send a planned workout to your bike computer as a file, export your data and delete a test account.
+Then sign in with your admin account and confirm every rule on **Analysis rules** (`/admin/rules`). The live database
+starts with none confirmed, whatever your local copy shows, and riders see unconfirmed figures marked as working
+estimates. It can't be done in step 4, because the page opens only with this deploy.
+
+**Done when** every rule is confirmed and you can sign up from an emailed invite on your phone, verify the address, upload
+a FIT file, see its analysis, send a planned workout to your bike computer as a file, export your data and delete a test
+account.
 
 ### 6. Invite riders slowly (you)
 
