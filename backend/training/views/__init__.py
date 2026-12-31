@@ -1036,7 +1036,9 @@ def strava_webhook(request):
     # comes from Strava's API with that athlete's own token.
     event = request.data if isinstance(request.data, dict) else {}
     expected = settings.STRAVA_WEBHOOK_SUBSCRIPTION_ID
-    if expected and str(event.get('subscription_id')) != expected:
+    # Until the id is set there is nothing to check an event against, so a deployed backend reads none of them.
+    accepted = str(event.get('subscription_id')) == expected if expected else settings.DEBUG
+    if not accepted:
         return Response({'status': 'ignored'}, status=200)
     athlete = Athlete.objects.filter(strava_athlete_id=event.get('owner_id')).first() if event.get('owner_id') else None
     if not athlete:

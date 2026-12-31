@@ -3,7 +3,7 @@ from datetime import timedelta
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.core.management import call_command
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Q
 from django.utils import timezone
 
@@ -47,15 +47,13 @@ class Command(BaseCommand):
 
         call_command('clearsessions')
         old_requests.delete()
+        failed = 0
         for user in to_warn:
-            if user.email:
-                send_mail(
-                    'Your SurgeIQ Lab account will be deleted in 30 days',
-                    'You haven’t signed in to SurgeIQ Lab for nearly two years. To limit how long we keep '
-                    'personal data, the account and its training data will be deleted in 30 days. '
-                    'Sign in before then to keep it.',
-                    None, [user.email], fail_silently=True,
-                )
+            # The 30 days start only once the warning has been sent; a failed one is tried again next run. An account
+            # with no email address can't be warned, so it counts as failed and is left for the owner to deal with.
+            if not (user.email and self.warn(user)):
+                failed += 1
+                continue
             if hasattr(user, 'athlete'):
                 user.athlete.retention_notice_sent_at = now
                 user.athlete.save(update_fields=['retention_notice_sent_at'])
@@ -65,3 +63,18 @@ class Command(BaseCommand):
                 garmin.deregister(user.athlete)
                 wahoo.deauthorize(user.athlete)
             user.delete()
+        if failed:   # after the deletions, so the owner hears of it without holding them up
+            raise CommandError(f'{failed} deletion warning(s) could not be sent')
+
+    def warn(self, user):
+        try:
+            return bool(send_mail(
+                'Your SurgeIQ Lab account will be deleted in 30 days',
+                'You haven’t signed in to SurgeIQ Lab for nearly two years. To limit how long we keep '
+                'personal data, the account and its training data will be deleted in 30 days. '
+                'Sign in before then to keep it.',
+                None, [user.email],
+            ))
+        except Exception as error:  # one bad address or mail error mustn't stop the other warnings
+            self.stderr.write(f'User {user.pk}: {error.__class__.__name__}')
+            return False

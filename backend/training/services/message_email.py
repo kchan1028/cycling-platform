@@ -38,30 +38,47 @@ def due_count(rider, now):
     return sum(count for count, _path in due_updates(rider, now))
 
 
-@transaction.atomic
 def send(rider, now):
+    """Emails the rider's new coaching updates; True when an email went out. The check is saved before the email goes
+    out, so a run killed around the send never emails twice; a send that fails puts it back, so the next run retries."""
+    claimed = _claim(rider, now)
+    if claimed is None:
+        return False
+    rider, items, before = claimed
+    try:
+        if not send_mail('Your daily coaching updates | SurgeIQ Lab', _body(items), None, [rider.user.email]):
+            raise RuntimeError('the mail backend sent nothing')
+    except Exception:
+        Athlete.objects.filter(pk=rider.pk, message_email_checked_at=now).update(message_email_checked_at=before)
+        raise
+    return True
+
+
+def _body(items):
+    count = sum(item_count for item_count, _path in items)
+    base = settings.FRONTEND_URL.rstrip('/')
+    updates = 'one coaching update' if count == 1 else f'{count} coaching updates'
+    lines = [f'You have {updates} from your coaches.', '']
+    for item_count, path in items:
+        kind = 'team announcement' if path.endswith('announcements') else 'message'
+        if item_count != 1:
+            kind += 's'
+        lines.append(f'- {item_count} {kind}: {base}{path}')
+    lines += ['', f'Turn off daily message emails in Profile: {settings_link()}']
+    return '\n'.join(lines)
+
+
+@transaction.atomic
+def _claim(rider, now):
+    """(rider, updates, the last check as it was) with today's check saved, or None when nothing is to be sent."""
     rider = Athlete.objects.select_for_update(of=('self',)).select_related('user').get(pk=rider.pk)
     if not (rider.message_daily_email and not rider.all_emails_off and rider.email_verified_at and rider.user
             and rider.user.is_active and rider.user.email):
-        return False
+        return None
     zone = athlete_zone(rider)
     if rider.message_email_checked_at and rider.message_email_checked_at.astimezone(zone).date() >= now.astimezone(zone).date():
-        return False
-    items = due_updates(rider, now)
-    count = sum(item_count for item_count, _path in items)
-    if count:
-        base = settings.FRONTEND_URL.rstrip('/')
-        updates = 'one coaching update' if count == 1 else f'{count} coaching updates'
-        lines = [f'You have {updates} from your coaches.', '']
-        for item_count, path in items:
-            kind = 'team announcement' if path.endswith('announcements') else 'message'
-            if item_count != 1:
-                kind += 's'
-            lines.append(f'- {item_count} {kind}: {base}{path}')
-        lines += ['', f'Turn off daily message emails in Profile: {settings_link()}']
-        body = '\n'.join(lines)
-        if not send_mail('Your daily coaching updates | SurgeIQ Lab', body, None, [rider.user.email]):
-            raise RuntimeError('the mail backend sent nothing')
+        return None
+    items, before = due_updates(rider, now), rider.message_email_checked_at
     rider.message_email_checked_at = now
     rider.save(update_fields=['message_email_checked_at'])
-    return bool(count)
+    return (rider, items, before) if items else None

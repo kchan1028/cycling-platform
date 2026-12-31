@@ -92,7 +92,8 @@ STRAVA_CLIENT_ID = os.environ.get('STRAVA_CLIENT_ID', '')
 STRAVA_CLIENT_SECRET = os.environ.get('STRAVA_CLIENT_SECRET', '')
 STRAVA_REDIRECT_URI = os.environ.get('STRAVA_REDIRECT_URI', 'http://localhost:8000/api/strava/callback/')
 STRAVA_WEBHOOK_VERIFY_TOKEN = os.environ.get('STRAVA_WEBHOOK_VERIFY_TOKEN', '')
-# The push subscription id Strava returned; webhook events for any other id are ignored.
+# The push subscription id Strava returned; webhook events for any other id are ignored, and so is every event while
+# it is unset, except in DEBUG.
 STRAVA_WEBHOOK_SUBSCRIPTION_ID = os.environ.get('STRAVA_WEBHOOK_SUBSCRIPTION_ID', '')
 
 # Garmin Connect Developer Program (Training API). Off until these are set.

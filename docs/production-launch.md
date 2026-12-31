@@ -90,8 +90,8 @@ daily backups for seven days.
 Render has one drawback. It allows at most
 [five minutes](https://render.com/docs/deploys) for a process to finish when a new version goes out, and some
 scheduled jobs can run for 20. A job cut off that way is marked as failed after five minutes without a sign of life,
-then runs again at its next slot. The README says jobs catch up without sending a notice twice, and step 1 tests that
-for a job killed partway. A small server running Docker avoids the limit, but then you patch and restart it yourself.
+then runs again at its next slot. Jobs catch up without emailing a notice twice, and `test_jobs_killed_midway.py`
+checks that for each job killed partway. One email that was leaving at that moment may be lost. A small server running Docker avoids the limit, but then you patch and restart it yourself.
 
 ## The launch, in order
 
@@ -105,8 +105,8 @@ Each is a small pull request:
 - A setting that turns Strava off: `VITE_STRAVA_ENABLED`, off in deployed builds unless set to `true`. The signed-in app
   follows it, and so do the public pages, the privacy and health data policies and the terms.
 - The Strava webhook ignores every event while `STRAVA_WEBHOOK_SUBSCRIPTION_ID` is empty, except on a local machine.
-  Today it reads them and checks with Strava before deleting anything, so a fake one can't remove a ride, but it can use up
-  the app's Strava requests. Strava's address check still has to work, because it comes before the number exists.
+  A fake event could never remove a ride, but it could use up the app's Strava requests. Strava's address check still
+  works, because it comes before the number exists.
 - A command that creates the first admin, `create_first_admin`. Sign-up needs an invite, invites need an admin, and
   `seed_demo_admin` uses a public password.
 - A test for each scheduled job that kills it partway and runs it again, checking that nothing is lost or emailed twice.

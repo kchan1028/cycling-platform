@@ -230,6 +230,30 @@ class StravaWebhookTests(TestCase):
         self.event(object_type='activity', aspect_type='create', object_id=7)
         sync.assert_called_once()
 
+    @override_settings(STRAVA_WEBHOOK_SUBSCRIPTION_ID='', STRAVA_WEBHOOK_VERIFY_TOKEN='verify-me')
+    @patch('training.views.sync_athlete_activities')
+    @patch('training.views.strava_activity_gone', return_value=True)
+    @patch('training.views.strava_grant_revoked', return_value=True)
+    def test_without_a_subscription_id_every_event_is_ignored_but_the_address_check_works(self, revoked, gone, sync):
+        for subscription in (42, None, ''):
+            for event in (dict(object_type='activity', aspect_type='create', object_id=6),
+                          dict(object_type='activity', aspect_type='delete', object_id=5),
+                          dict(object_type='athlete', aspect_type='update', object_id=77, updates={'authorized': 'false'})):
+                response = self.event(**event, subscription_id=subscription)
+                self.assertEqual((response.status_code, response.json()), (200, {'status': 'ignored'}))
+        revoked.assert_not_called(); gone.assert_not_called(); sync.assert_not_called()
+        self.assertTrue(Activity.objects.filter(strava_id=5).exists())
+        # Strava checks the address before it gives out the id.
+        check = self.client.get('/api/strava/webhook/', {'hub.mode': 'subscribe', 'hub.verify_token': 'verify-me',
+                                                         'hub.challenge': 'abc'})
+        self.assertEqual((check.status_code, check.json()), (200, {'hub.challenge': 'abc'}))
+
+    @override_settings(STRAVA_WEBHOOK_SUBSCRIPTION_ID='', DEBUG=True)
+    @patch('training.views.sync_athlete_activities')
+    def test_a_local_backend_reads_events_without_a_subscription_id(self, sync):
+        self.event(object_type='activity', aspect_type='create', object_id=6)
+        sync.assert_called_once()
+
 @override_settings(STRAVA_CLIENT_ID='id', STRAVA_CLIENT_SECRET='secret')
 class StravaConfirmationTests(TestCase):
     def setUp(self):
