@@ -94,6 +94,7 @@ backend/training/services/goals.py=tests/power-profile-goals-api.spec.ts
 backend/training/services/goals.py=tests/team-report-api.spec.ts
 backend/training/services/health_withdrawal.py=tests/health-withdrawal-profile.spec.ts
 backend/training/services/interval_execution.py=tests/interval-execution.spec.ts
+backend/training/services/invites.py=tests/create-first-admin.spec.ts
 backend/training/services/message_email.py=tests/message-unread-api.spec.ts
 backend/training/services/messaging.py=tests/message-unread-api.spec.ts
 backend/training/services/monthly_recap.py=tests/strength-load.spec.ts
