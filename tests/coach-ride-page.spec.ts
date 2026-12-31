@@ -322,6 +322,36 @@ test('a kept file removed after the page opened shows an error, not Strava under
  expect(sources).toEqual(['saved', 'strava']);
 });
 
+test('a Strava request after the ride is unlinked keeps the athlete’s file under its own name', async ({page}) => {
+ await installCoach(page, {24: rideDetail(24, 'Linked ride', {source: 'fit', strava_id: 77, coach_feedback: [], has_recording: true})});
+ const fit = {...timeline, elapsed_seconds: 60, bucket_seconds: 1, series: {power: [{average: 200, low: 180, high: 220}]}};
+ const bodies: string[] = [];
+ await page.route('http://localhost:8000/api/coach/athletes/11/rides/24/timeline/', async route => {
+  const body = route.request().postData() ?? '';
+  bodies.push(body);
+  if (/name="source"\r\n\r\nstrava\r\n/.test(body)) {
+   return json(route, 400, {detail: 'This ride is no longer linked to Strava.'});
+  }
+  expect(body).toMatch(/name="source"\r\n\r\nsaved\r\n/);
+  expect(body).not.toContain('filename=');
+  return json(route, 200, fit);
+ });
+ await page.goto(baseURL + '/coaching/11/rides/24');
+ await expect(page.getByRole('slider', {name: 'Elapsed time'})).toHaveAttribute('max', '60');
+ await expect(page.getByText('Analysis from the athlete’s FIT file')).toBeVisible();
+
+ await page.getByRole('button', {name: 'Use Strava instead'}).click();
+ await expect(page.getByRole('alert').filter({hasText: 'This ride is no longer linked to Strava.'})).toBeVisible();
+ await expect(page.getByText('Analysis from the athlete’s FIT file')).toBeVisible();
+ await expect(page.getByText('Analysis from Strava streams')).toHaveCount(0);
+ await expect(page.getByRole('slider', {name: 'Elapsed time'})).toHaveAttribute('max', '60');
+ await expect(page.getByRole('button', {name: 'Use Strava instead'})).toBeVisible();
+ expect(bodies).toHaveLength(2);
+ expect(bodies[1]).toMatch(/name="source"\r\n\r\nstrava\r\n/);
+ expect(bodies[1]).not.toContain('filename=');
+ expect(bodies[1]).not.toContain('saved');
+});
+
 test('points a coach at the athlete profile when power was recorded without zones', async ({page}) => {
  const samples = {elapsed_seconds: 4000, bucket_seconds: 1000, series: {power: [{average: 180, low: 120, high: 250}]},
   intervals: [], best_efforts: {}, workout_name: null};
