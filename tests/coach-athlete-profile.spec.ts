@@ -623,7 +623,10 @@ test('an inbox refresh already in flight keeps a cleared count at zero, and the 
    inboxGets += 1;
    if (inboxGets === 2) await inboxHeld;
    return route.fulfill({json: {
-    threads: [{id: 72, name: 'Ann', athlete_id: 11, viewer_is_coach: true, unread: threadUnread}],
+    threads: [
+     {id: 72, name: 'Ann', athlete_id: 11, viewer_is_coach: true, unread: threadUnread},
+     ...(inboxGets > 1 ? [{id: 73, name: 'Ben', athlete_id: 12, viewer_is_coach: true, unread: 0}] : []),
+    ],
     announcements_unread: 0, can_announce: false
    }});
   }
@@ -641,14 +644,12 @@ test('an inbox refresh already in flight keeps a cleared count at zero, and the 
  threadUnread = 1;
  releaseRead();
  await expect(ann).not.toContainText('unread');
- const heldInbox = page.waitForResponse(response => new URL(response.url()).pathname === '/api/messages/');
  releaseInbox();
- await (await heldInbox).finished();
+ // Ben is only in the held refresh, so seeing him means the page has finished it. It skips a refresh while one is
+ // still loading, so moving the clock any earlier could lose the next one.
+ await expect(page.getByRole('link', {name: /Ben/})).toBeVisible();
  await expect(ann).not.toContainText('unread');
- // The page skips a refresh while the last one is still loading, so a single jump can land too early on a slow machine.
- await expect.poll(async () => {
-  await page.clock.fastForward(21_000);
-  return inboxGets;
- }).toBeGreaterThanOrEqual(3);
+ await page.clock.fastForward(21_000);
+ await expect.poll(() => inboxGets).toBeGreaterThanOrEqual(3);
  await expect(ann).toContainText('1 unread');
 });
