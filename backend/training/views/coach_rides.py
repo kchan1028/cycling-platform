@@ -58,14 +58,18 @@ def coached_ride(request, athlete_id, activity_id):
 @api_view(['POST'])
 def coached_ride_timeline(request, athlete_id, activity_id):
     """The timeline from the FIT file the athlete kept with the ride, else from Strava, as on the athlete's own
-    page; source=saved or source=strava asks for one of them only. A file sent by the coach is never read, so they can't load one onto the athlete's ride.
+    page; source=saved or source=strava asks for one of them only. A file sent by the coach is
+    never read, so they can't load one onto the athlete's ride.
     Every kept file was saved under wording that says coaches can open its timeline: none existed before it did."""
     ride, error = _coached_ride(request, athlete_id, activity_id)
     if error:
         return error
     source = request.data.get('source')
-    data = None if ride.strava_id and source == 'strava' else saved_recordings.data_for(ride)
-    if data is None and source == 'saved':   # never Strava instead: the page would call it the athlete's file
+    # A source asked for by name is never swapped for the other, which the page would show under the wrong name.
+    if source == 'strava' and not ride.strava_id:
+        return Response({'detail': 'This ride is no longer linked to Strava.'}, status=400)
+    data = None if source == 'strava' else saved_recordings.data_for(ride)
+    if data is None and source == 'saved':
         return Response({'detail': 'The athlete no longer keeps a FIT file with this ride.'}, status=400)
     if data is None and not ride.strava_id:
         return Response({'detail': 'This ride has no recording you can open. The athlete can keep its FIT file with the ride.'},

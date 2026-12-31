@@ -180,6 +180,11 @@ class CoachRidePageTests(TestCase):
         self.assertEqual(power(), 200)
         streams.assert_not_called()
         self.assertEqual(power(source='strava'), 300)
+        # Strava disconnected while the page was open: the kept file never stands in for it either.
+        Activity.objects.filter(pk=ride.pk).update(strava_id=None)
+        unlinked = self.client.post(self.url(ride=ride, timeline=True), {'source': 'strava'})
+        self.assertEqual((unlinked.status_code, unlinked.json()), (400, {'detail': 'This ride is no longer linked to Strava.'}))
+        Activity.objects.filter(pk=ride.pk).update(strava_id=507)
         # Asked for the kept file after the athlete removed it, Strava never stands in for it.
         self.assertEqual(power(source='saved'), 200)
         saved_recordings.remove(ride)
