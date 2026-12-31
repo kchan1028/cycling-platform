@@ -9,7 +9,7 @@ import {
  type RecordingInput, type RideTimelineData, type SensorCorrectionStatus,
 } from '../api/rideAnalysis';
 import {formatDistance, useDistanceUnit} from '../utils/distance';
-import {elapsedTime, powerSourceLabel} from '../utils/rideFormat';
+import {elapsedTime, isCyclingRide, powerSourceLabel} from '../utils/rideFormat';
 import {POWER_CURVE_PATH} from '../utils/comparisonPeriods';
 import RideRouteMap from '../components/RideRouteMap';
 import {type TimelineRange} from '../components/RideTimeline';
@@ -29,6 +29,7 @@ import RideTimeInZones from '../components/RideTimeInZones';
 import RepeatRideComparison from '../components/RepeatRideComparison';
 import RideDragTest from '../components/RideDragTest';
 import RideFueling from '../components/RideFueling';
+import RideRaceMark from '../components/RideRaceMark';
 import RideRaceType from '../components/RideRaceType';
 import SessionFeel from '../components/SessionFeel';
 import RideConversation from '../components/RideConversation';
@@ -82,6 +83,7 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
  const [refreshRevision, setRefreshRevision] = useState(0);
  const [outdatedRecording, setOutdatedRecording] = useState(false);
  const [timeFocusRevision, setTimeFocusRevision] = useState(0);
+ const [raceChanged, setRaceChanged] = useState(false);
  const [range, setRange] = useState<TimelineRange>({start: 0, end: 0});
  const timelineRequest = useRef<AbortController>();
  const timelineHeading = useRef<HTMLHeadingElement>(null);
@@ -148,6 +150,14 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
    if (!controller.signal.aborted) setPending(false);
   }
  }, [rideId, athleteId]);
+
+ // W′ balance is worked out for races, so the open analysis is read again once the rider marks or unmarks one. A
+ // recording still loading finishes first, so the one read again is the one left open.
+ useEffect(() => {
+  if (!raceChanged || pending) return;
+  setRaceChanged(false);
+  if (recording) void loadTimeline(recording.input, recording.data.workout_start_seconds, true);
+ }, [raceChanged, pending, recording, loadTimeline]);
 
  async function refreshCorrections(states: SensorCorrectionStatus[]) {
   setRefreshRevision(previous => previous + 1);
@@ -289,6 +299,12 @@ function RideAnalysisPage({rideId, athleteId, back, askedForFit}: {rideId: strin
        {bikes.filter(bike => !bike.retired || bike.id === ride.bike).map(bike => <option key={bike.id} value={bike.id}>{bike.name}</option>)}
       </select></label>
      {bikeError && <span role="alert" className="ride-analysis-error"> {bikeError}</span>}</p>}
+    {/* Strava says which of its own rides were races, and each sync would undo a mark made here. */}
+    {!coachView && ride.source !== 'strava' && isCyclingRide(ride) &&
+     <RideRaceMark rideId={rideId} isRace={ride.is_race === true} disabled={pending} onSaved={saved => {
+      setRide(previous => previous && {...previous, ...saved});
+      setRaceChanged(true);
+     }}/>}
     {ride.is_race && <RideRaceType rideId={rideId} raceType={ride.race_type ?? ''}
      suggestion={ride.race_type_suggestion ?? null} coachView={coachView}/>}
     {(imported?.manual || imported?.edited) && <p className="ride-import-context">

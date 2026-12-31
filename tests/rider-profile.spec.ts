@@ -186,6 +186,7 @@ test('compares the rider profile with earlier periods and races on a 360 px phon
  const how = demands.locator('details.rule-note');
  await how.locator('summary').click();
  await expect(how).toContainText('Working estimate');
+ await expect(how).toContainText('Races are rides marked as a race, on Strava or on the ride page, filtered by the race type set on each ride.');
  await expect(how).toContainText('Durability isn’t part of that rule.');
 });
 
