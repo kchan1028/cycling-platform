@@ -27,6 +27,7 @@ Configure the following environment variables in `.env` or Docker environment to
 - `STRAVA_CLIENT_SECRET`: Your Strava Application Client Secret
 - `STRAVA_REDIRECT_URI`: OAuth callback URL (default: `http://localhost:8000/api/strava/callback/`)
 - `STRAVA_WEBHOOK_VERIFY_TOKEN`: Verification token for Strava webhooks
+- `STRAVA_WEBHOOK_SUBSCRIPTION_ID`: The number Strava returns when the webhook is registered. Until it is set, a deployed backend ignores every webhook event; a local one (`DJANGO_DEBUG=true`) reads them. Strava's address check works either way.
 - `VITE_STRAVA_ENABLED` (frontend, at build time): whether the app offers Strava connect and import. A deployed build leaves it off unless it is `true`; local development has it on unless it is `false`. With it off, rides already imported stay readable and a connected rider can still disconnect. On the server, leave the Strava client id and secret unset as well, which refuses new connections. The public pages and policies follow it too.
 - `VITE_GARMIN_ENABLED` / `VITE_WAHOO_ENABLED` (frontend, at build time): whether the app offers each connection and the public pages and policies describe it, by the same rule as `VITE_STRAVA_ENABLED`. With one off it is "not available yet", whatever keys the backend has; a rider already connected can still disconnect.
 - `GARMIN_CLIENT_ID` / `GARMIN_CLIENT_SECRET`: Garmin Connect Developer Program consumer key and secret. "Send to Garmin Connect" stays hidden until both are set.

@@ -2,6 +2,7 @@
 # To add a pair: put "// @covers <source glob>" at the top of the spec,
 # or add it under test_map in AGENTS.md.
 .github/workflows/ci.yml=tests/browser-test-shards.spec.ts
+backend/core/settings.py=tests/strava-webhook-subscription.spec.ts
 backend/training/management/commands/backfill_best_efforts.py=tests/ride-conditions.spec.ts
 backend/training/management/commands/backfill_best_efforts.py=tests/season-zone-backfill.spec.ts
 backend/training/management/commands/import_strava_activities.py=tests/rider-heart-rate-plan.spec.ts
@@ -167,6 +168,7 @@ backend/training/views/__init__.py=tests/past-ride-records.spec.ts
 backend/training/views/__init__.py=tests/performance-period-comparison.spec.ts
 backend/training/views/__init__.py=tests/ride-conditions.spec.ts
 backend/training/views/__init__.py=tests/states-api-removed.spec.ts
+backend/training/views/__init__.py=tests/strava-webhook-subscription.spec.ts
 backend/training/views/__init__.py=tests/week-boundary.spec.ts
 backend/training/views/__init__.py=tests/workout-compliance-api.spec.ts
 backend/training/views/account.py=tests/personal-data-api.spec.ts

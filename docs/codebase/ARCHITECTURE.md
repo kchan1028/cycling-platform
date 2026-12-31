@@ -28,7 +28,8 @@
 ## Background work, schedules, webhooks
 
 - **Strava webhook** `views/__init__.py:strava_webhook`, rate-limited through the
-  database cache (`cache.add` cooldown keys; cache table from `createcachetable`).
+  database cache (`cache.add` cooldown keys; cache table from `createcachetable`); ignores every event
+  outside DEBUG until `STRAVA_WEBHOOK_SUBSCRIPTION_ID` is set.
 - **Scheduler**: `run_scheduler` (the `scheduler` service in `docker-compose.yml`, same image and env as `backend`,
   started with `--profile scheduler`) runs the jobs in `services/scheduler.py:JOBS` (the one schedule, UTC) one at a
   time with `--execute`, records each run as a `JobRun` (one `running` row per job, so runs never overlap), records
