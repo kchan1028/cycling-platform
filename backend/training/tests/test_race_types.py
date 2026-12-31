@@ -1,9 +1,11 @@
 from datetime import datetime, timezone as dt_timezone
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from training.models import Activity, Athlete, CoachAthlete, Event
+from training.views import ActivityViewSet
 
 STARTED = datetime(2026, 6, 6, 9, tzinfo=dt_timezone.utc)
 
@@ -94,6 +96,28 @@ class MarkRaceTests(TestCase):
                              {'is_race': False, 'race_type': '', 'race_type_suggestion': None})
             ride.refresh_from_db()
             self.assertEqual((ride.is_race, ride.race_type), (False, ''))
+
+    def test_a_change_saved_at_the_same_moment_is_kept(self):
+        ride = self.ride(is_race=True)
+        read = ActivityViewSet.get_object
+
+        def read_then(change):
+            # Another request saves its change just after this one read the ride.
+            def get_object(view):
+                found = read(view)
+                Activity.objects.filter(pk=ride.pk).update(**change)
+                return found
+            return patch.object(ActivityViewSet, 'get_object', get_object)
+
+        with read_then({'race_type': 'criterium'}):
+            self.assertEqual(self.put(ride, {'is_race': True}).status_code, 200)
+        ride.refresh_from_db()
+        self.assertEqual((ride.is_race, ride.race_type), (True, 'criterium'))
+        with read_then({'is_race': False, 'race_type': ''}):
+            self.assertEqual(self.client.put(f'/api/activities/{ride.id}/race-type/', {'race_type': 'gravel'},
+                                             content_type='application/json').status_code, 400)
+        ride.refresh_from_db()
+        self.assertEqual((ride.is_race, ride.race_type), (False, ''))
 
     def test_strava_decides_for_its_own_rides_only(self):
         imported = self.ride(source='strava', strava_id=7, is_race=True, race_type='gravel')

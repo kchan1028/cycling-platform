@@ -491,14 +491,14 @@ class ActivityViewSet(ReadOnlyModelViewSet):
         if not isinstance(request.data, dict) or set(request.data) != {'is_race'} \
                 or not isinstance(request.data['is_race'], bool):
             return Response({'detail': 'Send is_race as true or false.'}, status=400)
-        ride.is_race = request.data['is_race']
-        if not ride.is_race:
-            ride.race_type = ''
-        # The source is checked as it saves, so a sync that has just replaced a Wahoo ride isn't overwritten.
+        is_race = request.data['is_race']
+        # Only what changes is written, so marking a race can't undo a race type saved at the same moment. The source is
+        # checked as it saves, so a sync that has just replaced a Wahoo ride isn't overwritten.
         if not Activity.objects.filter(pk=ride.pk).exclude(source='strava').update(
-                is_race=ride.is_race, race_type=ride.race_type):
+                is_race=is_race, **({} if is_race else {'race_type': ''})):
             return Response({'detail': 'This ride came from Strava. Mark it as a race there and it updates here.'},
                             status=400)
+        ride = self.get_object()
         return Response({'is_race': ride.is_race, 'race_type': ride.race_type,
                          'race_type_suggestion': suggested_race_type(ride)})
 
@@ -512,8 +512,10 @@ class ActivityViewSet(ReadOnlyModelViewSet):
                 or request.data['race_type'] not in ('', *RACE_TYPE_KEYS):
             return Response({'detail': f"Send race_type: one of {', '.join(RACE_TYPE_KEYS)}, or '' to clear it."},
                             status=400)
+        # Checked again as it saves: the ride may have been unmarked meanwhile.
+        if not Activity.objects.filter(pk=ride.pk, is_race=True).update(race_type=request.data['race_type']):
+            return Response({'detail': 'Only a ride marked as a race takes a race type.'}, status=400)
         ride.race_type = request.data['race_type']
-        ride.save(update_fields=['race_type'])
         return Response({'race_type': ride.race_type, 'race_type_suggestion': suggested_race_type(ride)})
 
     @action(detail=True, methods=['post'], url_path='replies')
