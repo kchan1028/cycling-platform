@@ -3493,6 +3493,8 @@ test('shows the route after a FIT file loads', async ({page}) => {
   name: 'head-unit.fit', mimeType: 'application/octet-stream', buffer: Buffer.from('fit-bytes'),
  });
  await page.getByRole('button', {name: 'Load FIT timeline'}).click();
+ await expect(page.getByRole('button', {name: 'Keep this FIT file with the ride'})).toBeVisible();
+ await expect(page.getByText('Its timeline then opens without uploading it again, for you and any coach you’ve accepted. Only you can download the file.')).toBeVisible();
  await expect.poll(() => posted).toBe(1);
  const routeMap = page.getByRole('region', {name: 'Route map', exact: true});
  await expect(routeMap.getByRole('region', {name: 'Interactive ride route'})).toBeVisible();

@@ -367,10 +367,26 @@ test('a later file replaces a probable match, and import anyway forces only that
  await expect.poll(() => api.activityFetches()).toBe(2);
 });
 
+test('keeping an uploaded FIT file says an accepted coach can open its timeline @smoke', async ({page}) => {
+ await stubApp(page, () => ({status: 201, json: {}}));
+ await openToday(page);
+ const keep = page.getByRole('checkbox', {name: /Keep the original file with the ride, so you and any coach you’ve accepted can open its timeline later/});
+ await expect(keep).toBeVisible();
+ await expect(keep).not.toBeChecked();
+ await expect(page.getByText('Only you can download it, and you can remove it from the ride page.')).toBeVisible();
+});
+
+test('the privacy policy says a coach can open a kept FIT timeline but not the file', async ({page}) => {
+ await page.goto(baseURL + '/privacy/');
+ await expect(page.getByRole('heading', {name: 'Rides you upload'})).toBeVisible();
+ await expect(page.getByText('While you keep it, a coach you’ve accepted can open the ride’s timeline from it, second by second, but can’t download the file, and sees the route only if you’ve turned on route maps.')).toBeVisible();
+});
+
 test('the health data policy says an uploaded ride keeps a summary, and the file only if you choose to keep it', async ({page}) => {
  await page.goto(baseURL + '/health-data-privacy/');
  await expect(page.getByRole('heading', {name: 'Where it comes from'})).toBeVisible();
  await expect(page.getByText('From you (profile, workouts, daily check-ins, and rides you upload as FIT files), from a coach you’ve accepted and, if you connect it, from Strava. From an uploaded ride we keep a summary and the figures worked out from it. We keep the file itself, with its GPS route and second-by-second heart rate and power, only if you choose to keep it.')).toBeVisible();
+ await expect(page.getByRole('listitem').filter({hasText: 'Coaches you have accepted.'})).toContainText('If you keep a ride’s FIT file, they can open its heart rate and power timeline, but can’t download the file.');
  await expect(page.getByText('never the GPS track')).toHaveCount(0);
  await expect(page.getByText('If you connect Wahoo and import rides, we keep completed cycling summaries, including available power, heart rate and cadence averages.')).toBeVisible();
 });
