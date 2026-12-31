@@ -641,9 +641,14 @@ test('an inbox refresh already in flight keeps a cleared count at zero, and the 
  threadUnread = 1;
  releaseRead();
  await expect(ann).not.toContainText('unread');
+ const heldInbox = page.waitForResponse(response => new URL(response.url()).pathname === '/api/messages/');
  releaseInbox();
+ await (await heldInbox).finished();
  await expect(ann).not.toContainText('unread');
- await page.clock.fastForward(21_000);
- await expect.poll(() => inboxGets).toBeGreaterThanOrEqual(3);
+ // The page skips a refresh while the last one is still loading, so a single jump can land too early on a slow machine.
+ await expect.poll(async () => {
+  await page.clock.fastForward(21_000);
+  return inboxGets;
+ }).toBeGreaterThanOrEqual(3);
  await expect(ann).toContainText('1 unread');
 });
