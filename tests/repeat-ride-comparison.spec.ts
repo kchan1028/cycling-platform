@@ -363,7 +363,7 @@ test('shows the Edge 540 recorder, unknown power source, and saved 1:30 lap @smo
  await page.goto(baseURL + '/activities/41');
  const analysis = page.locator('.ride-analysis-page');
  await expect(analysis.getByRole('heading', {name: 'Tuesday tempo', level: 1})).toBeVisible();
- await expect(analysis.locator('.ride-import-context')).toHaveText('Recorded with Edge 540');
+ await expect(analysis.locator('.ride-import-context').filter({hasText: 'Recorded with'})).toHaveText('Recorded with Edge 540');
  const averagePower = analysis.locator('.ride-analysis-stats div').filter({hasText: 'Average power'});
  await expect(averagePower.locator('small')).toHaveText('Source unknown');
  const laps = analysis.locator('.ride-import-laps');

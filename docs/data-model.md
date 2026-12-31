@@ -28,6 +28,8 @@ The ride timeline compares recorded GPS and measured power against the snapshot.
 
 ## Race types
 
+`training_activity.is_race` says whether a ride was a race. Strava sets it on rides imported from there (its race workout type or Competition tag), and every sync sets it again. On any other ride (a FIT upload, even one linked to Strava, or Wahoo) the rider sets it on the ride page (`PUT /api/activities/<id>/race/`), and unmarking a race clears its `race_type`. If Strava later replaces a Wahoo ride, Strava's answer replaces the rider's.
+
 Migration `0092_race_type` adds `race_type` to `training_activity` and `training_event`: one of `road_race`, `criterium`, `time_trial`, `gravel`, `mountain_bike`, `track` or `other`, or blank when not set (`RACE_TYPES` in `models/__init__.py`). Existing rows stay blank. On a ride it is set only by the rider (`PUT /api/activities/<id>/race-type/`), only on a ride marked as a race, and a Strava sync never changes it. On an event it is set in the event form and cleared when the event stops being a race. Suggestions (`services/race_types.py`) are worked out when the ride page is read and never saved on their own. Both columns go with the account export (the whole activity and event rows) and are deleted with their row. Public share links don't include it.
 
 ## Saved workouts
