@@ -180,6 +180,12 @@ class CoachRidePageTests(TestCase):
         self.assertEqual(power(), 200)
         streams.assert_not_called()
         self.assertEqual(power(source='strava'), 300)
+        # Asked for the kept file after the athlete removed it, Strava never stands in for it.
+        self.assertEqual(power(source='saved'), 200)
+        saved_recordings.remove(ride)
+        gone = self.client.post(self.url(ride=ride, timeline=True), {'source': 'saved'})
+        self.assertEqual((gone.status_code, gone.json()), (400, {'detail': 'The athlete no longer keeps a FIT file with this ride.'}))
+        self.assertEqual(power(), 300)
 
     def test_access_or_a_file_removed_while_it_is_read_returns_nothing(self):
         changes = {
