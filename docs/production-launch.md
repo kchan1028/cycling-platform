@@ -90,8 +90,8 @@ daily backups for seven days.
 Render has one drawback. It allows at most
 [five minutes](https://render.com/docs/deploys) for a process to finish when a new version goes out, and some
 scheduled jobs can run for 20. A job cut off that way is marked as failed after five minutes without a sign of life,
-then runs again at its next slot. The README says jobs catch up without sending a notice twice, and step 1 tests that
-for a job killed partway. A small server running Docker avoids the limit, but then you patch and restart it yourself.
+then runs again at its next slot. Jobs catch up without emailing a notice twice, and `test_jobs_killed_midway.py`
+checks that for each job killed partway. One email that was leaving at that moment may be lost. A small server running Docker avoids the limit, but then you patch and restart it yourself.
 
 ## The launch, in order
 

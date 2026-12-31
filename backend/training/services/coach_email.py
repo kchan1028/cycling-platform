@@ -206,8 +206,25 @@ def html_body(sections, *, preview=False):
 def send(coach, now):
     """Checks one coach's athletes and emails what needs attention; True when an email went out.
     At most one email per day of the coach's: a later run that day checks nothing, so what
-    turned up since waits for tomorrow's. The check is recorded only with a successful send
-    (or nothing to send), so a failed send is retried next run."""
+    turned up since waits for tomorrow's. The check is saved before the email goes out, so a run
+    killed around the send never emails twice; a send that fails puts it back, so the next run retries."""
+    claimed = _claim(coach, now)
+    if claimed is None:
+        return False
+    coach, sections, before = claimed
+    try:
+        delivered = send_mail('Your daily coaching digest | SurgeIQ Lab', body(sections), None,
+                              [coach.user.email], html_message=html_body(sections))
+        if not delivered:
+            raise RuntimeError('the mail backend sent nothing')
+    except Exception:
+        Athlete.objects.filter(pk=coach.pk, coach_email_sent_at=now).update(**before)
+        raise
+    return True
+
+
+def _claim(coach, now):
+    """(coach, sections, the check fields as they were) with today's check saved, or None when nothing is to be sent."""
     with transaction.atomic():
         # Locked so two overlapping runs can't both send. Only the athlete row: PostgreSQL
         # can't lock the nullable side of the join to the user.
@@ -215,20 +232,17 @@ def send(coach, now):
         # A verified address only: the email names athletes and can say one is ill or injured.
         if not coach.coach_daily_email or coach.all_emails_off or not coach.email_verified_at \
                 or not (coach.user and coach.user.is_active and coach.user.email):
-            return False
+            return None
         zone = athlete_zone(coach)
         if coach.coach_email_sent_at and coach.coach_email_sent_at.astimezone(zone).date() >= now.astimezone(zone).date():
-            return False
+            return None
         sections = digest(coach, now)
+        before = {'coach_email_checked_at': coach.coach_email_checked_at, 'coach_email_sent_at': coach.coach_email_sent_at}
         if sections:
-            delivered = send_mail('Your daily coaching digest | SurgeIQ Lab', body(sections), None,
-                                  [coach.user.email], html_message=html_body(sections))
-            if not delivered:  # rolls back, so the next run tries these days again
-                raise RuntimeError('the mail backend sent nothing')
             coach.coach_email_sent_at = now
         coach.coach_email_checked_at = now
         coach.save(update_fields=['coach_email_checked_at', 'coach_email_sent_at'])
-    return bool(sections)
+    return (coach, sections, before) if sections else None
 
 
 def coaches():
