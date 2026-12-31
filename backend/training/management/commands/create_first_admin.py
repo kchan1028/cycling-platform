@@ -2,6 +2,7 @@ from getpass import getpass
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -19,9 +20,12 @@ class Command(BaseCommand):
         parser.add_argument('--email', required=True, help='The address the admin signs in with.')
         parser.add_argument('--name', required=True, help='The name shown in the app.')
 
-    def handle(self, *args, email, name, **options):
+    def refuse_if_taken(self):
         if Athlete.objects.filter(role='admin').exists():
             raise CommandError('An admin account already exists. This command only creates the first one.')
+
+    def handle(self, *args, email, name, **options):
+        self.refuse_if_taken()
         try:
             email = clean_login_email(email)
         except ValidationError as error:
@@ -41,6 +45,10 @@ class Command(BaseCommand):
             raise CommandError('The passwords don\'t match. Nothing was created.')
         user.set_password(password)
         with transaction.atomic():
+            # Two runs at once would both have passed the check above. This row exists in every migrated database, so
+            # locking it makes the second wait here and then see the first one's admin.
+            ContentType.objects.select_for_update().get(app_label='training', model='athlete')
+            self.refuse_if_taken()
             user.save()
             Athlete.objects.create(user=user, name=name, role='admin')
         self.stdout.write(self.style.SUCCESS(f'Admin account created for {email}.'))
