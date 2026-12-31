@@ -1,5 +1,6 @@
 // @covers backend/training/management/commands/create_first_admin.py
 // @covers backend/training/auth.py
+// @covers backend/training/services/invites.py
 // @covers backend/training/views/invites.py
 import {expect, request, test, type APIRequestContext, type APIResponse} from '@playwright/test';
 import {spawn, spawnSync, type ChildProcess} from 'node:child_process';
@@ -104,6 +105,119 @@ function spawnAdmin(env: NodeJS.ProcessEnv, email: string, name: string): Promis
   child.stdin?.on('error', () => {});
   child.stdin?.end(`${PASSWORD}\n${PASSWORD}\n`);
  });
+}
+
+function startFirstAdmin(env: NodeJS.ProcessEnv, email: string, name: string) {
+ const child = spawn(djangoPython(), ['manage.py', 'create_first_admin', '--email', email, '--name', name], {
+  cwd: backendDir, env: {...env, PYTHONUNBUFFERED: '1'}, detached: true, stdio: ['pipe', 'pipe', 'pipe'],
+ });
+ let stdout = '';
+ let stderr = '';
+ const result = new Promise<Run>(resolve => {
+  const timer = setTimeout(() => {
+   try { process.kill(-child.pid!, 'SIGTERM'); } catch { child.kill('SIGTERM'); }
+  }, 60_000);
+  child.stdout?.setEncoding('utf8');
+  child.stderr?.setEncoding('utf8');
+  child.stdout?.on('data', chunk => { stdout += chunk; });
+  child.stderr?.on('data', chunk => { stderr += chunk; });
+  child.on('error', error => {
+   clearTimeout(timer);
+   resolve({status: 1, stdout, stderr: `${stderr}${error.message}`});
+  });
+  child.on('close', status => {
+   clearTimeout(timer);
+   resolve({status, stdout, stderr});
+  });
+  child.stdin?.on('error', () => {});
+ });
+ return {
+  text: () => `${stdout}\n${stderr}`,
+  send(line: string) { child.stdin?.write(`${line}\n`); },
+  close() { child.stdin?.end(); },
+  stop() {
+   try {
+    if (child.pid) process.kill(-child.pid, 'SIGTERM');
+   } catch {
+    try { child.kill('SIGTERM'); } catch { /* already exited */ }
+   }
+  },
+  result,
+ };
+}
+
+async function untilPrompt(pending: {text: () => string; result: Promise<Run>}, needle: string) {
+ const deadline = Date.now() + 30_000;
+ let finished: Run | undefined;
+ pending.result.then(run => { finished = run; });
+ while (!pending.text().includes(needle) && !finished && Date.now() < deadline) {
+  await new Promise(resolve => setTimeout(resolve, 50));
+ }
+ expect(pending.text(), finished ? output(finished) : pending.text()).toContain(needle);
+}
+
+function seedTakenAddress(env: NodeJS.ProcessEnv) {
+ const run = manage(['shell', '-c', [
+  'import os',
+  'from django.contrib.auth import get_user_model',
+  'from training.models import Athlete',
+  'user = get_user_model().objects.create_user("rider", email="owner@example.com", password=os.environ["KEPT_PASSWORD"])',
+  'Athlete.objects.create(user=user, name="Rider")',
+  'print("SEEDED=" + user.username)',
+ ].join('\n')], {...env, KEPT_PASSWORD});
+ if (run.status !== 0 || !run.stdout.includes('SEEDED=rider')) throw new Error(`could not seed the taken address\n${output(run)}`);
+}
+
+function takenAccount(env: NodeJS.ProcessEnv) {
+ const run = manage(['shell', '-c', [
+  'import os',
+  'from django.contrib.auth import get_user_model',
+  'from training.models import Athlete',
+  'user = get_user_model().objects.get()',
+  'athlete = Athlete.objects.get()',
+  'print("USERNAME=" + user.username)',
+  'print("EMAIL=" + user.email)',
+  'print("KEPT=" + str(user.check_password(os.environ["KEPT_PASSWORD"])).lower())',
+  'print("TYPED=" + str(user.check_password(os.environ["TYPED_PASSWORD"])).lower())',
+  'print("ROLE=" + athlete.role)',
+  'print("NAME=" + athlete.name)',
+  'print("USERS=" + str(get_user_model().objects.count()))',
+  'print("ADMINS=" + str(Athlete.objects.filter(role="admin").count()))',
+ ].join('\n')], {...env, KEPT_PASSWORD, TYPED_PASSWORD: PASSWORD});
+ if (run.status !== 0) throw new Error(`shell failed\n${output(run)}`);
+ const value = (key: string) => {
+  const line = run.stdout.split('\n').find(row => row.startsWith(`${key}=`));
+  if (line === undefined) throw new Error(`shell did not report ${key}\n${output(run)}`);
+  return line.slice(key.length + 1);
+ };
+ return {
+  username: value('USERNAME'),
+  email: value('EMAIL'),
+  kept: value('KEPT') === 'true',
+  typed: value('TYPED') === 'true',
+  role: value('ROLE'),
+  name: value('NAME'),
+  users: Number(value('USERS')),
+  admins: Number(value('ADMINS')),
+ };
+}
+
+async function boot(env: NodeJS.ProcessEnv): Promise<{url: string; stop: () => void}> {
+ const port = await freePort();
+ const url = `http://127.0.0.1:${port}`;
+ let log = '';
+ const child = spawn(djangoPython(), ['manage.py', 'runserver', `127.0.0.1:${port}`, '--noreload'], {
+  cwd: backendDir, env: {...env, FRONTEND_URL: url, PYTHONUNBUFFERED: '1'}, stdio: ['ignore', 'pipe', 'pipe'],
+ });
+ child.stdout?.on('data', chunk => { log += chunk; });
+ child.stderr?.on('data', chunk => { log += chunk; });
+ const deadline = Date.now() + 30_000;
+ while (Date.now() < deadline && child.exitCode == null) {
+  if (await statusFor(port, `127.0.0.1:${port}`) === 200) return {url, stop: () => child.kill('SIGTERM')};
+  await new Promise(resolve => setTimeout(resolve, 200));
+ }
+ child.kill('SIGTERM');
+ throw new Error(`API server did not start\n${log}`);
 }
 
 function snapshot(env: NodeJS.ProcessEnv): {users: number; admins: string; rows: string} {
@@ -315,5 +429,72 @@ test('only one of two racing creates becomes the admin', async () => {
   });
  } finally {
   rmSync(raceDir, {recursive: true, force: true});
+ }
+});
+
+test('an account created with that address while the password is typed is left alone', async () => {
+ test.setTimeout(180_000);
+ const takenDir = mkdtempSync(path.join(os.tmpdir(), 'create-first-admin-taken-'));
+ const env = {...serverEnv, DATABASE_URL: `sqlite:///${path.join(takenDir, 'db.sqlite3')}`};
+ let pending: ReturnType<typeof startFirstAdmin> | undefined;
+ let site: {url: string; stop: () => void} | undefined;
+ try {
+  const migrated = manage(['migrate', '--verbosity', '0'], env);
+  expect(migrated.status, output(migrated)).toBe(0);
+  const cache = manage(['createcachetable'], env);
+  expect(cache.status, output(cache)).toBe(0);
+  pending = startFirstAdmin(env, 'Owner@Example.com', 'Owner');
+  // The address is taken after the early checks, while the command waits to confirm the password.
+  await untilPrompt(pending, 'Password:');
+  pending.send(PASSWORD);
+  await untilPrompt(pending, 'again');
+  seedTakenAddress(env);
+  pending.send(PASSWORD);
+  pending.close();
+  const run = await pending.result;
+  expectRefused(run, 'An account with this email address already exists');
+  expect(run.stdout).not.toContain('Admin account created');
+  expect(takenAccount(env)).toEqual({
+   username: 'rider',
+   email: 'owner@example.com',
+   kept: true,
+   typed: false,
+   role: 'athlete',
+   name: 'Rider',
+   users: 1,
+   admins: 0,
+  });
+
+  site = await boot(env);
+  const ctx = await request.newContext({baseURL: site.url});
+  contexts.push(ctx);
+  async function send(pathname: string, data: unknown): Promise<Read> {
+   const session = await read(await ctx.get('/api/auth/session/'));
+   expect(session.status, session.text).toBe(200);
+   const headers = {Origin: site!.url, Referer: `${site!.url}/`, 'X-CSRFToken': session.body.csrf_token};
+   return read(await ctx.post(pathname, {data, headers}));
+  }
+  const kept = await send('/api/auth/session/', {action: 'login', email: 'Owner@Example.com', password: KEPT_PASSWORD});
+  expect(kept.status, kept.text).toBe(200);
+  expect(kept.body.user).toMatchObject({email: 'owner@example.com', email_verified: false, health_consent: false});
+  const profile = await read(await ctx.get('/api/athletes/'));
+  expect(profile.status, profile.text).toBe(200);
+  expect(profile.body).toEqual([expect.objectContaining({name: 'Rider', role: 'athlete'})]);
+  expect((await send('/api/admin/invites/', {email: 'friend@example.com'})).status).toBe(403);
+
+  const other = await request.newContext({baseURL: site.url});
+  contexts.push(other);
+  const otherSession = await read(await other.get('/api/auth/session/'));
+  expect(otherSession.status, otherSession.text).toBe(200);
+  const stolen = await read(await other.post('/api/auth/session/', {
+   data: {action: 'login', email: 'owner@example.com', password: PASSWORD},
+   headers: {Origin: site.url, Referer: `${site.url}/`, 'X-CSRFToken': otherSession.body.csrf_token},
+  }));
+  expect(stolen.status, stolen.text).toBe(400);
+  expect(takenAccount(env)).toMatchObject({users: 1, admins: 0, role: 'athlete', kept: true, typed: false});
+ } finally {
+  site?.stop();
+  pending?.stop();
+  rmSync(takenDir, {recursive: true, force: true});
  }
 });
