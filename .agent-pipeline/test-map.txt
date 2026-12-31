@@ -2,8 +2,10 @@
 # To add a pair: put "// @covers <source glob>" at the top of the spec,
 # or add it under test_map in AGENTS.md.
 .github/workflows/ci.yml=tests/browser-test-shards.spec.ts
+backend/training/auth.py=tests/create-first-admin.spec.ts
 backend/training/management/commands/backfill_best_efforts.py=tests/ride-conditions.spec.ts
 backend/training/management/commands/backfill_best_efforts.py=tests/season-zone-backfill.spec.ts
+backend/training/management/commands/create_first_admin.py=tests/create-first-admin.spec.ts
 backend/training/management/commands/import_strava_activities.py=tests/rider-heart-rate-plan.spec.ts
 backend/training/management/commands/plan_week.py=tests/standing-plan-choices.spec.ts
 backend/training/management/commands/send_coach_email.py=tests/coach-digest-format.spec.ts
@@ -186,6 +188,7 @@ backend/training/views/drag_test.py=tests/drag-test.spec.ts
 backend/training/views/events.py=tests/ranked-race-rules.spec.ts
 backend/training/views/goals.py=tests/power-profile-goals-api.spec.ts
 backend/training/views/interval_execution.py=tests/interval-execution.spec.ts
+backend/training/views/invites.py=tests/create-first-admin.spec.ts
 backend/training/views/messaging.py=tests/message-unread-api.spec.ts
 backend/training/views/messaging.py=tests/notification-settings-api.spec.ts
 backend/training/views/notifications.py=tests/message-unread-api.spec.ts
