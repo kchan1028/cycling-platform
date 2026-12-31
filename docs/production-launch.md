@@ -50,13 +50,11 @@ only some of the questions, Strava comes back with just those parts.
 
 They upload each ride's FIT file by hand. Planning, the calendar, workout downloads for bike computers and the rider's
 own ride analysis all work from FIT files. Heart-rate zones do too, once the rider enters a threshold heart rate in
-Profile, and race comparisons, once the rider marks a ride as a race on its page. These don't, because their data comes
-only from Strava today:
+Profile, and race comparisons, once the rider marks a ride as a race on its page. A coach can open a ride's timeline once
+the rider ticks the box to keep the file, which is off by default. Otherwise the coach sees only the ride's summary,
+highlights and feedback, so tell coached riders to tick it.
 
-- the ride timeline a coach opens (coaches still see the ride's summary, highlights and feedback),
-- automatic import and gear.
-
-Decide before inviting anyone whether to build the first one for FIT rides. Uploading by hand is a real chore, and some
+Automatic import and gear come only from Strava. Uploading by hand is a real chore, and some
 invited riders will give up on it. It is acceptable for a first group you know personally, and too much to ask of the
 public.
 
